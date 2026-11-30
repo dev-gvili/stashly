@@ -111,19 +111,29 @@ async function stopFrom(c: Locator): Promise<number> {
 /** Walks every arrow stop, checking each link against the hit it covers. */
 async function expectEveryStopLinksToItsHit(c: Locator, hits: Hit[]) {
   const next = c.getByRole('button', { name: 'Next hit' })
-  // The first press loads the passages; the stepper then shows "n/N hits".
+  // The first press loads the passages and is applied when they arrive. The
+  // label can't tell: it reads "1/N hits" from the server's total before they
+  // load, and a walk that starts on it reads the link after the deferred step
+  // moved it (CI, 30 Nov: stop 1 linked to hit 3). The step always leaves stop
+  // 1, so wait for that instead.
+  // Pressed again only while still on stop 1, for a press before hydration; a
+  // second press during the load replaces the pending step, it doesn't add one.
+  await expect(c.getByText(new RegExp(`/${hits.length} hits$`))).toBeVisible()
   await expect(async () => {
-    await next.click()
-    await expect(c.getByText(new RegExp(`/${hits.length} hits$`))).toBeVisible({ timeout: 2_000 })
-  }).toPass({ timeout: 20_000 })
+    if ((await stopFrom(c)) === 1) await next.click()
+    await expect.poll(() => stopFrom(c), { timeout: 6_000 }).not.toBe(1)
+  }).toPass({ timeout: 30_000 })
 
   const seen = new Set<number>()
   for (let guard = 0; guard < hits.length + 1; guard++) {
     const from = await stopFrom(c)
     if (seen.has(from)) break
     seen.add(from)
-    const href = (await cardLink(c).getAttribute('href'))!
-    expect(linkHit(href), `stop ${from}`).toEqual({ ...hits[from - 1], basis: 'index' })
+    // The link follows the stop one render after the label (the card learns
+    // the passage from an effect), so poll it rather than read it once.
+    await expect
+      .poll(async () => linkHit((await cardLink(c).getAttribute('href'))!), { message: `stop ${from}` })
+      .toEqual({ ...hits[from - 1], basis: 'index' })
     await next.click()
     await expect.poll(() => stopFrom(c)).not.toBe(from)
   }
@@ -159,8 +169,26 @@ test.describe('search permalinks — landing on the hit', () => {
     expect(hits.length).toBeGreaterThan(3)
 
     const folderId = await uploadAndIndex(page, name, content, 'text/typescript', term)
+    // Hold the stepper's passages as a slow CI runner does: the first arrow
+    // press then lands seconds after the click, and the walk must wait for it.
+    // Matched by pathname prefix: the fetcher asks single fetch for
+    // `/api/search/items.data?…`, which a pattern on `items?` never matched.
+    let held = 0
+    await page.route(
+      (url) => url.pathname.startsWith('/api/search/items') && url.searchParams.get('intent') === 'hit_passages',
+      async (route) => {
+        held++
+        await new Promise((r) => setTimeout(r, 3_000))
+        await route.continue().catch(() => {})
+      }
+    )
+    // By keyword: meaning mode (the default) shows nothing until the ranked
+    // pass lands, which here first downloads the embedding model, and falls
+    // back to keyword results only after 45 s, past the card wait below. These
+    // tests are about permalinks, not ranking; the loader server-renders the
+    // same content hit `uploadAndIndex` waited for, passage and stepper included.
     await page.goto(
-      `/${TEST_USER_ID}/stash/search?query=${term}&in=${encodeURIComponent(`folder:${folderId}`)}`
+      `/${TEST_USER_ID}/stash/search?query=${term}&searchMode=fuzzy&in=${encodeURIComponent(`folder:${folderId}`)}`
     )
     const result = card(page, name)
     await expect(result).toBeVisible({ timeout: 30_000 })
@@ -168,6 +196,8 @@ test.describe('search permalinks — landing on the hit', () => {
     // Before any arrow press the card links to the first hit.
     expect(linkHit((await cardLink(result).getAttribute('href'))!)).toEqual({ ...hits[0], basis: 'index' })
     await expectEveryStopLinksToItsHit(result, hits)
+    // The hold ran, so the walk above really waited out a slow load.
+    expect(held).toBe(1)
 
     // Open a deep, indented hit, not the first: the column has to be right.
     const target = hits.length - 2
@@ -217,8 +247,13 @@ test.describe('search permalinks — landing on the hit', () => {
     const content = repoFile('docs/semantic-search.md')
 
     const folderId = await uploadAndIndex(page, name, content, 'text/markdown', term)
+    // By keyword: meaning mode (the default) shows nothing until the ranked
+    // pass lands, which here first downloads the embedding model, and falls
+    // back to keyword results only after 45 s, past the card wait below. These
+    // tests are about permalinks, not ranking; the loader server-renders the
+    // same content hit `uploadAndIndex` waited for, passage and stepper included.
     await page.goto(
-      `/${TEST_USER_ID}/stash/search?query=${term}&in=${encodeURIComponent(`folder:${folderId}`)}`
+      `/${TEST_USER_ID}/stash/search?query=${term}&searchMode=fuzzy&in=${encodeURIComponent(`folder:${folderId}`)}`
     )
     const result = card(page, name)
     await expect(result).toBeVisible({ timeout: 30_000 })
