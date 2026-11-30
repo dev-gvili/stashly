@@ -93,7 +93,7 @@ needed" is a valid, common outcome.
 ## 4. Report
 
 Print the note's path, the SHAs recorded, and the proposed CLAUDE.md diff (or
-"none"). Do not commit the note or the CLAUDE.md edit unless asked — `/ship`
+"none"). Do not commit the note or the CLAUDE.md edit unless asked — `/stashly-ship`
 does that.
 
 ## Red flags — stop

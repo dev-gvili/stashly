@@ -30,4 +30,4 @@ Then update the **Now** line's date if it's older than today, and note the count
 
 ## After
 
-The doc is the source. Commit it (`/ship`), then run the `tech-debt-publisher` subagent. Don't read or edit the published page.
+The doc is the source. Commit it (`/stashly-ship`), then run the `tech-debt-publisher` subagent. Don't read or edit the published page.

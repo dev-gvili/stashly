@@ -56,7 +56,7 @@ When the user pastes errors or a list of items, address ALL of them unless told 
 
 ## Git Workflow
 
-**`/ship` is the whole flow** — group the working tree into logical commits, write conventional messages, push to `main`. Load the `ship` skill for it rather than improvising the grouping.
+**`/stashly-ship` is the whole flow** — group the working tree into logical commits, write conventional messages, push to `main`. Load the `stashly-ship` skill for it rather than improvising the grouping.
 
 **Commit and push without asking.** Finished work ships ([Development Workflow](#development-workflow) step 3) without waiting for permission; this overrides the global default of committing only when asked.
 
@@ -227,7 +227,7 @@ Apply for **significant changes** (new features, routes/services, behaviour chan
 
 1. **Tests** — Unit tests (Vitest) beside the code they cover, in that directory's `__tests__/`; E2E tests (Playwright, `tests/e2e/`) for user-facing flows/routes.
 2. **Docs** — Update `CLAUDE.md`/`README.md`/relevant subsystem skill if the change affects architecture, commands, conventions, or E2E setup.
-3. **Ship** — Commit with a conventional-prefix message explaining the *why*, and push to `main` (see Git Workflow; `/ship` does the whole flow). A PR is the exception, not the default — open one only for work you want reviewed before it lands.
+3. **Ship** — Commit with a conventional-prefix message explaining the *why*, and push to `main` (see Git Workflow; `/stashly-ship` does the whole flow). A PR is the exception, not the default — open one only for work you want reviewed before it lands.
 
 ### New Feature Checklist (mandatory, in order)
 

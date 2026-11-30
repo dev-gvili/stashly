@@ -1,6 +1,6 @@
 ---
 name: preflight
-description: Use before shipping to run the pre-push checks in order and report — "/preflight", "am I ready to push", "check before ship". Reports only; /ship does the commit and push. Stashly repo.
+description: Use before shipping to run the pre-push checks in order and report — "/preflight", "am I ready to push", "check before ship". Reports only; /stashly-ship does the commit and push. Stashly repo.
 disable-model-invocation: true
 ---
 
@@ -28,4 +28,4 @@ One report of what stands between the working tree and `main`. **It changes noth
 
 ## Report
 
-A table: check | result (numbers) | blocks push?. Then the verdict: **ready** / **ready except** <items> / **not ready** <why>. Say plainly what was not verified. Hand to `/ship` for the commits and push; don't commit here.
+A table: check | result (numbers) | blocks push?. Then the verdict: **ready** / **ready except** <items> / **not ready** <why>. Say plainly what was not verified. Hand to `/stashly-ship` for the commits and push; don't commit here.

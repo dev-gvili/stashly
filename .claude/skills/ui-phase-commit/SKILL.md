@@ -32,4 +32,4 @@ Write the message to a scratchpad file and use `git commit -F` (PowerShell has n
 
 ## Push
 
-Hand to `/ship` for the push and the CI wait. Report phase, commit hash, and the verification evidence (what was checked, both themes). Do not push if anything was unverified.
+Hand to `/stashly-ship` for the push and the CI wait. Report phase, commit hash, and the verification evidence (what was checked, both themes). Do not push if anything was unverified.

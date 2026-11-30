@@ -27,6 +27,6 @@ if (gaps.length === 0) process.exit(0)
 const list = significant.slice(0, 4).join(', ') + (significant.length > 4 ? ` +${significant.length - 4} more` : '')
 process.stdout.write(
   JSON.stringify({
-    systemMessage: `Significant change (${list}) with ${gaps.join(' and ')}. Skip for small tweaks; otherwise: tests, docs, then /ship (commit + push to main; a PR is the exception).`,
+    systemMessage: `Significant change (${list}) with ${gaps.join(' and ')}. Skip for small tweaks; otherwise: tests, docs, then /stashly-ship (commit + push to main; a PR is the exception).`,
   }),
 )

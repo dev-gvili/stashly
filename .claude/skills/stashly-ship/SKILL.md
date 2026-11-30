@@ -1,6 +1,6 @@
 ---
-name: ship
-description: Use when the user asks to ship, land, or push what is in the working tree — "/ship", "commit and push this", "get this on main", "ship it". Stashly repo.
+name: stashly-ship
+description: Use when the user asks to ship, land, or push what is in the working tree — "/stashly-ship", "commit and push this", "get this on main", "ship it". Stashly repo.
 model: haiku
 context: fork
 ---
@@ -9,7 +9,7 @@ context: fork
 
 Land the working tree on `main` as a series of commits that each say one thing.
 
-**Core principle: one commit per concern, every file in exactly one commit, and nothing shipped the user didn't mean to ship.** Invoking `/ship` authorizes the commit and the push, with no confirmation step (owner's decision, 2026-10-09 — CLAUDE.md → Git Workflow: "Commit and push without asking"). What you can't account for stays out of the commits rather than being guessed in.
+**Core principle: one commit per concern, every file in exactly one commit, and nothing shipped the user didn't mean to ship.** Invoking `/stashly-ship` authorizes the commit and the push, with no confirmation step (owner's decision, 2026-10-09 — CLAUDE.md → Git Workflow: "Commit and push without asking"). What you can't account for stays out of the commits rather than being guessed in.
 
 ## 1. Read the tree before grouping it
 
