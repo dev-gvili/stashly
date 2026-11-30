@@ -25,6 +25,7 @@ import {
 } from '@/services/item-actions'
 import {
   appendSearchPage,
+  saveImageCaption,
   findMetadataBackfillCandidates,
   findReindexCandidates,
   findUnembeddedChunks,
@@ -437,6 +438,22 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           text: parsedData.text,
         })
         return data({ success: true, chunks })
+      } catch (e) {
+        const err = toErrorInfo(e)
+        return data(
+          { success: false, error: err.message },
+          { status: err.status ?? 500 }
+        )
+      }
+    }
+    case 'save_image_caption': {
+      try {
+        const result = await saveImageCaption(user.id, {
+          itemId: parsedData.itemId,
+          caption: parsedData.caption,
+          durationMs: parsedData.durationMs,
+        })
+        return data({ success: true, ...result })
       } catch (e) {
         const err = toErrorInfo(e)
         return data(

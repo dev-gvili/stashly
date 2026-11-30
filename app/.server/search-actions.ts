@@ -438,6 +438,100 @@ export async function appendSearchPage(
   return rows.map((r) => ({ id: r.id, ord: r.ord, content: r.content }))
 }
 
+/**
+ * The `SearchChunk.section` an image caption's passages carry. Search results
+ * show it as the passage's locator ("§ AI description"), so a caption a model
+ * wrote is never presented as text quoted from the file.
+ */
+export const IMAGE_CAPTION_SECTION = 'AI description'
+
+/**
+ * Saves a caption the browser's caption model wrote for an image: into
+ * `Item.description`, shown on the file page, and into the search index.
+ *
+ * **Never overwrites a description.** The caption is written only when the
+ * item's description is empty, in one conditional `UPDATE`, so text a person
+ * wrote (or a caption saved by an earlier run) always wins. When nothing is
+ * written, nothing is indexed either. The raw `UPDATE` leaves `updatedAt`
+ * alone: a background caption is not an edit, and must not move the image to
+ * the top of "recently modified".
+ *
+ * The index gets the caption as passages with `section` set to
+ * {@link IMAGE_CAPTION_SECTION}, replacing earlier caption passages, plus the
+ * document-level `Search.content` the keyword ranker reads (appended when the
+ * item already has a body). Images have no body from any other producer.
+ *
+ * Needs `write` on the item, like every index write (tech-debt item 32).
+ *
+ * @returns Whether the description was written, and the created passages so
+ *   the caller can embed them.
+ *
+ * @example
+ * const { saved, chunks } = await saveImageCaption(userId, { itemId, caption })
+ */
+export async function saveImageCaption(
+  userId: string,
+  params: { itemId: string; caption: string; durationMs?: number },
+): Promise<{ saved: boolean; chunks: { id: string; ord: number; content: string }[] }> {
+  const { itemId, durationMs } = params
+  await assertItemAccess(userId, itemId, { role: 'write' })
+  const caption = stripNulChars(params.caption).trim()
+  if (!caption) return { saved: false, chunks: [] }
+
+  const result = await prisma.$transaction(async (tx) => {
+    const written = await tx.$executeRaw`
+      UPDATE "Item" SET "description" = ${caption}
+      WHERE "id" = ${itemId} AND ("description" IS NULL OR "description" = '')
+    `
+    if (written === 0) return { saved: false, chunks: [] }
+
+    await tx.searchChunk.deleteMany({ where: { itemId, section: IMAGE_CAPTION_SECTION } })
+    const last = await tx.searchChunk.findFirst({
+      where: { itemId },
+      orderBy: { ord: 'desc' },
+      select: { ord: true },
+    })
+    const startOrd = (last?.ord ?? -1) + 1
+    const rows = chunkText(caption).map((chunk, index) => ({
+      id: toObjectId(getPrefixForModel('SearchChunk')),
+      itemId,
+      ord: startOrd + index,
+      content: chunk.content,
+      section: IMAGE_CAPTION_SECTION,
+      charStart: chunk.charStart,
+      charEnd: chunk.charEnd,
+    }))
+    if (rows.length > 0) await tx.searchChunk.createMany({ data: rows })
+
+    const existing = await tx.search.findUnique({ where: { itemId }, select: { content: true } })
+    if (!existing) {
+      await tx.search.create({
+        data: { id: toObjectId(getPrefixForModel('Search')), itemId, content: caption },
+      })
+    } else if (!existing.content?.includes(caption)) {
+      await tx.search.update({
+        where: { itemId },
+        data: { content: existing.content ? `${existing.content}\n\n${caption}` : caption },
+      })
+    }
+
+    return { saved: true, chunks: rows.map((r) => ({ id: r.id, ord: r.ord, content: r.content })) }
+  })
+
+  track(
+    'image_caption_saved',
+    {
+      item_id: itemId,
+      saved: result.saved,
+      text_length: caption.length,
+      chunk_count: result.chunks.length,
+      ...(durationMs !== undefined && { duration_ms: Math.round(durationMs) }),
+    },
+    { userId },
+  )
+  return result
+}
+
 // ──────────────────────────────────────────────────────────────────────────
 // Re-indexing
 //

@@ -3,6 +3,8 @@ import { prisma } from '@/services/db'
 import {
   appendSearchPage,
   getHitPassages,
+  IMAGE_CAPTION_SECTION,
+  saveImageCaption,
   saveMediaMetadata,
   searchItemsHybrid,
   setSearchChunkVectors,
@@ -124,6 +126,70 @@ describe('appendSearchPage requires write access', () => {
     const shared = await makeItem('shared-write')
     await grant(strangerId, shared, 'write')
     expect(await appendSearchPage(strangerId, page(shared))).toHaveLength(1)
+  })
+})
+
+describe('saveImageCaption', () => {
+  const caption = 'A young boy is sitting on a rock. There are large rocks behind him.'
+  const descriptionOf = async (itemId: string) =>
+    (await prisma.item.findUniqueOrThrow({ where: { id: itemId }, select: { description: true } })).description
+  const captionChunks = (itemId: string) =>
+    prisma.searchChunk.findMany({ where: { itemId, section: IMAGE_CAPTION_SECTION }, select: { content: true } })
+
+  it('refuses a user with no access: 403, no description, nothing indexed', async () => {
+    const item = await makeItem('not-yours')
+    await expect(saveImageCaption(strangerId, { itemId: item, caption })).rejects.toMatchObject(FORBIDDEN)
+    expect(await descriptionOf(item)).toBeNull()
+    expect(await chunkCountOf(item)).toBe(0)
+  })
+
+  it('refuses a user with only read access', async () => {
+    const item = await makeItem('read-only')
+    await grant(strangerId, item, 'read')
+    await expect(saveImageCaption(strangerId, { itemId: item, caption })).rejects.toMatchObject(FORBIDDEN)
+    expect(await descriptionOf(item)).toBeNull()
+  })
+
+  it('writes the description and indexes it as AI description passages', async () => {
+    const item = await makeItem('own')
+    const result = await saveImageCaption(ownerId, { itemId: item, caption })
+    expect(result.saved).toBe(true)
+    expect(result.chunks).toHaveLength(1)
+    expect(await descriptionOf(item)).toBe(caption)
+    expect(await captionChunks(item)).toEqual([{ content: caption }])
+    expect((await prisma.search.findUnique({ where: { itemId: item } }))?.content).toBe(caption)
+  })
+
+  it('allows a user granted write access', async () => {
+    const item = await makeItem('shared-write')
+    await grant(strangerId, item, 'write')
+    expect((await saveImageCaption(strangerId, { itemId: item, caption })).saved).toBe(true)
+    expect(await descriptionOf(item)).toBe(caption)
+  })
+
+  it('never overwrites a description someone wrote, and then indexes nothing', async () => {
+    const item = await makeItem('described')
+    await prisma.item.update({ where: { id: item }, data: { description: 'Written by a person.' } })
+    const result = await saveImageCaption(ownerId, { itemId: item, caption })
+    expect(result).toEqual({ saved: false, chunks: [] })
+    expect(await descriptionOf(item)).toBe('Written by a person.')
+    expect(await chunkCountOf(item)).toBe(0)
+  })
+
+  it('keeps the first caption when called again', async () => {
+    const item = await makeItem('twice')
+    await saveImageCaption(ownerId, { itemId: item, caption })
+    const again = await saveImageCaption(ownerId, { itemId: item, caption: 'A different caption entirely.' })
+    expect(again.saved).toBe(false)
+    expect(await descriptionOf(item)).toBe(caption)
+    expect(await captionChunks(item)).toHaveLength(1)
+  })
+
+  it('leaves updatedAt alone, since a background caption is not an edit', async () => {
+    const item = await makeItem('timestamp')
+    const before = (await prisma.item.findUniqueOrThrow({ where: { id: item } })).updatedAt
+    await saveImageCaption(ownerId, { itemId: item, caption })
+    expect((await prisma.item.findUniqueOrThrow({ where: { id: item } })).updatedAt).toEqual(before)
   })
 })
 

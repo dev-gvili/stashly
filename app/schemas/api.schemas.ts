@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { toUserText, toZodArraySchema } from '@/utils/converters'
+import { CAPTION_MAX_CHARS } from '@/utils/caption-text'
 import { ItemCategory, ItemType } from '@/prisma/browser'
 
 // ====================================================== //
@@ -348,6 +349,16 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     itemId: z.string().nonempty(),
     pageNum: z.coerce.number().int().positive(),
     text: toUserText(z.string().min(1)),
+  }),
+  z.object({
+    // A caption the browser's caption model wrote for an image. Saved into
+    // `Item.description` only when that is empty, and indexed as passages
+    // labelled "AI description" (`saveImageCaption`).
+    intent: z.literal('save_image_caption'),
+    itemId: z.string().nonempty(),
+    caption: toUserText(z.string().min(1).max(CAPTION_MAX_CHARS)),
+    // How long the caption took in the browser, for the analytics event.
+    durationMs: z.coerce.number().nonnegative().optional(),
   }),
   z.object({
     intent: z.literal('save_search_chunk_embeddings'),

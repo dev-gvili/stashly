@@ -20,10 +20,16 @@
  *
  * `save_media_metadata` is deliberately absent: it writes facets (page count,
  * dimensions, EXIF) that a card can display, so it must still revalidate.
+ *
+ * `save_image_caption` is here although it writes `Item.description`: no card
+ * or listing shows the description, only the file page, which reads it when
+ * it opens. Revalidating would re-run every loader once per captioned image
+ * of an upload to change nothing on screen.
  */
 const SEARCH_INDEX_INTENTS: ReadonlySet<string> = new Set([
   'save_ocr_page',
   'save_search_chunk_embeddings',
+  'save_image_caption',
 ])
 
 /**
