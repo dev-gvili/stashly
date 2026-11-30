@@ -11,6 +11,8 @@ const alertVariants = cva(
         default: 'bg-card text-card-foreground',
         destructive:
           'text-destructive bg-card [&>svg]:text-current *:data-[slot=alert-description]:text-destructive/90',
+        // Solid tokens only: a quiet secondary surface with accent-foreground text.
+        info: 'border-input bg-secondary text-accent-foreground [&>svg]:text-accent-foreground *:data-[slot=alert-description]:text-accent-foreground',
       },
     },
     defaultVariants: {

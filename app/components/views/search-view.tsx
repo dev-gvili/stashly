@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { Alert, AlertDescription } from '@/ui/alert'
 import { Button } from '@/ui/button'
 import { SelectionProvider } from '@/components/stash/selection'
 import {
@@ -199,6 +200,9 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
   const [inspectId, setInspectId] = useState<string | null>(null)
   const inspected = inspectId ? (items.find((item) => item.id === inspectId) ?? null) : null
   const listLayout = layout === 'list'
+  // Dismissing hides the notice for that reason only; a different fallback shows again.
+  const [dismissedReason, setDismissedReason] = useState<SearchDegradedReason | null>(null)
+  const showDegradedNotice = degradedReason !== null && degradedReason !== dismissedReason
 
   return (
     <div className="flex h-full flex-col gap-3 py-3">
@@ -247,19 +251,22 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
           onReset={resetRefinements}
           sort={sort}
           onSortChange={setSort}
-          className={cn(!degradedReason && 'mb-12')}
+          className={cn(!showDegradedNotice && 'mb-12')}
         />
       )}
 
-      {degradedReason && (
-        <div
-          className={cn(
-            'mb-12 rounded-md border border-input bg-card p-3',
-            'font-stashly text-sm text-muted-foreground',
-          )}
-        >
-          {DEGRADED_COPY[degradedReason]}
-        </div>
+      {showDegradedNotice && (
+        <Alert variant="info" role="status" className="mb-12 rounded-md pr-12 font-stashly">
+          <AlertDescription>{DEGRADED_COPY[degradedReason]}</AlertDescription>
+          <button
+            type="button"
+            onClick={() => setDismissedReason(degradedReason)}
+            aria-label="Dismiss"
+            className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[4px] text-accent-foreground transition-colors duration-200 hover:bg-accent"
+          >
+            <RemoveIcon className="size-4" />
+          </button>
+        </Alert>
       )}
 
       {/* Sits above the embedding panel because it is the earlier failure: a
