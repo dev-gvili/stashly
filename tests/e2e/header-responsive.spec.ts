@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { TEST_USER_ID } from './constants'
+import { TEST_USER_ID, E2E_ROOT_FOLDER_ID, E2E_GALLERY_IMAGES } from './constants'
 
 /**
  * The app header at phone, tablet and laptop widths (tech-debt #10): the page
@@ -14,6 +14,12 @@ const WIDTHS = [375, 768, 1024, 1280] as const
 const PAGES = [
   { name: 'stash home', path: `/${TEST_USER_ID}/stash?layout=grid` },
   { name: 'All', path: `/${TEST_USER_ID}/stash/all?layout=grid` },
+  // The file actions sit in the header beside notifications; on a phone three
+  // of them fold into their More menu.
+  {
+    name: 'file page',
+    path: `/${TEST_USER_ID}/stash/folders/${E2E_ROOT_FOLDER_ID}/files/${E2E_GALLERY_IMAGES[0].id}`,
+  },
 ] as const
 
 /** Visible header controls, each clipped by any ancestor that clips on x. */

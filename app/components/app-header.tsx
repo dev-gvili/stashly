@@ -20,6 +20,7 @@ import {
 import { ModeToggle } from '@/components/color-mode'
 import { GalleryHeaderTools } from '@/components/gallery/gallery-view-controls'
 import { HomeHeaderTools } from '@/components/views/home-components/home-status-pills'
+import { FileHeaderTools } from '@/components/views/item-page/file-header-tools'
 import {
   Breadcrumbs,
   SettingsBreadcrumbs,
@@ -123,6 +124,8 @@ export function AppHeader() {
         {isImagesPage && <GalleryHeaderTools />}
         {/* Renders only on Home (it reads the home loader's data). */}
         <HomeHeaderTools />
+        {/* Renders only on a file page (it reads the file loader's data). */}
+        <FileHeaderTools />
         <LayoutToggle>
           <River />
           <Waterfall />

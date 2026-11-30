@@ -1,37 +1,21 @@
 import { ActivityFeed } from '@/components/core-components/activity-feed'
-import { RenameDialog } from '@/components/core-components/rename-dialog'
-import { ShareDialog } from '@/components/core-components/share-dialog'
 import {
   ActivityFillIcon,
   AudioFillIcon,
   CollectionFillIcon,
   DetailsFillIcon,
-  DownloadFillIcon,
   HeartFillIcon,
-  HeartIcon,
   ImageFillIcon,
-  LinkIcon,
-  MoreMenuFillIcon,
-  MoveFillIcon,
-  RenameFillIcon,
-  ShareItemFillIcon,
   TagFillIcon,
-  TrashFillIcon,
 } from '@/components/icons'
 import {
   Avatar,
   AvatarFallback,
   AvatarImage,
   Badge,
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   ScrollArea,
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarHeader,
   Tabs,
   TabsContent,
@@ -39,8 +23,6 @@ import {
   TabsTrigger,
   Tooltip,
 } from '@/components/ui'
-import { useClipboard, useZoom } from '@/hooks'
-import { useFavorite } from '@/hooks/useFavorite'
 import type { StashItemPanel } from '@/types/stash.types'
 import { toUserInitial } from '@/utils'
 import {
@@ -51,8 +33,7 @@ import {
 } from '@/utils/formaters'
 import { cn } from '@/utils/styles'
 import type { JSX } from 'react'
-import React from 'react'
-import { href, Link, useFetcher, useLocation, useNavigate, useParams } from 'react-router'
+import { href, Link, useLocation, useNavigate, useParams } from 'react-router'
 
 function SectionHead({ icon, label }: { icon?: JSX.Element; label: string }) {
   return (
@@ -576,7 +557,7 @@ export function ItemPanel({
 
         <SidebarContent className="border-none!">
           {/* Details tab — everything that isn't the activity feed */}
-          <ScrollArea className="h-full pb-16">
+          <ScrollArea className="h-full">
             <TabsContent value="details" className="min-h-0 px-4">
               {/* Details */}
               <section className="py-4">
@@ -641,187 +622,7 @@ export function ItemPanel({
           </ScrollArea>
         </SidebarContent>
 
-        <SidebarFooter className="bg-card p-0 relative">
-          <ActionToolbar item={item} />
-        </SidebarFooter>
       </Tabs>
     </Sidebar>
-  )
-}
-
-function ToolButton({
-  label,
-  children,
-  onClick,
-  active,
-  disabled,
-  asChild,
-}: React.ComponentPropsWithoutRef<typeof Button> & {
-  label: string
-  active?: boolean
-  disabled?: boolean
-}) {
-  return (
-    <Tooltip
-      content={label}
-      side="bottom"
-      align="center"
-      aria-disabled={disabled}
-      asChild
-    >
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        asChild={asChild}
-        onClick={onClick}
-        disabled={disabled}
-        aria-label={label}
-        aria-pressed={active}
-        className={cn(
-          'hover:bg-transparent data-[state=open]:bg-transparent',
-          active && 'text-primary!!'
-        )}
-      >
-        {children}
-      </Button>
-    </Tooltip>
-  )
-}
-
-/* floating action toolbar */
-function ActionToolbar({ item }: { item: StashItemPanel }) {
-  const fetcher = useFetcher({ key: item.id })
-  const alreadyFavorited = item.favorites?.some(f => f.favoritedBy.id === item.owner.id) ?? false
-  const { favorited, toggle, isPending } = useFavorite(item.id, alreadyFavorited)
-  const [open, setOpen] = React.useState(false) // share dialog
-
-  /* ----- download ---------------------------------------------------------- */
-  const [isDownloading, setIsDownloading] = React.useState(false)
-  const handleDownload = React.useCallback(async () => {
-    if (isDownloading) return
-    setIsDownloading(true)
-    try {
-      const res = await fetch(item.url)
-      const blob = await res.blob()
-      const objectUrl = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = objectUrl
-      a.download = item.name
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(objectUrl)
-    } finally {
-      setIsDownloading(false)
-    }
-  }, [item.url, item.name, isDownloading])
-
-  /* ----- zoom & pan -------------------------------------------------------- */
-  const zoom = useZoom()
-
-  /* ----- clipboard --------------------------------------------------------- */
-  const { copy: copyLink, copied: linkCopied } = useClipboard()
-
-  return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 ">
-      <div className="pointer-events-auto flex items-center justify-around bg-card p-2 w-full">
-        <ToolButton
-          label={favorited ? 'Remove from Favorites' : 'Add to Favorites'}
-          active={favorited}
-          onClick={toggle}
-        >
-          <HeartIcon
-            className={cn('size-5', favorited && 'fill-primary text-primary')}
-          />
-        </ToolButton>
-        <ToolButton
-          label="Share"
-          onClick={(e) => {
-            setOpen(true)
-          }}
-        >
-          <ShareItemFillIcon className="size-5" />
-        </ToolButton>
-        <ShareDialog
-          open={open}
-          onOpenChange={setOpen}
-          itemId={item.id}
-          itemName={item.name}
-          itemType="file"
-        />
-        <ToolButton
-          label="Download"
-          onClick={handleDownload}
-          disabled={isDownloading}
-        >
-          <DownloadFillIcon className="size-5" />
-        </ToolButton>
-        <ToolButton
-          label={linkCopied ? 'Copied!' : 'Copy link'}
-          onClick={() => copyLink(item.url)}
-        >
-          <LinkIcon className="size-5" />
-        </ToolButton>
-
-        <ToolButton label="Add to collection">
-          <CollectionFillIcon className="size-5" />
-        </ToolButton>
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="rounded-md hover:bg-transparent data-[state=open]:bg-transparent data-[state=open]:text-accent-foreground "
-              aria-label="More"
-            >
-              <MoreMenuFillIcon className="size-5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            sideOffset={8}
-            className="flex-col flex rounded-md shadow-stashly overflow-hidden font-stashly border border-input p-2 bg-sidebar max-w-max"
-          >
-            <RenameDialog
-              defaultName={item.name}
-              intent="rename_item"
-              extraData={{ itemId: item.id }}
-              action="/api/items"
-              title="Rename item"
-            >
-              <DropdownMenuItem
-                className="font-stashly text-sidebar-foreground justify-start px-1.5 hover:bg-transparent"
-                onSelect={(e) => {
-                  e.preventDefault()
-                }}
-                onClick={(e) => {
-                  e.stopPropagation()
-                }}
-              >
-                <RenameFillIcon className="text-current size-5!" /> Rename
-              </DropdownMenuItem>
-            </RenameDialog>
-            <DropdownMenuItem className="font-stashly text-sidebar-foreground justify-start px-1.5 hover:bg-transparent">
-              <MoveFillIcon className=" text-current size-5" /> Move
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              className="font-stashly text-sidebar-foreground justify-start px-1.5 hover:bg-transparent"
-              onClick={(e) => {
-                e.preventDefault()
-                e.stopPropagation()
-                fetcher.submit(
-                  { intent: 'trash_item', selectedItem: item.id },
-                  { method: 'POST', action: href('/api/items') }
-                )
-              }}
-            >
-              <TrashFillIcon className="size-5 text-current" /> Trash
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </div>
   )
 }
