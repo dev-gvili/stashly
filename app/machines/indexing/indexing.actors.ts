@@ -21,6 +21,7 @@ import {
   buildMediaMetadataFormData,
   type MediaMetadata,
 } from '@/utils/media-metadata'
+import type { CaptionResult } from '@/workers/caption.ai'
 import type { SearchChunkDraft } from './indexing.types'
 
 /**
@@ -139,6 +140,49 @@ export const transcribeScannedPdf = fromPromise<
     const chunks = data?.chunks ?? []
     if (chunks.length > 0) input.onPageChunks(chunks)
   })
+})
+
+/**
+ * Captions an image with the browser's caption model (Florence-2, in its own
+ * worker, one `'background'` AI-queue job). Loaded on first use, so the model
+ * client stays out of the page until an image needs it.
+ *
+ * Answers `{ status: 'unavailable' }` rather than throwing when this browser
+ * can't caption; throws when the model or the image decode breaks.
+ *
+ * @example
+ * invoke: { src: 'captionImageInBrowser', input: ({ context }) => ({ file: context.file }) }
+ */
+export const captionImageInBrowser = fromPromise<CaptionResult, { file: File }>(
+  async ({ input }) => {
+    const { captionImage } = await import('@/workers/caption.ai')
+    return captionImage(input.file)
+  }
+)
+
+/**
+ * POST /api/items `save_image_caption`. The server writes the caption into
+ * `Item.description` only when that is empty, and indexes it.
+ *
+ * @returns Whether it was written, and the passages to embed.
+ * @throws On a non-2xx response, so the machine can retry.
+ */
+export const saveCaptionToServer = fromPromise<
+  { saved: boolean; chunks: SearchChunkDraft[] },
+  { itemId: string; caption: string; durationMs: number | null }
+>(async ({ input, signal }) => {
+  const body = new FormData()
+  body.append('intent', 'save_image_caption')
+  body.append('itemId', input.itemId)
+  body.append('caption', input.caption)
+  if (input.durationMs !== null) body.append('durationMs', String(Math.round(input.durationMs)))
+  const res = await fetch('/api/items', { method: 'POST', body, signal })
+  if (!res.ok) throw new Error(`save caption failed: ${res.status}`)
+  const data = (await res.json().catch(() => null)) as {
+    saved?: boolean
+    chunks?: SearchChunkDraft[]
+  } | null
+  return { saved: data?.saved === true, chunks: data?.chunks ?? [] }
 })
 
 /**

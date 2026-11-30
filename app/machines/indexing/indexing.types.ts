@@ -153,12 +153,58 @@ export type OcrEmitted =
   /** The machine ended in `failed`; `reason` is for the console. */
   | { type: 'failed'; itemId: string; reason: string }
 
+// ── Caption machine (caption.machine.ts) ───────────────────────────────────
+
+/** One uploaded image to caption. */
+export interface CaptionJob {
+  itemId: string
+  file: File
+}
+
+export type CaptionInput = CaptionJob
+
+export interface CaptionContext {
+  itemId: string
+  file: File
+  /** The cleaned caption; null until the model answers, or when it said too little. */
+  caption: string | null
+  /** How long the caption took in the browser, queue wait included. */
+  durationMs: number | null
+  /** Retry budget for the save. */
+  attempts: number
+  failureReason: string | null
+  outcome: CaptionOutcome | null
+}
+
+/**
+ * How captioning ended.
+ *
+ * - `captioned` — the caption is the item's description and is indexed.
+ * - `kept` — the item already had a description, which is never overwritten.
+ * - `skipped` — nothing to save: this browser can't caption (no WebGPU
+ *   `shader-f16`), or the model said too little to keep.
+ * - `failed` — the model, the image decode or the save broke.
+ */
+export type CaptionOutcome = 'captioned' | 'kept' | 'skipped' | 'failed'
+
+export interface CaptionOutput {
+  itemId: string
+  outcome: CaptionOutcome
+}
+
+export type CaptionEmitted =
+  /** The caption is saved; its chunks need vectors from `embed.machine`. */
+  | { type: 'captionChunks'; itemId: string; chunks: SearchChunkDraft[] }
+  /** The machine ended in `failed`; `reason` is for the console. */
+  | { type: 'failed'; itemId: string; reason: string }
+
 // ── Queue machine ──────────────────────────────────────────────────────────
 
 /** GPU work for the deferred lane, which runs once uploads are idle. */
 export type DeferredJob =
   | { kind: 'embed'; key: string; job: EmbedJob }
   | { kind: 'ocr'; key: string; job: OcrJob }
+  | { kind: 'caption'; key: string; job: CaptionJob }
 
 export interface IndexQueueContext {
   /** Files waiting for a metadata slot, oldest first. */
@@ -172,7 +218,7 @@ export interface IndexQueueContext {
   metadataSaved: string[]
   /** Embedding and OCR jobs waiting for the deferred lane, oldest first. */
   deferred: DeferredJob[]
-  /** Job key → running embed or OCR machine. */
+  /** Job key → running embed, OCR or caption machine. */
   deferredRunning: Map<string, AnyActorRef>
   /** Numbers embed jobs: a scanned PDF hands one per page for the same item. */
   deferredSeq: number
@@ -185,9 +231,9 @@ export type IndexQueueEvent =
   | { type: 'item.metadataSaved'; itemId: string }
   /** A metadata machine finished, whatever the outcome. Frees its slot. */
   | { type: 'item.finished'; output: IndexItemOutput }
-  /** An OCR machine saved a page; its chunks need an embed job. */
+  /** An OCR machine saved a page, or a caption machine its caption; the chunks need an embed job. */
   | { type: 'deferred.chunks'; itemId: string; chunks: SearchChunkDraft[] }
-  /** An embed or OCR machine finished. Frees its slot. */
+  /** An embed, OCR or caption machine finished. Frees its slot. */
   | { type: 'deferred.finished'; key: string }
   /** Internal: jobs were added to the deferred lane. */
   | { type: 'deferred.added' }

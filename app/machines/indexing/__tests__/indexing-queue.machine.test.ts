@@ -14,7 +14,10 @@ import {
   INDEXING_CONCURRENCY,
   DEFERRED_CONCURRENCY,
 } from '../indexing-queue.machine'
+import { setAiGates } from '../ai-gates'
 import type {
+  CaptionEmitted,
+  CaptionInput,
   EmbedInput,
   IndexItemEmitted,
   IndexItemInput,
@@ -106,6 +109,36 @@ const stubOcrMachine = setup({
   },
 })
 
+/** Stands in for the caption machine: CHUNKS hands out the caption's passages, FINISH ends it. */
+const stubCaptionMachine = setup({
+  types: {
+    context: {} as CaptionInput,
+    input: {} as CaptionInput,
+    emitted: {} as CaptionEmitted,
+    events: {} as
+      | { type: 'FINISH' }
+      | { type: 'CHUNKS'; chunks: SearchChunkDraft[] },
+  },
+}).createMachine({
+  context: ({ input }) => input,
+  initial: 'working',
+  states: {
+    working: {
+      on: {
+        CHUNKS: {
+          actions: emit(({ context, event }) => ({
+            type: 'captionChunks' as const,
+            itemId: context.itemId,
+            chunks: event.chunks,
+          })),
+        },
+        FINISH: 'done',
+      },
+    },
+    done: { type: 'final' },
+  },
+})
+
 const fileFor = (itemId: string) =>
   new File(['x'], `${itemId}.txt`, { type: 'text/plain' })
 const chunk = (id: string) => [{ id, content: id }]
@@ -121,6 +154,8 @@ function startQueue() {
         embed: stubEmbedMachine as any,
         // eslint-disable-next-line no-restricted-syntax -- test stub standing in for a child machine or actor, only the events this test sends exist
         ocr: stubOcrMachine as any,
+        // eslint-disable-next-line no-restricted-syntax -- test stub standing in for a child machine or actor, only the events this test sends exist
+        caption: stubCaptionMachine as any,
       },
     })
   )
@@ -194,6 +229,62 @@ describe('indexingQueue — metadata lane', () => {
     send(q, 'a', 'FINISH')
 
     expect(runningIds(q)).toEqual(['b', 'c'])
+  })
+})
+
+describe('indexingQueue — image captions', () => {
+  const enqueueImage = (q: Queue, itemId: string, type = 'image/jpeg') =>
+    q.send({ type: 'enqueue', job: { itemId, file: new File(['x'], `${itemId}.jpg`, { type }) } })
+
+  it('captions a finished image in the deferred lane', () => {
+    setAiGates({ caption: true })
+    const q = startQueue()
+    q.send({ type: 'pauseDeferred' })
+    enqueueImage(q, 'img')
+    send(q, 'img', 'FINISH')
+
+    expect(deferredQueued(q)).toEqual(['caption-img'])
+    q.send({ type: 'resumeDeferred' })
+    expect(deferredRunning(q)).toEqual(['caption-img'])
+  })
+
+  it("turns a saved caption's passages into an embed job", () => {
+    setAiGates({ caption: true })
+    const q = startQueue()
+    enqueueImage(q, 'img')
+    send(q, 'img', 'FINISH')
+    const caption = q.getSnapshot().context.deferredRunning.get('caption-img')!
+    caption.send({ type: 'CHUNKS', chunks: chunk('c1') })
+
+    expect(deferredRunning(q)).toEqual(['caption-img', 'embed-img-0'])
+  })
+
+  it('captions nothing when the Caption switch is off', () => {
+    setAiGates({ caption: false })
+    try {
+      const q = startQueue()
+      enqueueImage(q, 'img')
+      send(q, 'img', 'FINISH')
+      expect(deferredQueued(q)).toEqual([])
+      expect(deferredRunning(q)).toEqual([])
+    } finally {
+      setAiGates({ caption: true })
+    }
+  })
+
+  it('captions no SVG, non-image or failed file', () => {
+    setAiGates({ caption: true })
+    const q = startQueue()
+    outputs = { bad: { outcome: 'failed' } }
+    enqueueImage(q, 'svg', 'image/svg+xml')
+    enqueueImage(q, 'bad')
+    send(q, 'svg', 'FINISH')
+    send(q, 'bad', 'FINISH')
+    enqueue(q, 'txt')
+    send(q, 'txt', 'FINISH')
+
+    expect(deferredQueued(q)).toEqual([])
+    expect(deferredRunning(q)).toEqual([])
   })
 })
 

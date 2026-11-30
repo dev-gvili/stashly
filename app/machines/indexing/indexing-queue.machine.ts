@@ -6,7 +6,8 @@
  *   and one request, nothing on the GPU, so a batch's facets are saved within
  *   seconds of its rows. It also collects "metadata saved" reports, so the page
  *   reloads once when the batch is done instead of once per file.
- * - **Deferred**: vectors (`embed.machine`) and OCR (`ocr.machine`), which need
+ * - **Deferred**: vectors (`embed.machine`), OCR (`ocr.machine`) and image
+ *   captions (`caption.machine`), which need
  *   the GPU. Paused while an upload is moving bytes; the upload runner resumes
  *   it once uploads have been idle for a moment. A running job is never
  *   stopped by a pause, it just isn't followed by another.
@@ -26,8 +27,11 @@ import { setup, assign, raise, type AnyActorRef } from 'xstate'
 import { indexingItemMachine } from './indexing-item.machine'
 import { embedMachine } from './embed.machine'
 import { ocrMachine } from './ocr.machine'
+import { captionMachine } from './caption.machine'
 import { getAiGates } from './ai-gates'
+import { isCaptionableImage } from '@/utils/caption-text'
 import type {
+  CaptionEmitted,
   DeferredJob,
   IndexItemOutput,
   IndexQueueContext,
@@ -38,7 +42,7 @@ import type {
 /** How many files have their metadata read and saved at the same time. */
 export const INDEXING_CONCURRENCY = 2
 
-/** How many embed or OCR jobs run at the same time. */
+/** How many embed, OCR or caption jobs run at the same time. */
 export const DEFERRED_CONCURRENCY = 2
 
 export const indexingQueueMachine = setup({
@@ -51,6 +55,7 @@ export const indexingQueueMachine = setup({
     indexingItem: indexingItemMachine,
     embed: embedMachine,
     ocr: ocrMachine,
+    caption: captionMachine,
   },
 
   actions: {
@@ -128,7 +133,8 @@ export const indexingQueueMachine = setup({
 
     /**
      * Queues the GPU work a file's metadata step left: an embed job for the
-     * chunks the server cut, then OCR for a scanned PDF.
+     * chunks the server cut, then OCR for a scanned PDF, then a caption for
+     * an image the browser can decode.
      */
     deferFollowUps: assign(({ context, event }) => {
       if (event.type !== 'item.finished') return {}
@@ -148,11 +154,15 @@ export const indexingQueueMachine = setup({
       if (needsOcr && getAiGates().index) {
         added.push({ kind: 'ocr', key: `ocr-${itemId}`, job: { itemId, file } })
       }
+      // Settings → AI & privacy → image captions off: no caption.
+      if (isCaptionableImage(file.type) && getAiGates().caption) {
+        added.push({ kind: 'caption', key: `caption-${itemId}`, job: { itemId, file } })
+      }
       if (added.length === 0) return {}
       return { deferred: [...context.deferred, ...added], deferredSeq: seq }
     }),
 
-    /** Queues an embed job for one OCR page's chunks. */
+    /** Queues an embed job for one OCR page's chunks, or a saved caption's. */
     addPageEmbedJob: assign(({ context, event }) => {
       if (event.type !== 'deferred.chunks') return {}
       const seq = context.deferredSeq
@@ -187,6 +197,15 @@ export const indexingQueueMachine = setup({
         let ref: AnyActorRef
         if (next.kind === 'embed') {
           ref = spawn('embed', { id: next.key, input: next.job })
+        } else if (next.kind === 'caption') {
+          const caption = spawn('caption', { id: next.key, input: next.job })
+          caption.on('captionChunks', (e: Extract<CaptionEmitted, { type: 'captionChunks' }>) =>
+            self.send({ type: 'deferred.chunks', itemId: e.itemId, chunks: e.chunks })
+          )
+          caption.on('failed', (e: Extract<CaptionEmitted, { type: 'failed' }>) =>
+            console.error('[caption] failed', e.itemId, e.reason)
+          )
+          ref = caption
         } else {
           const ocr = spawn('ocr', { id: next.key, input: next.job })
           ocr.on('pageChunks', (e: Extract<OcrEmitted, { type: 'pageChunks' }>) =>
@@ -211,7 +230,7 @@ export const indexingQueueMachine = setup({
       return { deferred, deferredRunning }
     }),
 
-    /** Frees the finished embed or OCR job's slot. */
+    /** Frees the finished embed, OCR or caption job's slot. */
     removeDeferredFinished: assign(({ context, event }) => {
       if (event.type !== 'deferred.finished') return {}
       const deferredRunning = new Map(context.deferredRunning)
