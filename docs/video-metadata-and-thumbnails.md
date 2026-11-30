@@ -203,11 +203,33 @@ A thumbnail needs the video bytes. They come from one of two places:
 
 **Where the number comes from.** Commit `2662f56` (30 Jul 2026, "generate missing thumbnails on demand, lazily"). That commit added the whole download backfill, with the reasoning "that costs a full download", so it limited the cost: a viewport gate, two jobs at a time, LIFO order, idle callbacks, a pause during uploads, Data Saver opt-out, and "16 MB cap and a type gate". The server-side copy exists "so a stale tab can't talk the server into presigning a 4 GB video". 16 was a round guess for "a reasonable thumbnail source", not a measurement, and it was set when most backfilled files were images, PDFs and text.
 
-**Why the whole file.** The producers take a `File`. `generateVideoThumbnail` puts it into `<video src=blob>`, and the backfill downloads the object with one `fetch(...).blob()`. Nothing in that chain uses an HTTP `Range` request.
+**Why the whole file (until 18 Nov).** The producers take a `File`. `generateVideoThumbnail` puts it into `<video src=blob>`, and the backfill downloaded the object with one `fetch(...).blob()`, with no HTTP `Range` request. Since 18 Nov a video over the cap is read by its head instead (Known issue 8), and since 30 Nov an MP4 with `moov` at the end also fetches its tail (below).
 
 **Measured 16 Nov on the owner's 31 MKVs (24 AV1, 7 H.264):** the first 3,000,000 bytes were enough for `getVideoMetadata` (31 of 31) and for `generateVideoThumbnail` (31 of 31 produced a frame, 30 of 31 byte-identical to the full file). That holds for these files because the Matroska header, index and first clusters sit at the start.
 
 **It does not hold for every container.** An MP4 written without "faststart" keeps its `moov` box (the index, durations, sample tables) **at the end** of the file; a head-only blob of such a file does not open. A head-based backfill therefore needs either a second ranged read of the tail to find `moov`, or a fallback to the whole file (up to a bigger cap) when the head does not open.
+
+**Fixed 30 Nov (`dc01d99`) with the tail read.** Measured on the dev database, active videos over 16 MiB:
+
+| Container | Files | `moov` in the first 3 MiB | `moov` at the end | With a thumbnail before the fix |
+|---|---|---|---|---|
+| MP4 | 66 | 19 | 47 (71%) | 9 of the 19, **0 of the 47** |
+| Matroska | 29 | (no `moov`) | | 14 |
+
+The 47 are phone recordings (`2024…_…mp4`, `VID-…-WA….mp4`): `ftyp`, then `mdat`, then `moov` of 1.6–104 KB in the last bytes. Now `acquireSourceActor` walks the top-level box sizes in the head (`trailingMoovRange`, `video-container.ts`): the box that runs past the head is `mdat`, and `moov` starts where it ends. It fetches only that tail (refused over 16 MiB), and `faststartHead` writes `ftyp`, `moov`, then the head's part of `mdat`, moving every `stco`/`co64` chunk offset by the distance the payload moved. Chunks past the head point beyond the end and are never read for a thumbnail.
+
+A second fault hid behind the first. `generateVideoThumbnail` seeks to 1 s, then 10/25/50% of the length. On `20240913_162946.mp4` (1920x1440, 45 MB, 15.6 s) the rebuilt head decoded frames up to 0.9 s and none at 1 s, so the first seek already fell past the bytes and the job never settled. `videoFrameTimes` (`thumbnail-backfill.ts`) now keeps every seek of a ranged head under 80% of the span its bytes cover at an even bitrate, and tries the first frame last; the acquire actor records that share per `File` in `partialVideoCoverage`.
+
+**Bytes per large video, measured 30 Nov in the browser** (fetch wrapper, folder "Google Photos Large Files 15.8.25"):
+
+| | Before | After |
+|---|---|---|
+| Requests to S3 | 1 (`Range: bytes=0-3145727`) | 2 (head, then the `moov` tail) |
+| Bytes | 3,145,728 | 3,145,728 + 5,451 to 13,236 |
+| Thumbnail | none | yes (`20240913_162841.mp4` 26 MB, `20240913_162946.mp4` 45 MB, `20240805_062235.mp4` 39 MB, …) |
+| Whole-file downloads | 0 | 0 |
+
+After the fix, 16 of the 47 had a thumbnail: the ones scrolled past in that folder. The rest get theirs when their card comes on screen.
 
 ---
 
@@ -262,8 +284,8 @@ Audio is read whole because its length and bit rate depend on all of it; video i
 5. ~~No retry for metadata.~~ Fixed 16 Nov by `useMetadataBackfill`. This is why 63 of the 69 files of the 15 Nov 20:42 batch (35 mp3, 31 MKV, 2 mp4, 1 other) had no facet.
 6. **The in-tab queue is lost on reload.** The queue and held files are module state. The backfill recovers the metadata; thumbnails have their own backfill (and the 16 MiB cap above).
 7. **Black first frame:** fixed 13 Nov (`fdf36f9`, `56d9229`). It did not run for a video that never got a thumbnail job, the 16 MiB case above.
-8. **Big videos (18 Nov):** a video over the cap is no longer refused. `thumbnailSourceRange` (`thumbnail-backfill.ts`, used by client and server) makes the job read only the first 3 MiB (`rangeBytes` in the `intent=source` answer, a `Range` request in `acquireSourceActor`); a frame decodes from the head of a Matroska/WebM or fast-start MP4. Checked 18 Nov on real MKVs (36 MB and 25 MB): 206, 3 MiB, 512x288 frame. Images and PDFs keep the cap. A non-fast-start MP4 whose `moov` sits at the end can't decode from its head; that job fails and is skipped for the session.
-8. **The URL overload needs CORS** (`crossOrigin='anonymous'`), and the old `Gallery.tsx` calls it on every render of a `VideoItem` whose `src` changes, with no queue or cap.
+8. **Big videos (18 Nov):** a video over the cap is no longer refused. `thumbnailSourceRange` (`thumbnail-backfill.ts`, used by client and server) makes the job read only the first 3 MiB (`rangeBytes` in the `intent=source` answer, a `Range` request in `acquireSourceActor`); a frame decodes from the head of a Matroska/WebM or fast-start MP4. Checked 18 Nov on real MKVs (36 MB and 25 MB): 206, 3 MiB, 512x288 frame. Images and PDFs keep the cap. ~~A non-fast-start MP4 whose `moov` sits at the end can't decode from its head; that job fails and is skipped for the session.~~ Fixed 30 Nov (`dc01d99`): the tail holding `moov` is fetched and the head rebuilt faststart, and frame seeks stay inside the head (see the 16 MiB section).
+9. **The URL overload needs CORS** (`crossOrigin='anonymous'`), and the old `Gallery.tsx` calls it on every render of a `VideoItem` whose `src` changes, with no queue or cap.
 
 ---
 
@@ -285,11 +307,11 @@ Audio is read whole because its length and bit rate depend on all of it; video i
 |---|---|
 | `app/utils/video.ts` | `getVideoMetadata`, `generateVideoThumbnail` |
 | `app/utils/media-metadata.ts` | `extractMediaMetadata` (video branch), `mergeVideoMetadata`, `buildMediaMetadataFormData`, `hasMetadataToSave` |
-| `app/utils/video-container.ts` | `readVideoContainer`, `parseMatroska`, `parseMoov`: codec, frame rate, audio from the header |
+| `app/utils/video-container.ts` | `readVideoContainer`, `parseMatroska`, `parseMoov`: codec, frame rate, audio from the header; `trailingMoovRange`, `faststartHead`: a decodable head for an MP4 with `moov` at the end |
 | `app/utils/metadata-backfill.ts`, `app/hooks/useMetadataBackfill.ts` | ranged reads and the backfill runner |
 | `app/.server/search-actions.ts` | `findMetadataBackfillCandidates` |
 | `app/utils/thumbnail-stages/video.ts` | `videoProducer` (`preview` = frame, `resize` = 512 px WebP) |
-| `app/utils/thumbnail-backfill.ts` | `BACKFILL_MAX_BYTES`, `canBackfillThumbnail`, `canThumbnailFromMemory` |
+| `app/utils/thumbnail-backfill.ts` | `BACKFILL_MAX_BYTES`, `thumbnailSourceRange`, `canBackfillThumbnail`, `canThumbnailFromMemory`, `videoFrameTimes`, `partialVideoCoverage` |
 | `app/machines/thumbnail/` | manager, per-item machine, `hooks.ts` (`useThumbnailWhenVisible`), `held-files.ts`, `attempt-store.ts` |
 | `app/machines/indexing/` | queue (2 slots), `indexing-item.machine.ts`, `indexing.actors.ts` |
 | `app/.server/search-actions.ts` | `save_media_metadata` handler, video branch at 199 |
