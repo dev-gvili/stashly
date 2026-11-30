@@ -123,7 +123,7 @@ export function ImageStage({
           src={src}
           alt={item.name}
           draggable={false}
-          className="max-h-full max-w-full select-none rounded-xl ring-2 ring-accent border-none object-contain shadow-2xl shadow-stashly transition-transform duration-150"
+          className="max-h-full max-w-full select-none rounded-xl ring-0 ring-accent border-none object-contain shadow-stashly transition-transform duration-150"
           style={{
             transform: `translate(${zoom.tx}px, ${zoom.ty}px) scale(${zoom.scale})`,
             ...fittedBox(item.image),
