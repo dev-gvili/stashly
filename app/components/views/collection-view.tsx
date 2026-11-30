@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { LoadMoreItems } from '@/components/core-components/buttons'
 import {
   AddToCollectionDialog,
@@ -7,44 +7,30 @@ import {
 } from '@/components/core-components/add-to-collection-dialog'
 import { CollectionActionsMenu } from '@/components/core-components/collection-actions-menu'
 import {
-  CollectionItemCard,
-  formatTileDate,
-  KindIcon,
   kindOf,
   type CollectionTileItem,
 } from '@/components/core-components/collection-item-card'
+import { FileCardDetail } from '@/components/core-components/file-card-variants'
+import { ItemCard } from '@/components/stash/item-card'
 import { SelectionBar } from '@/components/core-components/selection-bar'
 import {
   CollectionStats,
   KindFilterSegments,
   kindFilterOptions,
-  LayoutSegments,
   type CollectionKind,
-  type CollectionLayout,
   type KindFilterValue,
 } from '@/components/collections'
-import {
-  AddIcon,
-  ArrowLeftFillIcon,
-  RemoveIcon,
-  SearchFillIcon,
-  SortListIcon,
-} from '@/components/icons'
+import { AddIcon, ArrowLeftFillIcon } from '@/components/icons'
 import { CollectionEmptyState } from '@/components/states/collection-empty-state'
 import { SelectionProvider } from '@/components/stash/selection'
 import {
   useCollectionMutations,
   usePendingRemovedIds,
 } from '@/hooks/useCollectionMutations'
-import { useItemUrl } from '@/hooks/useItemUrl'
 import { useSelection } from '@/hooks/useSelection'
 import type { StashItem, StashPickerItem } from '@/types/stash.types'
+import { toStashItem } from '@/utils/converters'
 import { Button } from '@/ui/button'
-import { Checkbox } from '@/ui/checkbox'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/ui/input-group'
-import { Tooltip } from '@/ui/tooltip'
-import { formatSize } from '@/utils/formaters'
-import { cn } from '@/utils/styles'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -78,98 +64,33 @@ interface CollectionViewProps {
   collectionsHref: string
 }
 
-type Tile = CollectionTileItem & { parentId: string | null }
-
-// Server-side sort (the loader's `?orderBy[...]`, allow-listed in
-// collection-order.ts) so it holds across pages. No param means name ascending.
-const SORTS = [
-  { label: 'Name', param: null },
-  { label: 'Newest', param: ['createdAt', 'desc'] },
-  { label: 'Size', param: ['size', 'desc'] },
-] as const
-
-function sortIndexOf(searchParams: URLSearchParams) {
-  const idx = SORTS.findIndex(
-    (s) => s.param && searchParams.has(`orderBy[${s.param[0]}]`)
-  )
-  return idx === -1 ? 0 : idx
-}
+type Tile = CollectionTileItem & { parentId: string | null; item: StashItem }
 
 // ---------------------------------------------------------------------------
-// List row
+// File card menu
 // ---------------------------------------------------------------------------
 
-function CollectionItemRow({
-  item,
-  selected,
-  selecting,
-  onToggle,
-  onCheckedChange,
-  onCheckboxMouseDown,
-  onOpen,
-  onRemove,
-}: {
-  item: Tile
-  selected: boolean
-  selecting: boolean
-  onToggle: (id: string) => void
-  onCheckedChange: (id: string, checked: boolean | 'indeterminate') => void
-  onCheckboxMouseDown: (e: React.MouseEvent) => void
-  onOpen: (id: string) => void
-  onRemove: (id: string) => void
-}) {
+/** The file card's menu in a collection: Trash becomes Remove from this collection. */
+function CollectionFileActions({ collectionId }: { collectionId: string }) {
   return (
-    <div
-      className={cn(
-        'font-stashly group flex h-13 items-center gap-3 rounded-lg px-2 hover:bg-secondary',
-        selected && 'bg-primary/15'
-      )}
-    >
-      <Checkbox
-        checked={selected}
-        onMouseDown={onCheckboxMouseDown}
-        onCheckedChange={(c) => onCheckedChange(item.id, c)}
-        aria-label={`Select ${item.name}`}
-        className="shrink-0"
-      />
-      <button
-        type="button"
-        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-        onClick={() => (selecting ? onToggle(item.id) : onOpen(item.id))}
-      >
-        <span className="flex h-7.5 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
-          {item.thumbnailUrl ? (
-            <img
-              src={item.thumbnailUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="size-full object-cover"
-            />
-          ) : (
-            <KindIcon category={item.category} />
-          )}
-        </span>
-        <span className="truncate text-sm font-medium">{item.name}</span>
-      </button>
-      <span className="w-24 shrink-0 text-xs text-muted-foreground">
-        {formatSize('byte', 'unit', Number(item.size))}
-      </span>
-      <span className="w-24 shrink-0 text-xs text-muted-foreground">
-        {formatTileDate(item.createdAt)}
-      </span>
-      <Tooltip content="Remove from collection">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8 shrink-0 hover:bg-destructive/15 hover:text-destructive"
-          aria-label="Remove from collection"
-          onClick={() => onRemove(item.id)}
-        >
-          <RemoveIcon className="size-4" />
-        </Button>
-      </Tooltip>
-    </div>
+    <>
+      <ItemCard.Actions.Group>
+        <ItemCard.Actions.Preview />
+        <ItemCard.Actions.Download />
+      </ItemCard.Actions.Group>
+      <ItemCard.Actions.Group label="Quick actions">
+        <ItemCard.Actions.Favorite />
+        <ItemCard.Actions.Pin />
+      </ItemCard.Actions.Group>
+      <ItemCard.Actions.Group label="Access">
+        <ItemCard.Actions.Share />
+      </ItemCard.Actions.Group>
+      <ItemCard.Actions.Group label="Information">
+        <ItemCard.Actions.Activity />
+        <ItemCard.Actions.Details />
+      </ItemCard.Actions.Group>
+      <ItemCard.Actions.RemoveFromCollection collectionId={collectionId} />
+    </>
   )
 }
 
@@ -178,11 +99,11 @@ function CollectionItemRow({
 // ---------------------------------------------------------------------------
 
 /**
- * A single collection: title + meta, an Add items CTA, a kind / search / sort
- * toolbar (swapped in place for the selection bar while files are selected),
- * and the files as tiles or rows.
+ * A single collection: title + meta, an Add items CTA, a kind filter
+ * (swapped in place for the selection bar while files are selected), and the
+ * files as tiles, each with its own actions menu.
  *
- * Kind and search filter the loaded pages; sort is server-side. Share, the
+ * The kind filter works on the loaded pages. Share, the
  * shared-with avatars, "updated" and bulk Download wait on data and endpoints
  * the loader and API don't have yet.
  *
@@ -200,16 +121,11 @@ export function CollectionView({
   collectionsHref,
 }: CollectionViewProps) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const navigate = useNavigate()
-  const itemUrl = useItemUrl()
   const { removeItems } = useCollectionMutations()
   const removing = usePendingRemovedIds(collection.id)
 
   const [kind, setKind] = useState<KindFilterValue>('all')
-  const [query, setQuery] = useState('')
 
-  const view: CollectionLayout = searchParams.get('layout') === 'list' ? 'list' : 'grid'
-  const sortIdx = sortIndexOf(searchParams)
   const addOpen = searchParams.get('add') === '1'
 
   // Items still in the collection (optimistic: removals in flight are hidden).
@@ -228,6 +144,12 @@ export function CollectionView({
           thumbnailUrl:
             i.thumbnails?.find((t) => t.url && !t.url.startsWith('#'))?.url ??
             null,
+          // The app-wide file card's shape. A collection holds files only.
+          item: {
+            ...toStashItem({ ...i, type: 'file' }),
+            parentId: i.parentId ?? null,
+            thumbnails: i.thumbnails ?? [],
+          },
         })),
     [items, removing]
   )
@@ -249,14 +171,13 @@ export function CollectionView({
   // A kind whose files were all removed falls back to All.
   const activeKind = kindOptions.some((o) => o.value === kind) ? kind : 'all'
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return tiles.filter(
-      (t) =>
-        (activeKind === 'all' || kindOf(t.category) === activeKind) &&
-        (!q || t.name.toLowerCase().includes(q))
-    )
-  }, [tiles, activeKind, query])
+  const filtered = useMemo(
+    () =>
+      tiles.filter(
+        (t) => activeKind === 'all' || kindOf(t.category) === activeKind
+      ),
+    [tiles, activeKind]
+  )
 
   const ids = useMemo(() => filtered.map((t) => t.id), [filtered])
   // The shared selection actor (`SelectionProvider` below registers `ids`):
@@ -264,8 +185,6 @@ export function CollectionView({
   const selection = useSelection()
   const selectedCount = selection.selectedIds.length
   const isSelecting = selectedCount > 0
-  const toggle = (id: string) =>
-    selection.onCheckedChange(id, !selection.isChecked(id))
   const { unselectAll } = selection
   const col = { id: collection.id, name: collection.name }
 
@@ -282,17 +201,6 @@ export function CollectionView({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [isSelecting, unselectAll])
 
-  const openItem = useCallback(
-    (id: string) => {
-      const t = tiles.find((x) => x.id === id)
-      if (t)
-        navigate(
-          itemUrl({ type: 'file', id, parentId: t.parentId ?? '', ownerId: '' })
-        )
-    },
-    [tiles, navigate, itemUrl]
-  )
-
   function setParams(update: (p: URLSearchParams) => void) {
     setSearchParams(
       (prev) => {
@@ -303,26 +211,13 @@ export function CollectionView({
     )
   }
 
-  function setSort(index: number) {
-    setParams((p) => {
-      for (const key of [...p.keys()]) if (key.startsWith('orderBy')) p.delete(key)
-      const s = SORTS[index]
-      if (s.param) p.set(`orderBy[${s.param[0]}]`, s.param[1])
-    })
-  }
-
   function handleAddOpenChange(open: boolean) {
     setParams((p) => (open ? p.set('add', '1') : p.delete('add')))
   }
 
-  // New files should be visible right away: clear the filters.
+  // New files should be visible right away: clear the filter.
   function handleAdded() {
     setKind('all')
-    setQuery('')
-  }
-
-  function removeOne(id: string) {
-    removeItems(col, [id])
   }
 
   function removeSelected() {
@@ -354,14 +249,34 @@ export function CollectionView({
         </Link>
       </Button>
 
-      <div className="relative flex flex-wrap items-end justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="font-stashly text-3xl font-semibold tracking-tighter break-words">
-            {collection.name}
-          </h1>
-          <CollectionStats itemCount={itemCount} size={collection.size} />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="relative flex min-w-0 flex-col gap-2">
+        <h1 className="font-stashly text-3xl font-semibold tracking-tighter break-words">
+          {collection.name}
+        </h1>
+        <CollectionStats itemCount={itemCount} size={collection.size} />
+      </div>
+
+      <div className="relative flex min-h-11 flex-wrap items-center justify-between gap-2.5">
+        {isEmpty ? (
+          <span />
+        ) : isSelecting ? (
+          <div className="min-w-0 flex-1">
+            <SelectionBar
+              count={selectedCount}
+              allSelected={selection.allSelected}
+              onToggleAll={() => selection.toggleAll()}
+              onClear={() => unselectAll()}
+              onRemove={removeSelected}
+            />
+          </div>
+        ) : (
+          <KindFilterSegments
+            value={activeKind}
+            onValueChange={setKind}
+            options={kindOptions}
+          />
+        )}
+        <div className="flex shrink-0 items-center gap-2">
           <AddToCollectionDialog
             collectionId={collection.id}
             collectionName={collection.name}
@@ -389,91 +304,17 @@ export function CollectionView({
         </CollectionEmptyState>
       ) : (
         <>
-          {isSelecting ? (
-            <SelectionBar
-              count={selectedCount}
-              allSelected={selection.allSelected}
-              onToggleAll={() => selection.toggleAll()}
-              onClear={() => unselectAll()}
-              onRemove={removeSelected}
-            />
-          ) : (
-            <div className="relative flex min-h-11 flex-wrap items-center justify-between gap-2.5">
-              <KindFilterSegments
-                value={activeKind}
-                onValueChange={setKind}
-                options={kindOptions}
-              />
-              <div className="flex flex-wrap items-center gap-2">
-                <InputGroup className="h-8 w-50 max-sm:w-full">
-                  <InputGroupAddon>
-                    <SearchFillIcon className="size-4" />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    className="font-stashly"
-                    placeholder="Find in collection"
-                    aria-label="Find in collection"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                </InputGroup>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="font-stashly bg-card"
-                  onClick={() => setSort((sortIdx + 1) % SORTS.length)}
-                >
-                  <SortListIcon className="size-4" />
-                  {SORTS[sortIdx].label}
-                </Button>
-                <LayoutSegments
-                  value={view}
-                  onValueChange={(next) => setParams((p) => p.set('layout', next))}
-                  className="shrink-0"
-                />
-              </div>
-            </div>
-          )}
-
           {filtered.length === 0 ? (
             <p className="font-stashly py-12 text-center text-sm text-muted-foreground">
               Nothing in this collection matches.
             </p>
-          ) : view === 'list' ? (
-            <div className="flex flex-col">
-              <div className="font-stashly flex items-center gap-3 border-b border-input px-2 pb-2 text-xs tracking-widest text-muted-foreground uppercase">
-                <span className="w-5.5 shrink-0" />
-                <span className="flex-1">Name</span>
-                <span className="w-24 shrink-0">Size</span>
-                <span className="w-24 shrink-0">Uploaded</span>
-                <span className="size-8 shrink-0" />
-              </div>
-              {filtered.map((t) => (
-                <CollectionItemRow
-                  key={t.id}
-                  item={t}
-                  selected={selection.isChecked(t.id)}
-                  selecting={isSelecting}
-                  onToggle={toggle}
-                  onCheckedChange={selection.onCheckedChange}
-                  onCheckboxMouseDown={selection.onMouseDown}
-                  onOpen={openItem}
-                  onRemove={removeOne}
-                />
-              ))}
-            </div>
           ) : (
             <div className="grid-cards-md grid gap-3.5">
               {filtered.map((t) => (
-                <CollectionItemCard
+                <FileCardDetail
                   key={t.id}
-                  item={t}
-                  selected={selection.isChecked(t.id)}
-                  selecting={isSelecting}
-                  onToggle={toggle}
-                  onCheckedChange={selection.onCheckedChange}
-                  onCheckboxMouseDown={selection.onMouseDown}
-                  onOpen={openItem}
+                  item={t.item}
+                  actions={<CollectionFileActions collectionId={collection.id} />}
                 />
               ))}
             </div>
