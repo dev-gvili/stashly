@@ -7,6 +7,11 @@ model Item {
   category      ItemCategory @default(unknown)
   status        ItemStatus   @default(normal)
 
+  // A short text about the item, shown on the file page and indexed for
+  // search. For an image, filled by the in-browser caption model when empty;
+  // never overwrites text that is already there.
+  description String?
+
   // Integration with multipart upload
   uploadId String?
 
