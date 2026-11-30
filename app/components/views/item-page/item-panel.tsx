@@ -39,7 +39,7 @@ function SectionHead({ icon, label }: { icon?: JSX.Element; label: string }) {
   return (
     <div className="mb-4 inline-flex items-start gap-2">
       {icon}
-      <h3 className="font-stashly text-sm text-semibold uppercase text-muted-foreground">
+      <h3 className="font-stashly text-xs font-medium text-sidebar-foreground/70">
         {label}
       </h3>
     </div>
@@ -501,15 +501,15 @@ export function ItemPanel({
       side="right"
       id="item_panel"
       collapsible="offcanvas"
-      variant="inset"
+      variant="floating"
       width="18rem"
-      className="p-0 bg-card rounded-md h-[calc(100vh-4rem)] right-2 ring-input shadow-stashly z-50"
+      className="p-0 h-[calc(100vh-4rem)] right-2 z-50"
     >
       <Tabs
         defaultValue="details"
-        className="flex min-h-0 flex-1 flex-col gap-0 bg-card! border-none!"
+        className="flex min-h-0 flex-1 flex-col gap-0 bg-sidebar dark:bg-card/50 border-none!"
       >
-        <TabsList className="flex items-center bg-card rounded-none p-0 border border-none!">
+        <TabsList className="flex items-center bg-transparent rounded-none px-2 pt-2 pb-0 border-none!">
           {/* The tooltip triggers on a span (asChild): its default trigger is a
               <button>, nested inside the tab's <button> (a hydration error).
               Not on the tab itself, whose data-state="active" the tooltip's
@@ -518,7 +518,7 @@ export function ItemPanel({
           <TabsTrigger
             value="details"
             aria-label="Details"
-            className="bg-card border-none! data-[state=active]:text-primary! data-[state=active]:bg-card text-muted-foreground/50! hover:text-muted-foreground/80! transition-colors duration-200 ease-in-out"
+            className="bg-transparent border-none! data-[state=active]:text-primary! data-[state=active]:bg-transparent text-muted-foreground/50! hover:text-muted-foreground/80! transition-colors duration-200 ease-in-out"
           >
             <Tooltip content="Details" side="top" align="center" asChild>
               <span className="inline-flex">
@@ -529,7 +529,7 @@ export function ItemPanel({
           <TabsTrigger
             value="activity"
             aria-label="Activity"
-            className="bg-card border-none! data-[state=active]:text-primary! data-[state=active]:bg-card text-muted-foreground/50! hover:text-muted-foreground/80! transition-colors duration-200 ease-in-out"
+            className="bg-transparent border-none! data-[state=active]:text-primary! data-[state=active]:bg-transparent text-muted-foreground/50! hover:text-muted-foreground/80! transition-colors duration-200 ease-in-out"
           >
             <Tooltip content="Activity" side="top" align="center" asChild>
               <span className="inline-flex">
@@ -539,7 +539,7 @@ export function ItemPanel({
           </TabsTrigger>
         </TabsList>
         {/* Header */}
-        <SidebarHeader className="flex flex-col items-start bg-card! p-4">
+        <SidebarHeader className="flex flex-col items-start p-4">
           <h1 className="wrap-break-word text-sm font-semibold leading-snug text-foreground">
             {displayTitle}
           </h1>
