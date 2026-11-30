@@ -21,6 +21,8 @@
  * The machine's guards read that difference: throw → retry budget, null → done.
  */
 import { fromPromise } from 'xstate'
+import { partialVideoCoverage } from '@/utils/thumbnail-backfill'
+import { faststartHead, trailingMoovRange } from '@/utils/video-container'
 import {
   generateStage1Preview,
   generateStage2Resize,
@@ -37,6 +39,7 @@ interface SourceResponse {
   rangeBytes?: number
   mimeType?: string | null
   name?: string
+  size?: number
   url?: string
   stage?: 2 | 3
 }
@@ -86,16 +89,48 @@ export const acquireSourceActor = fromPromise<
   })
   if (!blobRes.ok) return { kind: 'unavailable' }
   const full = await blobRes.blob()
-  const blob = source.rangeBytes ? full.slice(0, source.rangeBytes) : full
-
-  return {
-    kind: 'file',
-    file: new File([blob], source.name ?? input.itemId, {
-      // The stored mime is authoritative; S3 often serves octet-stream for code.
-      type: source.mimeType || blob.type,
-    }),
+  let blob: Blob = source.rangeBytes ? full.slice(0, source.rangeBytes) : full
+  if (source.rangeBytes && source.size) {
+    blob = await withTrailingMoov(blob, source.downloadUrl, source.size, signal)
   }
+
+  const file = new File([blob], source.name ?? input.itemId, {
+    // The stored mime is authoritative; S3 often serves octet-stream for code.
+    type: source.mimeType || blob.type,
+  })
+  // Frame seeks stay inside the head (`videoFrameTimes`).
+  if (source.rangeBytes && source.size) {
+    partialVideoCoverage.set(file, Math.min(1, source.rangeBytes / source.size))
+  }
+  return { kind: 'file', file }
 })
+
+/**
+ * A phone recording keeps its MP4 `moov` at the end, so a ranged head holds no
+ * sample tables and decodes no frame (47 of 66 MP4s over 16 MiB in the owner's
+ * stash, 30 Nov). Fetch just the tail that holds `moov` (≤ 104 KB measured)
+ * and rebuild the head as a faststart file. Any other head comes back as is.
+ */
+async function withTrailingMoov(
+  head: Blob,
+  url: string,
+  size: number,
+  signal: AbortSignal
+): Promise<Blob> {
+  const bytes = new Uint8Array(await head.arrayBuffer())
+  const range = trailingMoovRange(bytes, size)
+  if (!range) return head
+  const res = await fetch(url, {
+    signal,
+    headers: { Range: `bytes=${range.start}-${range.end - 1}` },
+  })
+  if (!res.ok) return head
+  // A 200 is the whole object: keep only the tail.
+  const tail = new Uint8Array(await res.arrayBuffer())
+  const moov = res.status === 206 ? tail : tail.subarray(range.start, range.end)
+  const playable = faststartHead(bytes, moov)
+  return playable ? new Blob([playable]) : head
+}
 
 // ── Compute stages ─────────────────────────────────────────────────────────
 

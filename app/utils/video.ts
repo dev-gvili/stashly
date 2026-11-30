@@ -1,3 +1,5 @@
+import { partialVideoCoverage, videoFrameTimes } from '@/utils/thumbnail-backfill'
+
 export function getVideoMetadata(
   file: File
 ): Promise<{ width: number; height: number; duration: number } | null> {
@@ -103,12 +105,9 @@ export function generateVideoThumbnail(
     video.addEventListener(
       'loadedmetadata',
       () => {
-        // Recorder output (webm) can report an infinite duration.
-        const d = Number.isFinite(video.duration) ? video.duration : 20
-        const times = [Math.min(1, d * 0.1), d * 0.1, d * 0.25, d * 0.5]
-        for (const t of times) {
-          if (Number.isFinite(t) && !candidates.some((c) => Math.abs(c - t) < 0.5)) candidates.push(t)
-        }
+        // A ranged head holds only the first seconds: seek inside them.
+        const covered = isFile ? (partialVideoCoverage.get(source) ?? 1) : 1
+        candidates.push(...videoFrameTimes(video.duration, covered))
         video.currentTime = candidates[next++] ?? 0
       },
       { once: true }

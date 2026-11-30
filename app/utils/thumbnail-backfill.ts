@@ -45,6 +45,38 @@ export function thumbnailSourceRange(item: {
   return null
 }
 
+/**
+ * The share of a video's bytes a ranged download holds, keyed by the `File`
+ * it became. The video producer reads it to keep its frame seeks inside the
+ * head: a seek past the last byte leaves no frame, and could hang the job.
+ */
+export const partialVideoCoverage = new WeakMap<File, number>()
+
+/**
+ * The times to grab a video frame from, in order: a video's first seconds are
+ * often a black intro, so later frames follow. `covered` is the share of the
+ * file in hand (1 for a whole file); a ranged head keeps every time under 80%
+ * of the span its bytes cover at an even bitrate, and ends with the first frame.
+ *
+ * @example
+ * videoFrameTimes(60) // → [1, 6, 15, 30]
+ * videoFrameTimes(15.56, 0.069) // → [0.86, 0]
+ */
+export function videoFrameTimes(duration: number, covered = 1): number[] {
+  // Recorder output (webm) can report an infinite duration.
+  const d = Number.isFinite(duration) && duration > 0 ? duration : 20
+  let times = [Math.min(1, d * 0.1), d * 0.1, d * 0.25, d * 0.5]
+  if (covered < 1) {
+    const limit = d * Math.max(0, covered) * 0.8
+    times = [...times.filter((t) => t <= limit), limit, 0]
+  }
+  const out: number[] = []
+  for (const t of times) {
+    if (Number.isFinite(t) && !out.some((c) => Math.abs(c - t) < 0.5)) out.push(t)
+  }
+  return out
+}
+
 export interface BackfillCandidate {
   type: 'file' | 'folder' | 'collection' | string
   name: string

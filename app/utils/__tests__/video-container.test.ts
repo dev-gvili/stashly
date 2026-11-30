@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   blobSource,
+  faststartHead,
+  trailingMoovRange,
   isMatroska,
   parseMatroska,
   readVideoContainer,
@@ -136,6 +138,92 @@ describe('readVideoContainer (MP4)', () => {
   it('answers null for something that is not a video container', async () => {
     const text = new Blob(['just some text, nothing like a box'])
     expect(await readVideoContainer(blobSource(text))).toBeNull()
+  })
+})
+
+describe('faststartHead (moov at the end, ranged head)', () => {
+  // A phone recording: ftyp, a big mdat, then moov. The thumbnail download
+  // reads only the first 3 MiB, which then holds no moov and can't decode.
+  const ftyp = fixture('h264-aac.mp4.ftyp')
+  const moov = fixture('h264-aac.mp4.moov')
+  const HEAD = 3 * 1024 * 1024
+  const payload = new Uint8Array(5_000_000).map((_, i) => (i * 7 + (i >> 8)) & 255)
+  const file = new Uint8Array(
+    new Blob([ftyp, boxHeader('mdat', payload.length), payload, moov]).size
+  )
+  file.set(ftyp, 0)
+  file.set(boxHeader('mdat', payload.length), ftyp.length)
+  file.set(payload, ftyp.length + 8)
+  file.set(moov, ftyp.length + 8 + payload.length)
+  const head = file.subarray(0, HEAD)
+  const moovStart = ftyp.length + 8 + payload.length
+
+  /** Every stco/co64 entry in a buffer, in order. */
+  function chunkOffsets(bytes: Uint8Array): number[] {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+    const out: number[] = []
+    for (let p = 4; p + 12 <= bytes.length; p++) {
+      const t = String.fromCharCode(...bytes.subarray(p, p + 4))
+      if (t !== 'stco' && t !== 'co64') continue
+      const count = view.getUint32(p + 8)
+      for (let i = 0; i < count; i++) {
+        out.push(
+          t === 'stco'
+            ? view.getUint32(p + 12 + i * 4)
+            : Number(view.getBigUint64(p + 12 + i * 8))
+        )
+      }
+    }
+    return out
+  }
+
+  it('locates the trailing moov from the head alone', () => {
+    expect(trailingMoovRange(head, file.length)).toEqual({
+      start: moovStart,
+      end: file.length,
+    })
+  })
+
+  it('answers null when the head already holds moov', () => {
+    const fast = new Blob([ftyp, moov, boxHeader('mdat', 10), new Uint8Array(10)])
+    const bytes = new Uint8Array(fast.size)
+    bytes.set(ftyp, 0)
+    bytes.set(moov, ftyp.length)
+    expect(trailingMoovRange(bytes, bytes.length)).toBeNull()
+  })
+
+  it('builds a faststart head whose chunk offsets hit the same bytes', async () => {
+    const tail = file.subarray(moovStart)
+    const out = faststartHead(head, tail)
+    expect(out).not.toBeNull()
+    // Same container, now with moov first.
+    const info = await readVideoContainer(blobSource(new Blob([out!])))
+    expect(info).toMatchObject({ container: 'mp4', codec: 'h264', width: 576 })
+    // Bounded: the head plus moov plus one 8-byte header.
+    expect(out!.length).toBe(HEAD + moov.length)
+
+    const before = chunkOffsets(moov)
+    const after = chunkOffsets(out!.subarray(ftyp.length, ftyp.length + moov.length))
+    expect(after).toHaveLength(before.length)
+    // mdat's payload moved forward by exactly moov's length, and so did
+    // every offset.
+    expect(after).toEqual(before.map((o) => o + moov.length))
+    // The fixture's offsets come from the real file; rebase them onto this
+    // layout and check each chunk inside the head reads the same 16 bytes.
+    const base = ftyp.length + 8 - before[0]
+    let checked = 0
+    for (const old of before) {
+      const src = old + base
+      if (src + 16 > HEAD) continue
+      const dst = src + moov.length
+      expect(out!.subarray(dst, dst + 16)).toEqual(file.subarray(src, src + 16))
+      checked++
+    }
+    expect(checked).toBeGreaterThan(0)
+  })
+
+  it('answers null when the tail has no moov', () => {
+    expect(faststartHead(head, new Uint8Array(64))).toBeNull()
   })
 })
 

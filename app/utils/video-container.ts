@@ -455,6 +455,101 @@ export function parseMoov(
   return info
 }
 
+// ── A decodable head for an MP4 whose moov sits at the end ─────────────────
+
+/** Largest tail fetched to find a trailing `moov` (measured up to 104 KB). */
+const MAX_TAIL_BYTES = 16 * 1024 * 1024
+
+/**
+ * The byte range `[start, end)` past the head that holds an MP4's `moov`,
+ * when the head of the file doesn't. A phone recording writes `mdat` first and
+ * `moov` last, so a ranged head has no sample tables and the browser can't
+ * decode a frame from it. Null when the head already holds `moov`, the bytes
+ * aren't an MP4, or the tail is over {@link MAX_TAIL_BYTES}.
+ *
+ * @example
+ * trailingMoovRange(head, 26_318_479) // → { start: 26_311_996, end: 26_318_479 }
+ */
+export function trailingMoovRange(
+  head: Uint8Array,
+  size: number
+): { start: number; end: number } | null {
+  const top = listBoxes(head, 0, head.length)
+  if (top[0]?.type !== 'ftyp') return null
+  const moov = top.find((b) => b.type === 'moov')
+  if (moov && moov.end <= head.length) return null
+  const start = moov ? moov.start : top[top.length - 1].end
+  if (start <= head.length - 8 || start >= size) return null
+  if (size - start > MAX_TAIL_BYTES) return null
+  return { start, end: size }
+}
+
+/**
+ * Rebuilds a ranged MP4 head as a faststart file the browser can decode:
+ * the boxes before `mdat`, then the `moov` found in `tail`, then as much of
+ * `mdat` as the head holds. Every chunk offset in `stco`/`co64` moves by the
+ * distance `mdat`'s payload moved, so the first samples resolve to the same
+ * bytes; samples past the head point beyond the end and are never read for a
+ * thumbnail. Null when there's no `mdat` in the head or no `moov` in the tail.
+ *
+ * @example
+ * const range = trailingMoovRange(head, size)
+ * const playable = range && faststartHead(head, await read(range.start, range.end))
+ */
+export function faststartHead(
+  head: Uint8Array,
+  tail: Uint8Array
+): Uint8Array<ArrayBuffer> | null {
+  const mdat = listBoxes(head, 0, head.length).find((b) => b.type === 'mdat')
+  const moovBox = listBoxes(tail, 0, tail.length).find((b) => b.type === 'moov')
+  if (!mdat || !moovBox || moovBox.end > tail.length) return null
+
+  const moov = tail.slice(moovBox.start, moovBox.end)
+  const payload = head.subarray(mdat.dataStart)
+  const delta = mdat.start + moov.length + 8 - mdat.dataStart
+  if (!shiftChunkOffsets(moov, delta)) return null
+
+  const out = new Uint8Array(mdat.start + moov.length + 8 + payload.length)
+  out.set(head.subarray(0, mdat.start), 0)
+  out.set(moov, mdat.start)
+  const at = mdat.start + moov.length
+  new DataView(out.buffer).setUint32(at, 8 + payload.length)
+  out.set([0x6d, 0x64, 0x61, 0x74], at + 4) // 'mdat'
+  out.set(payload, at + 8)
+  return out
+}
+
+/** Adds `delta` to every chunk offset under `moov`, in place. */
+function shiftChunkOffsets(moov: Uint8Array, delta: number): boolean {
+  const view = new DataView(moov.buffer, moov.byteOffset, moov.length)
+  const root = listBoxes(moov, 0, moov.length)[0]
+  for (const trak of listBoxes(moov, root.dataStart, root.end)) {
+    if (trak.type !== 'trak') continue
+    const mdia = child(moov, trak, 'mdia')
+    const minf = mdia && child(moov, mdia, 'minf')
+    const stbl = minf && child(moov, minf, 'stbl')
+    if (!stbl) continue
+    for (const box of listBoxes(moov, stbl.dataStart, stbl.end)) {
+      if (box.type !== 'stco' && box.type !== 'co64') continue
+      const wide = box.type === 'co64'
+      const count = view.getUint32(box.dataStart + 4)
+      let pos = box.dataStart + 8
+      for (let i = 0; i < count && pos + (wide ? 8 : 4) <= box.end; i++) {
+        if (wide) {
+          view.setBigUint64(pos, view.getBigUint64(pos) + BigInt(delta))
+          pos += 8
+        } else {
+          const next = view.getUint32(pos) + delta
+          if (next > 0xffffffff) return false
+          view.setUint32(pos, next)
+          pos += 4
+        }
+      }
+    }
+  }
+  return true
+}
+
 // ── Entry point ────────────────────────────────────────────────────────────
 
 /** A `ByteSource` over a `Blob` or `File`. */

@@ -8,6 +8,7 @@ import {
   isRealThumbnailUrl,
   THUMBNAIL_HEAD_BYTES,
   thumbnailSourceRange,
+  videoFrameTimes,
 } from '../thumbnail-backfill'
 
 describe('isRealThumbnailUrl', () => {
@@ -143,5 +144,29 @@ describe('canBackfillThumbnail with a big video', () => {
   it('is allowed for video, still refused for other big types', () => {
     expect(canBackfillThumbnail(big)).toBe(true)
     expect(canBackfillThumbnail({ ...big, name: 'a.png', mimeType: 'image/png' })).toBe(false)
+  })
+})
+
+describe('videoFrameTimes', () => {
+  it('tries the usual spread over a whole file', () => {
+    expect(videoFrameTimes(60)).toEqual([1, 6, 15, 30])
+    // Recorder output can report an infinite duration.
+    expect(videoFrameTimes(Infinity)).toEqual([1, 2, 5, 10])
+  })
+
+  it('keeps every seek inside the bytes a ranged head holds', () => {
+    // 20240913_162946.mp4: 3 MiB of 45,286,796 bytes, 15.56 s. Frames decoded
+    // up to 0.9 s and none at 1 s, the first time the old spread tried.
+    const covered = THUMBNAIL_HEAD_BYTES / 45_286_796
+    const times = videoFrameTimes(15.5645, covered)
+    expect(times.length).toBeGreaterThan(0)
+    for (const t of times) expect(t).toBeLessThan(0.9)
+    expect(times).toContain(0)
+  })
+
+  it('still spreads a long video whose head covers several seconds', () => {
+    const times = videoFrameTimes(600, 0.05) // 30 s in the head
+    expect(times[0]).toBe(1)
+    expect(Math.max(...times)).toBeLessThanOrEqual(600 * 0.05 * 0.8)
   })
 })
