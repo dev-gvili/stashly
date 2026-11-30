@@ -7,7 +7,7 @@ import {
 } from '@/components/core-components/collection-card'
 import { NewCollectionDialog } from '@/components/core-components/collection-dialogs'
 import type { CollectionLayout } from '@/components/collections'
-import { AddIcon } from '@/components/icons'
+import { AddFillIcon } from '@/components/icons'
 import { GenericEmptyState } from '@/components/states/generic-empty-state'
 import { NoCollectionsVector } from '@/components/states/vectors/empty-vectors'
 import { Badge } from '@/ui/badge'
@@ -34,7 +34,7 @@ export function CollectionsView({ collections }: CollectionsViewProps) {
   const hasCollections = collections.length > 0
 
   return (
-    <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 px-10 pt-9 pb-30 max-sm:px-4">
+    <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 pt-9 pb-30">
 
       {hasCollections && (
       <div className="relative flex flex-wrap items-end justify-between gap-4">
@@ -53,7 +53,7 @@ export function CollectionsView({ collections }: CollectionsViewProps) {
           </p>
         </div>
         <Button className="font-stashly" onClick={() => setNewOpen(true)}>
-          <AddIcon className="size-5" />
+          <AddFillIcon className="size-5" />
           New collection
         </Button>
       </div>
