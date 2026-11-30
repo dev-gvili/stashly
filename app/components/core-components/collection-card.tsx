@@ -82,7 +82,7 @@ export function CollectionCard({
       <Link
         to={to}
         aria-label={`Open ${collection.name}`}
-        className="relative m-1.75 mb-0 block aspect-16/10 overflow-hidden rounded-xl bg-muted"
+        className="relative m-1.75 mb-0 block aspect-16/10 overflow-hidden rounded-xl bg-background"
       >
         <CollectionCover variant="stack" covers={collection.covers} />
       </Link>
