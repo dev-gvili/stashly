@@ -1,6 +1,6 @@
 ---
 name: stashly-ai-inference
-description: Stashly browser-side AI inference — the shared WebGPU ai-queue and its priorities, PDF OCR (PaddleOCR PP-OCRv6 default on onnxruntime-web, GLM-OCR fallback for low confidence, Florence-2, engine + pixel-budget dev switches, per-page streaming), and the search-embedding backfill. Load when working on OCR, embeddings, the AI queue, or anything that runs a model in the browser in the Stashly repo.
+description: Stashly browser-side AI inference — the shared WebGPU ai-queue and its priorities, PDF OCR (PaddleOCR PP-OCRv6 default on onnxruntime-web, GLM-OCR fallback for low confidence, Florence-2, engine + pixel-budget dev switches, per-page streaming), image captions (Florence-2 in a worker, saved as the item description), and the search-embedding backfill. Load when working on OCR, embeddings, image captions, the AI queue, or anything that runs a model in the browser in the Stashly repo.
 ---
 
 # Stashly Browser AI Inference
@@ -71,6 +71,14 @@ Recovers text from PDFs that have **no text layer**. Entry: `streamOcrPdf` (in `
 They live in `localStorage` because they are developer switches that must survive a reload mid-experiment and change without a rebuild. Blocked storage falls back to the default rather than breaking uploads.
 
 **For GLM-OCR, `OCR_MAX_PIXELS` is the most important knob**: ~70% of a page's ~28s is spent before the first token (CPU preprocessing + vision encoder), and both scale with pixel count. Profile before changing anything else. Report real measurements — never `unknown` placeholder telemetry.
+
+## Image captions
+
+`app/workers/caption.worker.ts` runs **Florence-2 base-ft** (`onnx-community/Florence-2-base-ft`, MIT), task `<MORE_DETAILED_CAPTION>`, in a dedicated worker with the OCR path's dtypes (fp16 vision and embeddings, q4 encoder/decoder, ~340 MB, one browser cache for both). `caption.ai.ts` is its page client: one `'background'` queue job per image, the worker ended on **any** error or after `CAPTION_IDLE_RELEASE_MS` (60 s) unused, and `{ status: 'unavailable' }` (no throw) without WebGPU `shader-f16`. The worker decodes the uploaded `File` itself and draws it at most 1024 px on its long side. Florence-2's processor is **image first**, `processor(image, task)`; the chat VLMs (SmolVLM) are text first, `processor(prompt, images)`. `cleanCaption` (`app/utils/caption-text.ts`, unit-tested) drops "In this image we can see …" and similar openers, repeated and unfinished sentences, and anything under three words.
+
+**Chosen on numbers, 30 Nov 2026**: 24 real stash images (14 UI screenshots, 6 phone photos, 4 diagrams), NVIDIA Turing, in-app browser, warm. SmolVLM2-256M (Apache 2.0, 189 MB) called most screenshots "a Google search for …", returned nothing for 3 photos, and with image splitting returned nothing at all and took 65 s on one photo. SmolVLM-500M (358 MB) read diagram titles but named apps and quoted chat text that weren't there. Florence-2 described photos accurately, read diagram titles and kept screenshots vague without invented names: through the worker 1.62 s median, 2.52 s p90 per image, no errors, identical over two passes. Screenshot captions say little ("white boxes… a button that says Search"); re-test if a better MIT/Apache model appears, on the same mix.
+
+Runs from the indexing queue's deferred lane (`caption.machine.ts`, gated by the **Caption** switch, `getAiGates().caption`); the server writes `Item.description` only when it is empty (`saveImageCaption`). See the `stashly-search` skill for the index side.
 
 ## Search-embedding backfill
 

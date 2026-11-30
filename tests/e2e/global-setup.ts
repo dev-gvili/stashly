@@ -270,7 +270,8 @@ async function seedWorker(prisma: Prisma, i: number, freePlanId: string) {
         createdAt,
         ...itemBase,
       },
-      update: { name: img.name, status: 'normal', createdAt, category: 'image' },
+      // `description: null` so image-caption.spec.ts starts with no caption.
+      update: { name: img.name, status: 'normal', createdAt, category: 'image', description: null },
     })
     await prisma.thumbnail.upsert({
       where: { itemId_view_size: { itemId: img.id, view: 'grid', size: 'medium' } },
@@ -297,6 +298,9 @@ async function seedWorker(prisma: Prisma, i: number, freePlanId: string) {
   await prisma.pinItem.deleteMany({
     where: { pinnedById: TEST_USER_ID, itemId: { in: E2E_GALLERY_IMAGES.map((img) => img.id) } },
   })
+  // A caption saved by an earlier run is indexed too; drop it with the description.
+  await prisma.searchChunk.deleteMany({ where: { itemId: { in: E2E_GALLERY_IMAGES.map((img) => img.id) } } })
+  await prisma.search.deleteMany({ where: { itemId: { in: E2E_GALLERY_IMAGES.map((img) => img.id) } } })
   // Real objects behind the gallery images, so Download has bytes to fetch.
   // The teardown empties and deletes the bucket.
   {

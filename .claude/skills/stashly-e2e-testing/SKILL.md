@@ -38,6 +38,7 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 | `favorites.spec.ts` | Favorites: menu toggle on/off, list, duplicate rows, double favorite, bulk, not-favorited no-op, access control (shared / unshared / revoked / unknown id), 400 on malformed input, signed-out redirect (plus `favorites-debug.spec.ts`, a debugging scratch spec) |
 | `pinned.spec.ts` | Pinned items flow |
 | `search.spec.ts` | Search flow |
+| `image-caption.spec.ts` | Image captions from the save on (headless Chromium has no WebGPU, so the caption is posted as `caption.machine` posts it): description written once and never replaced, keyword search shows "§ AI description", the file page shows it. `global-setup.ts` clears the gallery images' description and index every run |
 | `thumbnail-machine.spec.ts` | Thumbnail stages for uploaded files (14 pass) |
 | `bucket-repair.spec.ts` | Sign-in bucket repair against real Tigris: a deleted bucket recreated with its rows moved, a losing race drops its duplicate bucket, the real OAuth after-hook (called with a `/callback/github` context) rewrites the session cookie with the new bucket and skips a brand-new account, and a browser PUT lands in the new bucket (CORS). Uses throwaway users and buckets, cleaned in `afterAll` |
 | `header-responsive.spec.ts` | The app header at 375/768/1024/1280px: no sideways scroll, no header control off screen or overlapping another (clipped controls measured as clipped), the phone "View options" popover. Sets the viewport per test with `page.setViewportSize` |

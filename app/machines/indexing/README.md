@@ -1,7 +1,8 @@
 # Search indexing
 
 Indexes every uploaded file for search: its metadata facets, its text cut into
-`SearchChunk` rows, a vector per chunk, and OCR text for scanned PDFs.
+`SearchChunk` rows, a vector per chunk, OCR text for scanned PDFs, and a caption
+for images (saved as the item's description).
 
 ## Why it is its own machine
 
@@ -38,10 +39,11 @@ at 399 s, and the markdown and image files all have their facets.
 | File | Role |
 |---|---|
 | `indexing.types.ts` | Jobs, contexts, events, emitted events, outcomes for all four machines |
-| `indexing.actors.ts` | One `fromPromise` actor per step: read metadata, save metadata, embed, save vectors, OCR |
+| `indexing.actors.ts` | One `fromPromise` actor per step: read metadata, save metadata, embed, save vectors, OCR, caption, save caption |
 | `indexing-item.machine.ts` | One file's metadata: read, save, retry |
 | `embed.machine.ts` | One set of chunks' vectors: embed, save, retry |
 | `ocr.machine.ts` | One scanned PDF, page by page; hands each page's chunks out |
+| `caption.machine.ts` | One image: caption it in the browser, save it as the description if that is empty; hands the caption's chunks out |
 | `indexing-queue.machine.ts` | Two lanes, 2 at a time each; collects metadata saves for the page reload |
 | `client.ts` | The tab's queue instance, `enqueueIndexing`, `pauseDeferredIndexing`, `resumeDeferredIndexing`, `markIndexingRevalidated` |
 | `hooks.ts` | `useIndexingRevalidation`: one page reload per batch |
@@ -57,7 +59,8 @@ indexingQueue (module scope, parallel)
 ├── deferred lane (running | paused, FIFO, 2 at a time)  ◄─┘
 │    ├── spawn(embedMachine, { itemId, chunks })
 │    │     embeddingChunks → savingVectors ⇄ retry ──→ embedded | withoutVectors
-│    └── spawn(ocrMachine, { itemId, file })
+│    ├── spawn(ocrMachine, { itemId, file })
+│    └── spawn(captionMachine, { itemId, file })   images, Caption switch on
 │          transcribing ──→ transcribed | failed
 │            └─ each saved page: pageChunks ──→ a new embed job
 ```
@@ -78,6 +81,14 @@ pauses thumbnail downloads. A pause starts nothing new; a running job finishes.
   emits its chunks; the queue turns each page into an `embed.machine` job. A
   scanned PDF still waiting for OCR when the tab reloads gets no OCR text: OCR
   has no backfill.
+- **Captions never overwrite a description.** `caption.machine` runs Florence-2
+  (`app/workers/caption.ai.ts`, in its own worker) on an uploaded JPEG, PNG,
+  WebP, GIF, AVIF or BMP while Settings > AI & privacy > Caption is on, and
+  posts `save_image_caption`. The server writes it into `Item.description` only
+  when that is empty and indexes it as passages with `section` "AI description",
+  which the queue embeds like an OCR page. No WebGPU `shader-f16`, or too little
+  said: `skipped`. Like OCR, captioning has no backfill: an image uploaded
+  before it shipped, or still waiting when the tab reloads, gets none.
 - **Metadata keeps pace with the upload because the upload's calls go at low
   priority.** Over HTTP/1.1 (dev) Chrome sends six requests at a time per
   origin. The upload's own calls (`/api/s3/upload`, `create_upload_item`) kept

@@ -4,9 +4,10 @@
  * updated by Settings → AI & privacy when a switch saves, so the indexing
  * queue reads it synchronously when it decides what to queue.
  *
- * Only `index` gates a pipeline today (scanned-PDF OCR in
- * `indexing-queue.machine.ts`). Uploads run no Whisper or captioning yet, so
- * `transcribe` (audio), `transcribeVideo` and `caption` are stored for when they do.
+ * Two gate a pipeline today, both in `indexing-queue.machine.ts`: `index`
+ * (scanned-PDF OCR) and `caption` (image captions, `caption.machine.ts`).
+ * Uploads run no Whisper yet, so `transcribe` (audio) and `transcribeVideo`
+ * are stored for when they do.
  */
 export interface AiGates {
   transcribe: boolean

@@ -72,6 +72,11 @@ file before the text branch existed. Lockfiles and minified bundles are excluded
 by name — the same exclusion has to appear in the re-index candidate SQL, or a
 refused candidate sits at the head of the queue forever.
 
+Images get a body from a fourth producer, outside `extractMediaMetadata`: the
+browser caption model (`caption.machine.ts`, `save_image_caption`). Its text is
+generated, so its passages carry the "AI description" section and never pass as
+text quoted from the file.
+
 ## Index writes
 
 All through `POST /api/items` intents:
@@ -79,6 +84,7 @@ All through `POST /api/items` intents:
 | Intent | Writes |
 |--------|--------|
 | `save_ocr_page` | one OCR'd page into `Search.content` (`appendSearchPage`) |
+| `save_image_caption` | an image's caption into `Item.description` **only when empty** (one conditional raw `UPDATE`, `updatedAt` untouched), then passages with `section` `IMAGE_CAPTION_SECTION` ("AI description", shown as "§ AI description") plus `Search.content` (`saveImageCaption`). Nothing is indexed when the description was already there. In `SEARCH_INDEX_INTENTS`: only the file page shows the description |
 | `save_search_chunk_embeddings` | vectors onto existing `SearchChunk` rows |
 | `reindex_text` | re-chunks text items (`reindexTextItems`) — markdown through `parseMarkdownMetadata`, everything else raw; the only route for files uploaded before their type was indexable |
 | `reindex_candidates` (GET) | items whose index is thin or missing |
