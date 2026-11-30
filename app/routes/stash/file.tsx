@@ -292,6 +292,7 @@ function buildPanelItem({
   return {
     id: item.id,
     name: item.name,
+    description: item.description,
     size: item.size,
     category: item.category,
     url: src,

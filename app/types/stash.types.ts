@@ -273,6 +273,8 @@ export type StashItemText = {
 export type StashItemPanel = {
   id: string
   name: string
+  /** `Item.description`: for an image, the caption the browser model wrote. */
+  description: string | null
   size: bigint
   category: ItemCategory
   tags: string[]

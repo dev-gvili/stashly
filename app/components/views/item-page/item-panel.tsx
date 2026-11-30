@@ -570,7 +570,7 @@ export function ItemPanel({
             </p>
           )}
           <article className="font-stashly text-xs font-normal text-muted-foreground! text-balance">
-            {item.markdown?.description}
+            {item.description || item.markdown?.description}
           </article>
         </SidebarHeader>
 
