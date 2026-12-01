@@ -29,6 +29,9 @@ import { embedMachine } from './embed.machine'
 import { ocrMachine } from './ocr.machine'
 import { captionMachine } from './caption.machine'
 import { getAiGates } from './ai-gates'
+import { featureMachine, type FeatureEmitted, type FeatureOutput } from '@/ai/feature.machine'
+import { aiFeatures, featureJobKey, selectFeatures } from '@/ai/registry'
+import { isRegistryFeatureEnabled } from '@/ai/registry-switch'
 import { isCaptionableImage } from '@/utils/caption-text'
 import type {
   CaptionEmitted,
@@ -56,6 +59,7 @@ export const indexingQueueMachine = setup({
     embed: embedMachine,
     ocr: ocrMachine,
     caption: captionMachine,
+    feature: featureMachine,
   },
 
   actions: {
@@ -151,12 +155,27 @@ export const indexingQueueMachine = setup({
         })
       }
       // Settings → AI & privacy → "Read PDFs for search" off: no OCR pass.
-      if (needsOcr && getAiGates().index) {
+      // legacy: pending removal — a feature opted into the registry
+      // (`stashly:ai-registry`) is run by the registry loop below instead.
+      if (needsOcr && getAiGates().index && !isRegistryFeatureEnabled('ocr')) {
         added.push({ kind: 'ocr', key: `ocr-${itemId}`, job: { itemId, file } })
       }
       // Settings → AI & privacy → image captions off: no caption.
-      if (isCaptionableImage(file.type) && getAiGates().caption) {
+      if (
+        isCaptionableImage(file.type) &&
+        getAiGates().caption &&
+        !isRegistryFeatureEnabled('caption')
+      ) {
         added.push({ kind: 'caption', key: `caption-${itemId}`, job: { itemId, file } })
+      }
+      // Registry features: whichever are registered, switched on, and apply.
+      for (const feature of selectFeatures(aiFeatures, { itemId, file, needsOcr })) {
+        if (!isRegistryFeatureEnabled(feature.id)) continue
+        added.push({
+          kind: 'feature',
+          key: featureJobKey(feature, itemId),
+          job: { feature, itemId, file, needsOcr, trigger: 'upload' },
+        })
       }
       if (added.length === 0) return {}
       return { deferred: [...context.deferred, ...added], deferredSeq: seq }
@@ -179,6 +198,12 @@ export const indexingQueueMachine = setup({
       }
     }),
 
+    /** Puts a button-press job at the front of the deferred lane. */
+    addRunNowJob: assign(({ context, event }) => {
+      if (event.type !== 'deferred.runNow') return {}
+      return { deferred: [event.job, ...context.deferred] }
+    }),
+
     /** Tells the deferred lane that jobs arrived, whichever state it is in. */
     announceDeferredJobs: raise({ type: 'deferred.added' }),
 
@@ -197,6 +222,20 @@ export const indexingQueueMachine = setup({
         let ref: AnyActorRef
         if (next.kind === 'embed') {
           ref = spawn('embed', { id: next.key, input: next.job })
+        } else if (next.kind === 'feature') {
+          const feature = spawn('feature', { id: next.key, input: next.job })
+          feature.on('chunks', (e: Extract<FeatureEmitted, { type: 'chunks' }>) =>
+            self.send({ type: 'deferred.chunks', itemId: e.itemId, chunks: e.chunks })
+          )
+          feature.on('failed', (e: Extract<FeatureEmitted, { type: 'failed' }>) =>
+            console.error(`[${e.featureId}] failed`, e.itemId, e.reason)
+          )
+          // A caller waiting on this run (a button) gets the output when it ends.
+          feature.subscribe({
+            complete: () =>
+              next.job.onDone?.(feature.getSnapshot().output as FeatureOutput),
+          })
+          ref = feature
         } else if (next.kind === 'caption') {
           const caption = spawn('caption', { id: next.key, input: next.job })
           caption.on('captionChunks', (e: Extract<CaptionEmitted, { type: 'captionChunks' }>) =>
@@ -294,6 +333,9 @@ export const indexingQueueMachine = setup({
       on: {
         'deferred.chunks': {
           actions: ['addPageEmbedJob', 'announceDeferredJobs'],
+        },
+        'deferred.runNow': {
+          actions: ['addRunNowJob', 'announceDeferredJobs'],
         },
         'deferred.finished': {
           actions: ['removeDeferredFinished', 'announceDeferredJobs'],

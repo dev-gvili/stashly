@@ -1,3 +1,5 @@
+// legacy: pending removal — replaced by `app/ai/features/caption/`. Kept running (default)
+// until the owner has verified the registry path and approved deleting this file.
 /**
  * Captions one uploaded image and saves the caption as its description.
  *

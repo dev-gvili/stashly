@@ -15,7 +15,7 @@
  */
 import { createDebouncer } from '@/utils/debounce'
 import { cleanCaption } from '@/utils/caption-text'
-import { enqueue } from './ai-queue'
+import { enqueue, type AiPriority } from './ai-queue'
 import type { CaptionRequest, CaptionResponse, CaptionTiming } from './caption.worker'
 
 /** How long the model stays loaded after its last caption. Same as the embedding model. */
@@ -139,7 +139,11 @@ export async function releaseCaptionModel(options: { onlyIfIdle?: boolean } = {}
  */
 export async function captionImage(
   image: Blob,
-  options: { onProgress?: (progress: unknown) => void } = {},
+  options: {
+    onProgress?: (progress: unknown) => void
+    /** Queue priority; `'interactive'` when someone is watching a spinner. Default `'background'`. */
+    priority?: AiPriority
+  } = {},
 ): Promise<CaptionResult> {
   const reason = await captionUnavailableReason()
   if (reason) return { status: 'unavailable', reason }
@@ -165,7 +169,7 @@ export async function captionImage(
         timing: reply.timing,
         totalMs: performance.now() - started,
       }
-    }, 'background')
+    }, options.priority ?? 'background')
   } finally {
     idleRelease.call(() => void releaseCaptionModel({ onlyIfIdle: true }), CAPTION_IDLE_RELEASE_MS)
   }

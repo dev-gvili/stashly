@@ -1,0 +1,79 @@
+/**
+ * The one place that lists the AI features. Adding a feature is one import and
+ * one entry in `aiFeatures`; removing it is deleting those two lines and its
+ * folder.
+ *
+ * The pure helpers (`createRegistry`, `selectFeatures`, `featureJobKey`) take
+ * the list as an argument so tests can pass their own.
+ */
+import { getAiGates, type AiGates } from '@/machines/indexing/ai-gates'
+import type { AiFeature, AiFeatureTarget } from './feature'
+import { captionFeature } from './features/caption'
+
+/** Every feature the app runs, in the order their jobs are queued. */
+export const aiFeatures: readonly AiFeature[] = createRegistry([captionFeature])
+
+/**
+ * Checks a feature list and returns it frozen.
+ *
+ * @throws On a duplicate id: two features sharing a job key would silently
+ *   replace each other's running job.
+ */
+export function createRegistry(features: readonly AiFeature[]): readonly AiFeature[] {
+  const seen = new Set<string>()
+  for (const feature of features) {
+    if (seen.has(feature.id)) {
+      throw new Error(`Duplicate AI feature id "${feature.id}"`)
+    }
+    seen.add(feature.id)
+  }
+  return Object.freeze([...features])
+}
+
+/**
+ * The features that should run for a file: those whose switch is on (or that
+ * have none) and whose `appliesTo` says yes. A feature that throws in
+ * `appliesTo` is skipped rather than blocking the others.
+ *
+ * @param gates - Defaults to the tab's current switches.
+ */
+export function selectFeatures(
+  features: readonly AiFeature[],
+  target: AiFeatureTarget,
+  gates: Readonly<AiGates> = getAiGates()
+): AiFeature[] {
+  return features.filter((feature) => {
+    if (feature.gate && !gates[feature.gate]) return false
+    try {
+      return feature.appliesTo(target)
+    } catch (error) {
+      console.error('[ai] appliesTo threw', feature.id, error)
+      return false
+    }
+  })
+}
+
+/**
+ * The features that offer a button for a file: `manual` is set and
+ * `appliesTo` says yes. The AI & privacy switch is ignored on purpose: that
+ * switch governs automatic runs, and a button press is an explicit request.
+ */
+export function manualFeatures(
+  features: readonly AiFeature[],
+  target: AiFeatureTarget
+): AiFeature[] {
+  return features.filter((feature) => {
+    if (!feature.manual) return false
+    try {
+      return feature.appliesTo(target)
+    } catch (error) {
+      console.error('[ai] appliesTo threw', feature.id, error)
+      return false
+    }
+  })
+}
+
+/** The queue key of a feature's job for an item: one running job per pair. */
+export function featureJobKey(feature: AiFeature, itemId: string): string {
+  return `${feature.id}-${itemId}`
+}

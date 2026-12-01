@@ -13,6 +13,7 @@ import { indexingQueueMachine } from '../indexing-queue.machine'
 import { embedMachine } from '../embed.machine'
 import { ocrMachine } from '../ocr.machine'
 import { captionMachine } from '../caption.machine'
+import { featureMachine } from '@/ai/feature.machine'
 
 interface StateNodeLike {
   path: string[]
@@ -50,6 +51,7 @@ describe('state descriptions', () => {
     ['embed', embedMachine],
     ['ocr', ocrMachine],
     ['caption', captionMachine],
+    ['aiFeature', featureMachine],
   ] as const)('every state in %s has a description', (_, machine) => {
     expect(statesWithoutDescription(machine)).toEqual([])
   })

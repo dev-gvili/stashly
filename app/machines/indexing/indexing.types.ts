@@ -11,6 +11,7 @@
  */
 import type { AnyActorRef } from 'xstate'
 import type { MediaMetadata } from '@/utils/media-metadata'
+import type { FeatureJob } from '@/ai/feature.machine'
 
 /** A passage the server stored for a file, waiting for its vector. */
 export interface SearchChunkDraft {
@@ -205,6 +206,7 @@ export type DeferredJob =
   | { kind: 'embed'; key: string; job: EmbedJob }
   | { kind: 'ocr'; key: string; job: OcrJob }
   | { kind: 'caption'; key: string; job: CaptionJob }
+  | { kind: 'feature'; key: string; job: FeatureJob }
 
 export interface IndexQueueContext {
   /** Files waiting for a metadata slot, oldest first. */
@@ -235,6 +237,8 @@ export type IndexQueueEvent =
   | { type: 'deferred.chunks'; itemId: string; chunks: SearchChunkDraft[] }
   /** An embed, OCR or caption machine finished. Frees its slot. */
   | { type: 'deferred.finished'; key: string }
+  /** Run a feature now, ahead of the waiting jobs (a button press, not an upload). */
+  | { type: 'deferred.runNow'; job: Extract<DeferredJob, { kind: 'feature' }> }
   /** Internal: jobs were added to the deferred lane. */
   | { type: 'deferred.added' }
   /** An upload is moving bytes: start no new GPU work. */

@@ -5,6 +5,9 @@
  * component that queued it unmounts or the route changes.
  */
 import { createActor } from 'xstate'
+import type { AiFeature } from '@/ai/feature'
+import type { FeatureOutput } from '@/ai/feature.machine'
+import { featureJobKey } from '@/ai/registry'
 import { indexingQueueMachine } from './indexing-queue.machine'
 
 export const indexingQueue = createActor(indexingQueueMachine, {
@@ -72,4 +75,48 @@ export function resumeDeferredIndexing(): void {
  */
 export function markIndexingRevalidated(): void {
   indexingQueue.send({ type: 'revalidationDone' })
+}
+
+/** Button-press runs in flight, by job key: a second press shares the first run. */
+const runsNow = new Map<string, Promise<FeatureOutput>>()
+
+/**
+ * Runs one AI feature on a file now, ahead of the waiting indexing jobs, and
+ * resolves with how it ended (`outcome`, `data`, and `failureReason` when it
+ * failed). It rides the same deferred lane as upload-time work, so the one
+ * GPU job at a time rule holds. The lane is paused while an upload moves
+ * bytes, so a press made then starts when uploads go idle.
+ *
+ * A second call for the same feature and item while one is in flight returns
+ * the first run's promise.
+ *
+ * @example
+ * const { outcome, data } = await runFeatureNow(captionFeature, { itemId, file })
+ */
+export function runFeatureNow(
+  feature: AiFeature,
+  input: { itemId: string; file: File }
+): Promise<FeatureOutput> {
+  const key = `${featureJobKey(feature, input.itemId)}-manual`
+  const running = runsNow.get(key)
+  if (running) return running
+  const promise = new Promise<FeatureOutput>((resolve) => {
+    indexingQueue.send({
+      type: 'deferred.runNow',
+      job: {
+        kind: 'feature',
+        key,
+        job: {
+          feature,
+          itemId: input.itemId,
+          file: input.file,
+          needsOcr: false,
+          trigger: 'manual',
+          onDone: resolve,
+        },
+      },
+    })
+  }).finally(() => runsNow.delete(key))
+  runsNow.set(key, promise)
+  return promise
 }
