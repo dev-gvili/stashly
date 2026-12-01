@@ -47,9 +47,9 @@ test.describe.serial('Image captions', () => {
     await expect(card).not.toContainText('completely different caption')
   })
 
-  test('the file page shows the caption under the file name', async ({ page }) => {
+  test('the file page shows the caption in the AI caption card', async ({ page }) => {
     await page.goto(`/${TEST_USER_ID}/stash/folders/${E2E_ROOT_FOLDER_ID}/files/${image.id}`)
-    const description = page.locator('article').filter({ hasText: 'A white lighthouse stands' })
+    const description = page.getByRole('figure').filter({ hasText: 'A white lighthouse stands' })
     await expect(description).toBeAttached({ timeout: 15000 })
     // The panel can start closed (its open state is remembered); open it once.
     if (!(await description.isVisible())) {
@@ -58,6 +58,7 @@ test.describe.serial('Image captions', () => {
         await expect(description).toBeVisible({ timeout: 2000 })
       }).toPass({ timeout: 15000 })
     }
-    await expect(description).toHaveText(CAPTION)
+    // The card quotes the caption inside curly quotes.
+    await expect(description.locator('blockquote')).toHaveText(`“${CAPTION}”`)
   })
 })

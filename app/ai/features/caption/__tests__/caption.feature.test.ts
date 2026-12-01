@@ -125,8 +125,8 @@ describe('captionFeature', () => {
     'does not apply to %j',
     (type) => expect(captionFeature.appliesTo(target(type))).toBe(false)
   )
-  it('offers a Generate caption button', () => {
-    expect(captionFeature.manual).toEqual({ label: 'Generate caption' })
+  it('offers a Caption button', () => {
+    expect(captionFeature.manual).toEqual({ label: 'Caption' })
   })
   it('is gated by the Caption switch', () => {
     expect(captionFeature.id).toBe('caption')
