@@ -31,21 +31,25 @@ export default function Pinned() {
   return (
     <div className="w-full relative space-y-4">
       <SelectionProvider items={items.map((i) => i.id)}>
-        <GridLayout>
-          {items.map((item) => (
-            <motion.div
-              key={item.id}
-              variants={itemVariants}
-              transition={{ duration: 0.2 }}
-            >
-              {item.type === 'folder' ? (
-                <FolderCardTab {...item} />
-              ) : (
-                <FileCardDetail item={item} />
-              )}
-            </motion.div>
-          ))}
-        </GridLayout>
+        {/* No empty grid: it appears after hydration (`?layout=` is written
+            then) and would push the empty state down. */}
+        {items.length > 0 && (
+          <GridLayout>
+            {items.map((item) => (
+              <motion.div
+                key={item.id}
+                variants={itemVariants}
+                transition={{ duration: 0.2 }}
+              >
+                {item.type === 'folder' ? (
+                  <FolderCardTab {...item} />
+                ) : (
+                  <FileCardDetail item={item} />
+                )}
+              </motion.div>
+            ))}
+          </GridLayout>
+        )}
       </SelectionProvider>
       {items.length === 0 && (
         <GenericEmptyState

@@ -64,21 +64,25 @@ export default function Favorites() {
   return (
     <div className="w-full relative space-y-4">
       <SelectionProvider items={items.map((i) => i.id)}>
-        <GridLayout>
-          {items.map((item) => (
-            <motion.div
-              key={item.id}
-              variants={itemVariants}
-              transition={{ duration: 0.2 }}
-            >
-              {item.type === 'folder' ? (
-                <FolderCardTab {...item} />
-              ) : (
-                <FileCardDetail item={item} />
-              )}
-            </motion.div>
-          ))}
-        </GridLayout>
+        {/* No empty grid: it appears after hydration (`?layout=` is written
+            then) and would move the empty state. */}
+        {items.length > 0 && (
+          <GridLayout>
+            {items.map((item) => (
+              <motion.div
+                key={item.id}
+                variants={itemVariants}
+                transition={{ duration: 0.2 }}
+              >
+                {item.type === 'folder' ? (
+                  <FolderCardTab {...item} />
+                ) : (
+                  <FileCardDetail item={item} />
+                )}
+              </motion.div>
+            ))}
+          </GridLayout>
+        )}
       </SelectionProvider>
       {items.length === 0 && (
         <GenericEmptyState
@@ -89,9 +93,13 @@ export default function Favorites() {
           className="absolute inset-x-0 top-0 h-[calc(100dvh-3.5rem)] [&_[data-slot=empty-title]]:uppercase"
         />
       )}
-      <div className="col-span-full flex justify-center mt-2">
-        <LoadMoreItems loadMore={loadMore} isLoading={isLoading} hasMore={hasMore} />
-      </div>
+      {/* Left out when empty: with no grid its margin collapses through the
+          wrapper and pushes the empty state down. */}
+      {(items.length > 0 || hasMore) && (
+        <div className="col-span-full flex justify-center mt-2">
+          <LoadMoreItems loadMore={loadMore} isLoading={isLoading} hasMore={hasMore} />
+        </div>
+      )}
     </div>
   )
 }
