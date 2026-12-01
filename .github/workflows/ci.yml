@@ -228,6 +228,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+    outputs:
+      url: ${{ steps.pages.outputs.url }}
     steps:
       # Missing when the e2e job stopped before its upload step.
       - uses: actions/download-artifact@v4
@@ -236,11 +238,13 @@ jobs:
           name: playwright-report
 
       #
-      # The report goes to the gh-pages branch under
-      # e2e/<run_id>/. Each publish is a single orphan commit holding the runs
-      # of the last 14 days, so the branch never grows; a race with another
-      # run's publish loses the lease and retries. Public, like the repo: the
-      # report holds seeded data only (checked in run 43582952953's traces).
+      # The report goes to the gh-pages branch under e2e/<run_id>/, and a copy
+      # of the newest one to the root: with nothing at the root the Pages site
+      # URL answers 404 (15 Nov). Each publish is a single orphan commit holding
+      # the runs of the last 14 days, so the branch never grows; a race with
+      # another run's publish loses the lease and retries. Public, like the
+      # repo: the report holds seeded data only (checked in run 43582952953's
+      # traces).
       - name: Publish the report to GitHub Pages
         id: pages
         if: always() && github.event_name == 'push' && hashFiles('playwright-report/index.html') != ''
@@ -265,14 +269,17 @@ jobs:
               [ -f "$dir.published" ] || continue
               if [ $((now - $(cat "$dir.published"))) -gt $((14 * 86400)) ]; then rm -rf "$dir"; fi
             done
+            # Everything outside e2e/ is the previous newest report.
+            find . -mindepth 1 -maxdepth 1 ! -name .git ! -name e2e -exec rm -rf {} +
             rm -rf "e2e/$RUN_ID" && mkdir -p "e2e/$RUN_ID"
+            cp -r ../playwright-report/. "e2e/$RUN_ID/"
+            echo "$now" > "e2e/$RUN_ID/.published"
             cp -r ../playwright-report/. .
-            echo "$now" > .published
             touch .nojekyll
             git add -A && git commit -q -m "e2e report for run $RUN_ID"
             if git push -q --force-with-lease="gh-pages:${lease}" "$remote" HEAD:refs/heads/gh-pages; then
               cd ..
-              echo "url=https://${REPO%%/*}.github.io/${REPO#*/}" >> "$GITHUB_OUTPUT"
+              echo "url=https://${REPO%%/*}.github.io/${REPO#*/}/e2e/${RUN_ID}/" >> "$GITHUB_OUTPUT"
               echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -289,8 +296,9 @@ jobs:
           {
             echo ""
             echo "**Report:**"
+            # Not a link yet: the page answers 404 until the deploy finishes.
             if [ -n "$PAGES_URL" ]; then
-              echo "- [GitHub Pages]($PAGES_URL) (committed in ${PAGES_SECONDS} s; live once the e2e-report-deploy job finishes)"
+              echo "- GitHub Pages: committed in ${PAGES_SECONDS} s; the link appears under e2e-report-deploy once it is live (\`$PAGES_URL\`)"
             else
               echo "- GitHub Pages: not published"
             fi
@@ -314,7 +322,9 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}
+      # This run's report once it answered; the site root (the newest report)
+      # when this run published none.
+      url: ${{ steps.link.outputs.url || steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -341,6 +351,27 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
+      # The run's links are written only after the report answers 200, and a
+      # report that never does fails the job. The query string keeps the CDN
+      # from serving an earlier 404 back.
+      - name: Check the report link answers, then link it
+        id: link
+        if: needs.e2e-report.outputs.url != ''
+        env:
+          REPORT_URL: ${{ needs.e2e-report.outputs.url }}
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "${REPORT_URL}index.html?check=$i" || true)
+            echo "attempt $i: HTTP $code $REPORT_URL"
+            if [ "$code" = 200 ]; then
+              echo "url=$REPORT_URL" >> "$GITHUB_OUTPUT"
+              echo "**E2E report:** [open this run's report]($REPORT_URL)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "**E2E report:** not reachable at \`$REPORT_URL\`; use the \`playwright-report\` artifact" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   # The production image, run the way Fly runs it: fly.toml's release_command
   # (`prisma migrate deploy`) against a real Postgres, then the server, which
