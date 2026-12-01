@@ -463,27 +463,40 @@ export const IMAGE_CAPTION_SECTION = 'AI description'
  *
  * Needs `write` on the item, like every index write (tech-debt item 32).
  *
- * @returns Whether the description was written, and the created passages so
- *   the caller can embed them.
+ * @returns Whether the description was written, the item's description as it
+ *   stands afterwards (the caption when written, otherwise the one that was
+ *   already there, so a page showing stale data can adopt it), and the
+ *   created passages so the caller can embed them.
  *
  * @example
- * const { saved, chunks } = await saveImageCaption(userId, { itemId, caption })
+ * const { saved, description, chunks } = await saveImageCaption(userId, { itemId, caption })
  */
 export async function saveImageCaption(
   userId: string,
   params: { itemId: string; caption: string; durationMs?: number },
-): Promise<{ saved: boolean; chunks: { id: string; ord: number; content: string }[] }> {
+): Promise<{
+  saved: boolean
+  description: string | null
+  chunks: { id: string; ord: number; content: string }[]
+}> {
   const { itemId, durationMs } = params
   await assertItemAccess(userId, itemId, { role: 'write' })
   const caption = stripNulChars(params.caption).trim()
-  if (!caption) return { saved: false, chunks: [] }
+  if (!caption) return { saved: false, description: null, chunks: [] }
 
   const result = await prisma.$transaction(async (tx) => {
     const written = await tx.$executeRaw`
       UPDATE "Item" SET "description" = ${caption}
       WHERE "id" = ${itemId} AND ("description" IS NULL OR "description" = '')
     `
-    if (written === 0) return { saved: false, chunks: [] }
+    if (written === 0) {
+      // Someone else's text (or an earlier caption) is there: hand it back.
+      const current = await tx.item.findUnique({
+        where: { id: itemId },
+        select: { description: true },
+      })
+      return { saved: false, description: current?.description || null, chunks: [] }
+    }
 
     await tx.searchChunk.deleteMany({ where: { itemId, section: IMAGE_CAPTION_SECTION } })
     const last = await tx.searchChunk.findFirst({
@@ -515,7 +528,11 @@ export async function saveImageCaption(
       })
     }
 
-    return { saved: true, chunks: rows.map((r) => ({ id: r.id, ord: r.ord, content: r.content })) }
+    return {
+      saved: true,
+      description: caption,
+      chunks: rows.map((r) => ({ id: r.id, ord: r.ord, content: r.content })),
+    }
   })
 
   track(

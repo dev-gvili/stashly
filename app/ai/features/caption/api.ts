@@ -9,6 +9,11 @@ export interface SaveCaptionInput {
 export interface SaveCaptionResult {
   /** The server wrote it: the description was empty. */
   saved: boolean
+  /**
+   * The item's description after the call: the caption when written, else the
+   * text that was already there. Null when the server didn't say.
+   */
+  description: string | null
   /** The passages to embed. */
   chunks: SearchChunkDraft[]
 }
@@ -33,7 +38,12 @@ export async function saveCaption(
   if (!res.ok) throw new Error(`save caption failed: ${res.status}`)
   const data = (await res.json().catch(() => null)) as {
     saved?: boolean
+    description?: string | null
     chunks?: SearchChunkDraft[]
   } | null
-  return { saved: data?.saved === true, chunks: data?.chunks ?? [] }
+  return {
+    saved: data?.saved === true,
+    description: typeof data?.description === 'string' && data.description ? data.description : null,
+    chunks: data?.chunks ?? [],
+  }
 }

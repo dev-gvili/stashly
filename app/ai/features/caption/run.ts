@@ -24,7 +24,8 @@ export const defaultDeps: CaptionDeps = {
  *
  * Outcomes: `captioned` (saved and handed out for embedding; `data` carries the
  * description for a button to show), `kept` (the item already had a
- * description, never overwritten), `skipped` (this browser can't caption, or
+ * description, never overwritten; `data` carries that description when the
+ * server returned it, so a page with stale data can show it), `skipped` (this browser can't caption, or
  * the model said too little to keep). Only the save retries.
  *
  * @throws If the model, the image decode or the save (after retries) breaks.
@@ -44,7 +45,11 @@ export async function runCaption(
     () => deps.save({ itemId, caption, durationMs: result.totalMs }, signal),
     { ...deps.retry, signal }
   )
-  if (!saved.saved) return { outcome: 'kept' }
+  if (!saved.saved) {
+    return saved.description
+      ? { outcome: 'kept', data: { description: saved.description } }
+      : { outcome: 'kept' }
+  }
 
   emitChunks(saved.chunks)
   return { outcome: 'captioned', data: { description: caption } }

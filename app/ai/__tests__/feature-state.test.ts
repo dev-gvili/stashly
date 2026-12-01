@@ -9,6 +9,12 @@ describe('toFeatureState', () => {
       data: { description: 'A cat.' },
     })
   })
+  it('keeps the data of a kept run, so a panel can show the description that was already there', () => {
+    expect(
+      toFeatureState({ outcome: 'kept', data: { description: 'Already here.' } })
+    ).toEqual({ status: 'done', outcome: 'kept', data: { description: 'Already here.' } })
+  })
+
   it('keeps skipped and kept as done (nothing to show, not an error)', () => {
     expect(toFeatureState({ outcome: 'skipped' }).status).toBe('done')
     expect(toFeatureState({ outcome: 'kept' }).status).toBe('done')

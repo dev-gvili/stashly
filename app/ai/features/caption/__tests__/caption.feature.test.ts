@@ -32,7 +32,7 @@ function setup(overrides: Partial<CaptionDeps> = {}) {
   }
   const deps: CaptionDeps = {
     caption: vi.fn(async () => captioned('A boy sitting on a rock.')),
-    save: vi.fn(async (): Promise<SaveCaptionResult> => ({ saved: true, chunks: [] })),
+    save: vi.fn(async (): Promise<SaveCaptionResult> => ({ saved: true, description: null, chunks: [] })),
     retry: { retries: 2, delayMs: 0 },
     ...overrides,
   }
@@ -43,7 +43,11 @@ describe('runCaption', () => {
   it('saves the caption with its duration, hands out its passages, ends captioned', async () => {
     const passage = [{ id: 'c1', content: 'A boy sitting on a rock.' }]
     const { run, deps, chunks } = setup({
-      save: vi.fn(async () => ({ saved: true, chunks: passage })),
+      save: vi.fn(async () => ({
+        saved: true,
+        description: 'A boy sitting on a rock.',
+        chunks: passage,
+      })),
     })
     expect(await runCaption(run, deps)).toEqual({
       outcome: 'captioned',
@@ -56,10 +60,22 @@ describe('runCaption', () => {
     expect(chunks).toEqual([passage])
   })
 
-  it('ends kept, embedding nothing, when the item already had a description', async () => {
-    const { run, deps, chunks } = setup({ save: vi.fn(async () => ({ saved: false, chunks: [] })) })
-    expect(await runCaption(run, deps)).toEqual({ outcome: 'kept' })
+  it('ends kept with the description that was there, embedding nothing', async () => {
+    const { run, deps, chunks } = setup({
+      save: vi.fn(async () => ({ saved: false, description: 'Written by a person.', chunks: [] })),
+    })
+    expect(await runCaption(run, deps)).toEqual({
+      outcome: 'kept',
+      data: { description: 'Written by a person.' },
+    })
     expect(chunks).toEqual([])
+  })
+
+  it('ends kept with no data when the server did not return the description', async () => {
+    const { run, deps } = setup({
+      save: vi.fn(async () => ({ saved: false, description: null, chunks: [] })),
+    })
+    expect(await runCaption(run, deps)).toEqual({ outcome: 'kept' })
   })
 
   it('ends skipped, saving nothing, when this browser cannot caption', async () => {
@@ -81,7 +97,7 @@ describe('runCaption', () => {
       .fn()
       .mockRejectedValueOnce(new Error('500'))
       .mockRejectedValueOnce(new Error('500'))
-      .mockResolvedValue({ saved: true, chunks: [] })
+      .mockResolvedValue({ saved: true, description: null, chunks: [] })
     const { run, deps } = setup({ save })
     expect(await runCaption(run, deps)).toMatchObject({ outcome: 'captioned' })
     expect(save).toHaveBeenCalledTimes(3)
