@@ -1,4 +1,6 @@
 import { ActivityFeed } from '@/components/core-components/activity-feed'
+import { AiActions } from '@/components/core-components/ai-actions'
+import { AiCaption } from '@/components/core-components/ai-caption'
 import {
   ActivityFillIcon,
   AudioFillIcon,
@@ -32,7 +34,7 @@ import {
   formatSize,
 } from '@/utils/formaters'
 import { cn } from '@/utils/styles'
-import type { JSX } from 'react'
+import { useState, type JSX } from 'react'
 import { href, Link, useLocation, useNavigate, useParams } from 'react-router'
 
 function SectionHead({ icon, label }: { icon?: JSX.Element; label: string }) {
@@ -491,6 +493,10 @@ export function ItemPanel({
     !!item.markdown || /\.(md|markdown|mdown|mkd)$/i.test(item.name)
   const isVideo = item.category === 'video'
   const isImage = item.category === 'image'
+  // A caption generated on demand: shown here without reloading the page.
+  const [generated, setGenerated] = useState<{ itemId: string; text: string } | null>(null)
+  const generatedText = generated?.itemId === item.id ? generated.text : null
+  const description = item.description || generatedText
   const displayTitle =
     item.audio?.title ??
     item.pdf?.title ??
@@ -550,15 +556,35 @@ export function ItemPanel({
               {item.audio?.artist ?? item.pdf?.author ?? item.markdown?.author}
             </p>
           )}
-          <article className="font-stashly text-xs font-normal text-muted-foreground! text-balance">
-            {item.description || item.markdown?.description}
-          </article>
+          {/* An image's caption has its own card in the Details tab */}
+          {(isImage ? null : description || item.markdown?.description) && (
+            <article className="font-stashly text-xs font-normal text-muted-foreground! text-balance">
+              {description || item.markdown?.description}
+            </article>
+          )}
         </SidebarHeader>
 
         <SidebarContent className="border-none!">
           {/* Details tab — everything that isn't the activity feed */}
           <ScrollArea className="h-full">
             <TabsContent value="details" className="min-h-0 px-4">
+              {/* The image's caption, once it has one */}
+              {isImage && description && (
+                <section>
+                  <AiCaption text={description} />
+                </section>
+              )}
+
+              {/* On-demand AI: only for an image that has no description yet */}
+              {isImage && !description && (
+                <section>
+                  <AiActions
+                    item={item}
+                    onGenerated={(text) => setGenerated({ itemId: item.id, text })}
+                  />
+                </section>
+              )}
+
               {/* Details */}
               <section className="py-4">
                 {isPdf ? (

@@ -6,10 +6,11 @@ import {
   ZoomOutFillIcon,
 } from '@/components/icons'
 import { Button, SidebarTrigger, Tooltip, useSidebar } from '@/components/ui'
+import { displayedImage } from '@/hooks/useDisplayedImage'
 import { useZoom } from '@/hooks/useZoom'
 import type { StashItemImage } from '@/types/stash.types'
 import { cn } from '@/utils/styles'
-import { useEffect, ViewTransition, type CSSProperties, type JSX } from 'react'
+import { useEffect, useRef, useState, ViewTransition, type CSSProperties, type JSX } from 'react'
 
 // Round ghost icon button — composed from the shadcn Button primitive.
 function IconBtn({
@@ -85,6 +86,26 @@ export function ImageStage({
   // Reset zoom whenever the displayed image changes.
   useEffect(() => zoom.reset(), [item.id])
 
+  // The panel reads this very element (see `useDisplayedImage`), so the image
+  // is requested with CORS from the start: one download, pixels readable. If
+  // the bucket refuses CORS the load errors; `cors` flips off and the plain
+  // load still shows the picture, with the panel told it can't read it.
+  const imgRef = useRef<HTMLImageElement | null>(null)
+  const [cors, setCors] = useState(true)
+  useEffect(() => setCors(true), [item.id, src])
+  const report = (loaded: boolean) =>
+    displayedImage.publish({ itemId: item.id, element: imgRef.current, crossOrigin: cors, loaded })
+  // An image that finished before React attached `onLoad`/`onError` (server
+  // rendered, or cached) is checked here instead.
+  useEffect(() => {
+    const element = imgRef.current
+    if (!element?.complete) return
+    if (element.naturalWidth > 0) report(true)
+    else if (cors) setCors(false)
+    else report(false)
+  }, [cors, src, item.id])
+  useEffect(() => () => displayedImage.clear(item.id), [item.id])
+
   // Keyboard zoom shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -120,7 +141,12 @@ export function ImageStage({
         // Shared element with the gallery tile (same name); see GalleryTile.
         <ViewTransition key={item.id} name={`img-${item.id}`} default="none" share="auto">
         <img
+          key={cors ? 'cors' : 'plain'}
+          ref={imgRef}
           src={src}
+          crossOrigin={cors ? 'anonymous' : undefined}
+          onLoad={() => report(true)}
+          onError={() => (cors ? setCors(false) : report(false))}
           alt={item.name}
           draggable={false}
           className="max-h-full max-w-full select-none rounded-xl ring-0 ring-accent border-none object-contain shadow-stashly transition-transform duration-150"
