@@ -7,7 +7,7 @@
  * starts nothing, and how metadata saves are collected for the one page
  * reload per batch.
  */
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createActor, setup, emit } from 'xstate'
 import {
   indexingQueueMachine,
@@ -15,6 +15,11 @@ import {
   DEFERRED_CONCURRENCY,
 } from '../indexing-queue.machine'
 import { setAiGates } from '../ai-gates'
+
+// legacy: pending removal. These tests cover the legacy ocr/caption jobs the
+// queue still spawns, so the registry switch is pinned off here (OCR is on by
+// default now). The registry path is tested in indexing-queue.features.test.ts.
+vi.mock('@/ai/registry-switch', () => ({ isRegistryFeatureEnabled: () => false }))
 import type {
   CaptionEmitted,
   CaptionInput,

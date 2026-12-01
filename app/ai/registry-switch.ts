@@ -1,13 +1,20 @@
 /**
  * Temporary migration switch: which features run through the registry instead
- * of their legacy machine. Default is none, so nothing changes until a
- * developer opts a feature in:
+ * of their legacy machine. OCR is on by default (verified on a real scanned
+ * PDF, 1 Dec 2026); caption stays on its legacy machine until it is verified
+ * the same way.
+ *
+ * A developer can change the default per browser:
  *
  * ```js
- * localStorage.setItem('stashly:ai-registry', 'caption')      // one feature
- * localStorage.setItem('stashly:ai-registry', 'caption,ocr')  // several
- * localStorage.setItem('stashly:ai-registry', 'all')          // every one
+ * localStorage.setItem('stashly:ai-registry', 'caption')      // also run caption through the registry
+ * localStorage.setItem('stashly:ai-registry', '-ocr')         // OCR back on its legacy machine
+ * localStorage.setItem('stashly:ai-registry', 'all')          // every feature through the registry
+ * localStorage.setItem('stashly:ai-registry', 'none')         // every feature on its legacy machine
+ * localStorage.removeItem('stashly:ai-registry')              // the defaults
  * ```
+ *
+ * Several tokens go in one comma-separated string (`'caption,-ocr'`).
  *
  * Delete this file together with the legacy machines once every feature is
  * ported and verified (owner's approval required first).
@@ -15,15 +22,16 @@
 
 export const REGISTRY_FLAG_KEY = 'stashly:ai-registry'
 
-/** Parses the stored value: `'all'`, or a comma-separated list of feature ids. */
-export function parseRegistryFlag(raw: string | null): 'all' | ReadonlySet<string> {
-  if (!raw) return new Set()
-  const parts = raw
+/** Features that run through the registry unless the flag says otherwise. */
+export const DEFAULT_REGISTRY_FEATURES: ReadonlySet<string> = new Set(['ocr'])
+
+/** Splits the stored value into its tokens. Nothing stored means no tokens. */
+export function parseRegistryFlag(raw: string | null): readonly string[] {
+  if (!raw) return []
+  return raw
     .split(',')
     .map((part) => part.trim())
     .filter(Boolean)
-  if (parts.includes('all')) return 'all'
-  return new Set(parts)
 }
 
 function readStored(): string | null {
@@ -32,13 +40,15 @@ function readStored(): string | null {
       ? null
       : localStorage.getItem(REGISTRY_FLAG_KEY)
   } catch {
-    // Blocked storage falls back to the legacy path rather than breaking uploads.
+    // Blocked storage falls back to the defaults rather than breaking uploads.
     return null
   }
 }
 
 /**
- * Whether a feature runs through the registry now.
+ * Whether a feature runs through the registry now. Order of precedence:
+ * `none` and `-<id>` turn it off, then `all` and `<id>` turn it on, and
+ * otherwise `DEFAULT_REGISTRY_FEATURES` decides.
  *
  * @param read - Where the flag comes from; tests pass their own.
  */
@@ -46,6 +56,8 @@ export function isRegistryFeatureEnabled(
   id: string,
   read: () => string | null = readStored
 ): boolean {
-  const flag = parseRegistryFlag(read())
-  return flag === 'all' || flag.has(id)
+  const tokens = parseRegistryFlag(read())
+  if (tokens.includes('none') || tokens.includes(`-${id}`)) return false
+  if (tokens.includes('all') || tokens.includes(id)) return true
+  return DEFAULT_REGISTRY_FEATURES.has(id)
 }

@@ -1,30 +1,50 @@
 import { describe, expect, it } from 'vitest'
-import { isRegistryFeatureEnabled, parseRegistryFlag } from '../registry-switch'
+import {
+  DEFAULT_REGISTRY_FEATURES,
+  isRegistryFeatureEnabled,
+  parseRegistryFlag,
+} from '../registry-switch'
 
 describe('parseRegistryFlag', () => {
-  it.each([null, '', '  '])('treats %j as nothing enabled', (raw) => {
-    expect(parseRegistryFlag(raw)).toEqual(new Set())
+  it.each([null, '', '  '])('treats %j as no tokens', (raw) => {
+    expect(parseRegistryFlag(raw)).toEqual([])
   })
-  it('reads a comma-separated list, trimming spaces', () => {
-    expect(parseRegistryFlag('caption, ocr')).toEqual(new Set(['caption', 'ocr']))
-  })
-  it("reads 'all' anywhere in the list", () => {
-    expect(parseRegistryFlag('caption,all')).toBe('all')
+  it('reads a comma-separated list, trimming spaces and empty parts', () => {
+    expect(parseRegistryFlag('caption, -ocr,,')).toEqual(['caption', '-ocr'])
   })
 })
 
 describe('isRegistryFeatureEnabled', () => {
-  it('defaults to off', () => {
-    expect(isRegistryFeatureEnabled('caption', () => null)).toBe(false)
+  const on = (id: string, raw: string | null) => isRegistryFeatureEnabled(id, () => raw)
+
+  it('runs OCR through the registry by default and leaves caption on its legacy machine', () => {
+    expect(DEFAULT_REGISTRY_FEATURES).toEqual(new Set(['ocr']))
+    expect(on('ocr', null)).toBe(true)
+    expect(on('caption', null)).toBe(false)
   })
-  it('is on for a listed feature only', () => {
-    expect(isRegistryFeatureEnabled('caption', () => 'caption')).toBe(true)
-    expect(isRegistryFeatureEnabled('ocr', () => 'caption')).toBe(false)
+  it('keeps the defaults for a blank value', () => {
+    expect(on('ocr', '')).toBe(true)
+    expect(on('caption', '  ')).toBe(false)
   })
-  it('is on for everything with all', () => {
-    expect(isRegistryFeatureEnabled('anything', () => 'all')).toBe(true)
+  it('adds a listed feature on top of the defaults', () => {
+    expect(on('caption', 'caption')).toBe(true)
+    expect(on('ocr', 'caption')).toBe(true)
   })
-  it('falls back to off when storage is unavailable (no localStorage in Node)', () => {
+  it('turns one feature off with -id, leaving the others alone', () => {
+    expect(on('ocr', '-ocr')).toBe(false)
+    expect(on('caption', '-ocr')).toBe(false)
+    expect(on('caption', 'caption,-ocr')).toBe(true)
+  })
+  it('puts every feature back on its legacy machine with none', () => {
+    expect(on('ocr', 'none')).toBe(false)
+    expect(on('caption', 'caption,none')).toBe(false)
+  })
+  it('runs everything through the registry with all, except a feature turned off', () => {
+    expect(on('anything', 'all')).toBe(true)
+    expect(on('ocr', 'all,-ocr')).toBe(false)
+  })
+  it('falls back to the defaults when storage is unavailable (no localStorage in Node)', () => {
+    expect(isRegistryFeatureEnabled('ocr')).toBe(true)
     expect(isRegistryFeatureEnabled('caption')).toBe(false)
   })
 })
