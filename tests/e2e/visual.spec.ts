@@ -72,13 +72,20 @@ async function open(
   // The sidebar inset and the page inside it are both `main`.
   await expect(page.locator('main').first()).toBeVisible({ timeout: 20_000 })
   await page.waitForLoadState('load')
+  // The server renders a page that React then changes (the file page opens its
+  // panel): never shoot before React has attached to the DOM.
+  await page.waitForFunction(
+    () => [...document.querySelectorAll('main button')].some((el) => Object.keys(el).some((k) => k.startsWith('__react'))),
+    undefined,
+    { timeout: 20_000 }
+  )
   // After hydration the layout menu writes `?layout=` into a URL without one,
   // and the page renders again: the empty states move 8px. A shot taken before
   // that differs from one taken after, so wait for the rewrite.
   if (rewritesUrl) {
     await expect(page).toHaveURL(/[?&]layout=/, { timeout: 20_000 })
-    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   }
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   return page
 }
 
@@ -107,21 +114,34 @@ type Target = {
   url: string
   /** Brings the page to the state and returns what to shoot; the page if nothing. */
   prepare: (page: Page) => Promise<ReturnType<Page['locator']> | void>
-  /** Parts that change with the calendar. */
-  mask?: (page: Page) => ReturnType<Page['locator']>[]
   /** False for the file page, which has no layout menu. */
   rewritesUrl?: boolean
 }
 
+/**
+ * Text that moves with the calendar is made invisible, not masked: a mask is as
+ * wide as the text, so its edge would move from one day to the next, and it
+ * paints over whatever is on top (the search dialog).
+ */
+const hide = (locator: ReturnType<Page['locator']>) => locator.evaluate((el: HTMLElement) => (el.style.visibility = 'hidden'))
+
 /** Home's greeting line prints the time of day and today's date. */
-const greeting = (page: Page) => [page.getByText(/^Good (morning|afternoon|evening) ·/)]
+const greeting = (page: Page) => page.getByText(/^Good (morning|afternoon|evening) ·/)
 
 const heading = (text: string) => async (page: Page) => {
   await expect(page.locator('main main').getByText(text).first()).toBeVisible({ timeout: 20_000 })
 }
 
 const TARGETS: Target[] = [
-  { name: 'home', who: VISUAL, url: stash(full), prepare: heading('Report'), mask: greeting },
+  {
+    name: 'home',
+    who: VISUAL,
+    url: stash(full),
+    prepare: async (page) => {
+      await heading('Report')(page)
+      await hide(greeting(page))
+    },
+  },
   {
     name: 'search',
     who: VISUAL,
@@ -133,8 +153,7 @@ const TARGETS: Target[] = [
     who: VISUAL,
     url: stash(full),
     prepare: async (page) => {
-      // Not `mask`: a mask paints over whatever is on top, here the dialog.
-      await greeting(page)[0].evaluate((el) => (el.style.visibility = 'hidden'))
+      await hide(greeting(page))
       const dialog = page.getByRole('dialog', { name: 'Search' })
       // A key press before hydration does nothing: retry until the dialog shows.
       await expect(async () => {
@@ -149,7 +168,17 @@ const TARGETS: Target[] = [
     who: VISUAL,
     url: stash(full, `/folders/${VISUAL.rootId}/files/${VISUAL.imageId}`),
     rewritesUrl: false,
-    prepare: (page) => expect(page.getByRole('img', { name: 'Report cover.png' })).toBeVisible({ timeout: 20_000 }),
+    prepare: async (page) => {
+      await expect(page.getByRole('img', { name: 'Report cover.png' })).toBeVisible({ timeout: 20_000 })
+      // The panel is open on a wide screen. Its timeline prints when the file
+      // was last opened, which the load itself may or may not have stamped yet.
+      if (page.viewportSize()!.width < 1000) return
+      const timeline = page.getByText('Timeline', { exact: true })
+      await expect(timeline).toBeVisible({ timeout: 20_000 })
+      for (const label of ['Modified', 'Last opened']) {
+        await hide(page.getByText(label, { exact: true }).locator('..'))
+      }
+    },
   },
   { name: 'favorites-empty', who: VISUAL_EMPTY, url: stash(empty, '/favorites'), prepare: heading('No favorites yet') },
   { name: 'pinned-empty', who: VISUAL_EMPTY, url: stash(empty, '/pinned'), prepare: heading('No pins yet') },
@@ -190,12 +219,12 @@ test.beforeAll(() => {
   prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) })
 })
 test.afterAll(() => prisma.$disconnect())
-test.beforeEach(() => resetVisualOpenedAt(prisma))
 
 for (const target of TARGETS) {
   for (const size of SIZES) {
     test(`visual: ${target.name} at ${size.width}px`, async ({ browser }) => {
       for (const scheme of SCHEMES) {
+        await resetVisualOpenedAt(prisma)
         const context = await browser.newContext({
           storageState: path.join(process.cwd(), 'tests/e2e/.auth', target.who.session),
           locale: 'en-US',
@@ -205,9 +234,7 @@ for (const target of TARGETS) {
         const page = await open(context, target.url, scheme, size, target.rewritesUrl ?? true)
         const element = await target.prepare(page)
         await settled(page)
-        await expect.soft(element ?? page).toHaveScreenshot(`${target.name}-${size.width}-${scheme}.png`, {
-          mask: target.mask?.(page),
-        })
+        await expect.soft(element ?? page).toHaveScreenshot(`${target.name}-${size.width}-${scheme}.png`)
         await context.close()
       }
     })

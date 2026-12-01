@@ -21,7 +21,7 @@ Ten targets (Home, Search, the Ctrl+K dialog, Gallery, Viewer, the Favorites/Pin
 
 - **Two users of its own** (`helpers/visual-seed.ts`): one with fixed ids, names and dates, one empty. Other specs change the worker users' pages. Don't add data to these two from another spec.
 - **Nothing leaves localhost**: storage images are answered with one flat PNG, model downloads and analytics are aborted. The upload counts are held still by refusing one request and never answering the others.
-- **Anything that moves with the calendar is masked** (Home's greeting line) or dated in January 2025.
+- **Anything that moves with the calendar is made invisible** (Home's greeting line, the file panel's Modified and Last opened rows), not masked: a mask is as wide as the text. Everything else is dated in January 2025, and `openedAt`/`updatedAt` are reset before each load.
 - **Baselines are CI's Linux images** (`*-chromium-linux.png`, tracked). To accept an intended change, copy the `actual` image from the failed run's report over the baseline, after looking at it. A Windows machine can't make them.
 - **Local before/after**: on unchanged code run `pnpm test:e2e visual --update-snapshots` (the `*-win32.png` files are git-ignored), change, run `pnpm test:e2e visual`.
 - A new or renamed target has no Linux baseline: the CI run fails, writes it into the `playwright-report` artifact under `tests/e2e/visual.spec.ts-snapshots/`, and you commit it from there.

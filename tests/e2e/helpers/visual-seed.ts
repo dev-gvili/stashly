@@ -130,9 +130,9 @@ export async function seedVisualData(prisma: PrismaClient, freePlanId: string) {
 }
 
 /**
- * Home lists what was opened, and opening a page stamps `openedAt` with now:
- * put every row back to its own fixed date before each test.
+ * Home lists what was opened, and opening a page stamps `openedAt` (and with it
+ * `updatedAt`) with now: put every row back to its own date before each load.
  */
 export async function resetVisualOpenedAt(prisma: PrismaClient) {
-  await prisma.$executeRaw`UPDATE "Item" SET "openedAt" = "createdAt" WHERE "ownerId" = ${VISUAL.userId}`
+  await prisma.$executeRaw`UPDATE "Item" SET "openedAt" = "createdAt", "updatedAt" = "createdAt" WHERE "ownerId" = ${VISUAL.userId}`
 }
