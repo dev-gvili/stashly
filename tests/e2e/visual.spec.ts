@@ -73,9 +73,10 @@ async function open(
   await expect(page.locator('main').first()).toBeVisible({ timeout: 20_000 })
   await page.waitForLoadState('load')
   // The server renders a page that React then changes (the file page opens its
-  // panel): never shoot before React has attached to the DOM.
+  // panel): never shoot before React has attached to the page's own content.
+  // Any element of it: an empty page has no button to look for.
   await page.waitForFunction(
-    () => [...document.querySelectorAll('main button')].some((el) => Object.keys(el).some((k) => k.startsWith('__react'))),
+    () => [...document.querySelectorAll('main main *')].some((el) => Object.keys(el).some((k) => k.startsWith('__react'))),
     undefined,
     { timeout: 20_000 }
   )
