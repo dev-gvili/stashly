@@ -14,6 +14,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: 'html',
+  // For visual.spec.ts. A low threshold, because a changed corner on a dark
+  // card differs only slightly per pixel.
+  expect: {
+    toHaveScreenshot: { animations: 'disabled', caret: 'hide', threshold: 0.05 },
+  },
   use: {
     baseURL: 'http://localhost',
     // retries is 0, so 'on-first-retry' never recorded a trace at all.

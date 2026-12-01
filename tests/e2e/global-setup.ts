@@ -25,6 +25,7 @@ import {
   E2E_PIN_ITEM_C_NAME,
 } from './constants'
 import { ensureE2eBucket } from './e2e-bucket'
+import { seedVisualData, VISUAL, VISUAL_EMPTY } from './helpers/visual-seed'
 
 /**
  * Signs a cookie value the same way better-auth / better-call does:
@@ -51,6 +52,56 @@ export const sessionFile = (i: number) =>
   path.join(process.cwd(), 'tests/e2e/.auth', i === 0 ? 'session.json' : `session-${i}.json`)
 
 type Prisma = PrismaClient
+
+/** Writes a Playwright storageState signed in with this session token. */
+async function writeSessionFile(file: string, token: string) {
+  // better-auth reads the `better-auth.session_token` cookie and validates it as
+  // a signed cookie (HMAC-SHA256 with BETTER_AUTH_SECRET): token + "." +
+  // base64(HMAC-SHA256(token, secret)), raw, not percent-encoded.
+  const signedToken = await signCookieValue(token, process.env.BETTER_AUTH_SECRET!)
+  await mkdir(path.dirname(file), { recursive: true })
+  await writeFile(
+    file,
+    JSON.stringify(
+      {
+        cookies: [
+          {
+            name: 'better-auth.session_token',
+            value: signedToken,
+            domain: 'localhost',
+            path: '/',
+            httpOnly: true,
+            secure: false,
+            sameSite: 'Lax',
+          },
+        ],
+        origins: [],
+      },
+      null,
+      2,
+    ),
+  )
+}
+
+/** Seeds the two users of `visual.spec.ts` and signs each in. */
+async function seedVisualUsers(prisma: PrismaClient, freePlanId: string) {
+  await seedVisualData(prisma, freePlanId)
+  for (const who of [VISUAL, VISUAL_EMPTY]) {
+    await prisma.session.deleteMany({ where: { userId: who.userId } })
+    const token = crypto.randomUUID()
+    await prisma.session.create({
+      data: {
+        id: `ses_${who.userId}`,
+        token,
+        userId: who.userId,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    })
+    await writeSessionFile(path.join(process.cwd(), 'tests/e2e/.auth', who.session), token)
+  }
+}
 
 /** Seeds worker `i`'s user, drive, quota, session, bucket and test items. */
 async function seedWorker(prisma: Prisma, i: number, freePlanId: string) {
@@ -331,32 +382,7 @@ async function seedWorker(prisma: Prisma, i: number, freePlanId: string) {
   })
   await prisma.collectionMember.deleteMany({ where: { collectionId: E2E_GALLERY_COLLECTION.id } })
 
-  // Write Playwright storageState — better-auth reads `better-auth.session_token` cookie
-  // and validates it as a signed cookie (HMAC-SHA256 with BETTER_AUTH_SECRET).
-  // The cookie value must be token + "." + base64(HMAC-SHA256(token, secret)) — raw, not percent-encoded.
-  const signedToken = await signCookieValue(token, process.env.BETTER_AUTH_SECRET!)
-  await mkdir(path.dirname(sessionFile(i)), { recursive: true })
-  await writeFile(
-    sessionFile(i),
-    JSON.stringify(
-      {
-        cookies: [
-          {
-            name: 'better-auth.session_token',
-            value: signedToken,
-            domain: 'localhost',
-            path: '/',
-            httpOnly: true,
-            secure: false,
-            sameSite: 'Lax',
-          },
-        ],
-        origins: [],
-      },
-      null,
-      2,
-    ),
-  )
+  await writeSessionFile(sessionFile(i), token)
 }
 
 export default async function globalSetup() {
@@ -391,9 +417,10 @@ export default async function globalSetup() {
 
     // One user per worker, seeded side by side: the rows are disjoint, and the
     // bucket creation each one waits on is a network call.
-    await Promise.all(
-      Array.from({ length: E2E_WORKERS }, (_, i) => seedWorker(prisma, i, freePlan.id))
-    )
+    await Promise.all([
+      ...Array.from({ length: E2E_WORKERS }, (_, i) => seedWorker(prisma, i, freePlan.id)),
+      seedVisualUsers(prisma, freePlan.id),
+    ])
   } finally {
     await prisma.$disconnect()
   }
