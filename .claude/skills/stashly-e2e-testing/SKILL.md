@@ -15,6 +15,25 @@ Tests live in `tests/e2e/`. Run against `http://localhost` — **port 80, not 30
 
 Commands: `pnpm test:e2e` (requires dev server) and `pnpm test:e2e:ui` (Playwright UI).
 
+## Visual snapshots (`visual.spec.ts`)
+
+Ten targets (Home, Search, the Ctrl+K dialog, Gallery, Viewer, the Favorites/Pinned/Shares empty states, the toolbar, the header's upload counts) at 375, 390 and 1440 px, light and dark: 30 tests, 60 images, `threshold` 0.05 (`playwright.config.ts`).
+
+- **Two users of its own** (`helpers/visual-seed.ts`): one with fixed ids, names and dates, one empty. Other specs change the worker users' pages. Don't add data to these two from another spec.
+- **Nothing leaves localhost**: storage images are answered with one flat PNG, model downloads and analytics are aborted. The upload counts are held still by refusing one request and never answering the others.
+- **Anything that moves with the calendar is made invisible** (Home's greeting line, the file panel's Modified and Last opened rows), not masked: a mask is as wide as the text. Everything else is dated in January 2025, and `openedAt`/`updatedAt` are reset before each load.
+- **Baselines are CI's Linux images** (`*-chromium-linux.png`, tracked). To accept an intended change, copy the `actual` image from the failed run's report over the baseline, after looking at it. A Windows machine can't make them.
+- **Local before/after**: on unchanged code run `pnpm test:e2e visual --update-snapshots` (the `*-win32.png` files are git-ignored), change, run `pnpm test:e2e visual`.
+- A new or renamed target has no Linux baseline: the CI run fails, writes it into the `playwright-report` artifact under `tests/e2e/visual.spec.ts-snapshots/`, and you commit it from there.
+
+## When a run is red: `e2e-medic`
+
+The `.claude/agents/e2e-medic.md` agent takes a CI run id, reads the report (Pages for runs on main, the artifact for pull requests) with `node .claude/scripts/e2e-report.mjs <dir|URL> <out>`, and classifies each failure as REAL REGRESSION, INTENDED UI CHANGE or FLAKE. **There is no quarantine**: a failure that can't be fixed stays failing and gets a task.
+
+## The Stop hook
+
+`.claude/hooks/e2e-affected-gate.mjs` runs, when Claude finishes, the specs affected by the files that session edited (the path rules are at the top of the file: extend them with a new area), and refuses to finish if they fail. It blocks once, runs specs only in the main checkout against the server already on :80, takes a lock, and compares visual snapshots only where local baselines exist. It writes to the dev DB and Tigris like any E2E run. `.claude/hooks/staged-build-check.mjs` typechecks **the index** (exported beside the repo, about 40 s; `--now --build` also builds it, 10 min here, so CI covers the build) before `git commit`, so `git add … && git commit` in one command is refused: stage, then commit. Hooks load at session start.
+
 ## In CI
 
 The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-debt item 20): the **production build** (`pnpm build`, then `pnpm start` on port 80; `playwright.config.ts` picks it when `CI` is set, and the runner allows port 80 with `ip_unprivileged_port_start=80`), its own throwaway pgvector Postgres with `migrate deploy` plus one `free` storage-plan row, Chromium, two workers (`E2E_WORKERS: 2`). Storage is **real Tigris**, with the keys in the repository secrets `AWS_ACCESS_KEY` / `AWS_SECRET_KEY`: `createUserBucket` calls Tigris's own bucket-settings API, so MinIO or another S3 stand-in can't replace it. The HTML report and failed tests' traces are uploaded as the `playwright-report` artifact, pass or fail. 65 passed in 4.1–6.3 min on 1 Nov. Why prod: a page load is 64 requests / 0.6 MB instead of the dev server's 287 / 26.5 MB, and the e2e step took 1.8 min twice against 2.7 and 3.4 (13 Nov, same branch, 94 tests incl. a temporary measure spec); the build adds 18–23 s. Median `goto` (DOMContentLoaded) is not faster on prod (~300–440 ms vs ~170–250); the gain is 4x fewer requests per fresh context. Local runs keep the dev server. A spec that needs a new environment variable needs it in that job too.

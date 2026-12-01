@@ -26,6 +26,18 @@
         "hooks": [
           {
             "type": "command",
+            "command": "node .claude/hooks/staged-build-check.mjs",
+            "shell": "bash",
+            "timeout": 600,
+            "statusMessage": "Typechecking the staged tree"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
             "command": "node .claude/hooks/dev-server-guard.mjs",
             "shell": "bash",
             "timeout": 10,
@@ -78,6 +90,13 @@
             "command": "node .claude/hooks/stop-docs-nudge.mjs",
             "shell": "bash",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "node .claude/hooks/e2e-affected-gate.mjs",
+            "shell": "bash",
+            "timeout": 900,
+            "statusMessage": "Running affected E2E specs"
           }
         ]
       }

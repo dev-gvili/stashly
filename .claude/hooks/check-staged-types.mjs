@@ -42,8 +42,10 @@ const staged = run('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM
 
 if (!updateBaseline && !checkAll && staged.length === 0) process.exit(0)
 
-run('pnpm', ['exec', 'react-router', 'typegen'])
-const tsc = run('pnpm', ['exec', 'tsc', '-b', '--pretty', 'false'])
+// Through node, not `pnpm exec`: `staged-build-check.mjs` runs this in a copy of
+// the index, where pnpm could decide to install into the shared node_modules.
+run('node', ['node_modules/@react-router/dev/bin.cjs', 'typegen'])
+const tsc = run('node', ['node_modules/typescript/bin/tsc', '-b', '--pretty', 'false'])
 
 // Per-file error tally from `file(line,col): error TSxxxx: ...` diagnostics.
 const counts = new Map()

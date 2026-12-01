@@ -8,6 +8,10 @@
 # live here (not .agents/) — this is the only directory Claude Code loads
 # skills from, and they never loaded while they sat outside it.
 !.claude/skills/
+# The E2E medic is project tooling; the other agents stay personal.
+!.claude/agents/
+.claude/agents/*
+!.claude/agents/e2e-medic.md
 # claude-ease generated project maps
 .claude-ease/
 
@@ -21,6 +25,9 @@ coverage
 playwright-report/
 test-results/
 tests/e2e/.auth/
+# Visual baselines are CI's Linux images; other platforms' are local only.
+tests/e2e/**/*-win32.png
+tests/e2e/**/*-darwin.png
 app/utils/aimodel.test.ts
 
 # Production

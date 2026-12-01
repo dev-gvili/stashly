@@ -3,6 +3,7 @@ import { DeleteBucketCommand, HeadBucketCommand } from '@aws-sdk/client-s3'
 import { PrismaClient } from '../../app/prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { OTHER_USER_EMAIL, e2eIds } from './constants'
+import { VISUAL_EMAILS } from './helpers/visual-seed'
 
 /** Every worker's user, up to the 9 `e2eIds` can name: a leftover from a run with more workers goes too. */
 const WORKER_EMAILS = Array.from({ length: 9 }, (_, i) => e2eIds(i).TEST_USER_EMAIL)
@@ -44,7 +45,7 @@ export default async function globalTeardown() {
     })
 
     await prisma.user.deleteMany({
-      where: { email: { in: [...WORKER_EMAILS, OTHER_USER_EMAIL] } },
+      where: { email: { in: [...WORKER_EMAILS, OTHER_USER_EMAIL, ...VISUAL_EMAILS] } },
     })
   } finally {
     await prisma.$disconnect()

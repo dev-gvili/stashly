@@ -201,9 +201,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report
+          # The snapshot folder carries the images a run wrote for baselines
+          # that didn't exist yet, so they can be reviewed and committed.
           path: |
             playwright-report/
             test-results/
+            tests/e2e/visual.spec.ts-snapshots/
           retention-days: 14
 
       - name: Summarise the e2e result
