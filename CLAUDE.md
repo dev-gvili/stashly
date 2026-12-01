@@ -15,6 +15,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Frontend Verification](#frontend-verification) as usual). Before editing anything for such a change, list (1) the components, utilities, hooks and helpers we can reuse, (2) missing backend/data dependencies, and (3) a phased plan with one commit per phase; mark anything out of scope, then wait for the owner's approval. Before committing or pushing such a change, open it in the browser via chrome-devtools MCP and check it in both light and dark mode. Do not report a UI change as done, or push it, until it has been seen rendering correctly. If browser verification is blocked (sign-in, pane issues), say so explicitly and do not push. This gates [Git Workflow](#git-workflow)'s "commit and push without asking" for UI changes; [Frontend Verification](#frontend-verification) and [Verification & Commits](#verification--commits) say how to verify.
 
+**Every UI change, small tweaks included** (the plan, approval and push gate above stay scoped to big changes):
+
+- Check it in the browser in **both** light and dark mode, and at phone (375/390px) and desktop widths.
+- Check for base classes that override new utility classes, such as font weight.
+- Only describe UI elements that the current page can actually reach or open.
+
 ## Scope Discipline
 
 - **Start where the user pointed.** When a specific file or route is named, open that first — do NOT run broad exploration before it. Read at most **3 files** before proposing a fix. If the fix genuinely needs more, stop and ask rather than widening on your own.
@@ -36,8 +42,10 @@ Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Fronte
 
 - Local file links must use the form `file:///C:/Users/PoshI/.claude/...` with forward slashes and a separator before `.claude`.
 - README and marketing screenshots default to dark mode.
-- When the owner asks for a markdown file, write a `.md` file into the repo, not a Claude Doc artifact.
-- This is Windows. For anything with complex quoting, write a script file instead of an inline PowerShell or Git Bash command. Watch for Git Bash rewriting paths in env vars (MSYS path conversion turns `/foo` into `C:/Program Files/Git/foo`).
+
+## Deliverables
+
+- When asked for a "markdown file" or a doc, write a `.md` file in the repo (`docs/`). Use a Claude artifact only if explicitly requested.
 
 ## Working Style
 
@@ -80,6 +88,8 @@ TypeScript (strict) project. Always use TypeScript for new files. When moving/re
 
 ## Environment
 
+- The environment is Windows with PowerShell and Git Bash. For non-trivial commands, write a script file instead of using inline quoting.
+- Git Bash rewrites POSIX-looking paths in env vars (`/foo` becomes `C:/Program Files/Git/foo`). Set `MSYS_NO_PATHCONV=1` when passing paths in env vars.
 - The dev server runs on port 80, not 3000. Do not start a second dev server — check if one is already running first.
 - **Never restart or kill the dev server** — the user manages it. If a change requires a restart, say so and wait.
 - **Tailwind v4 + Vite stale CSS**: a *newly introduced* class string (`lg:grid-cols-7`, `md:col-span-2`) can HMR into the DOM before the regenerated stylesheet lands, so the page renders as if the class doesn't exist — a `col-span-N` child then manufactures implicit auto-width columns and the layout looks broken. Confirm the class actually resolves before rewriting working markup; the fix is a hard reload (Ctrl+Shift+R), not a code change.
