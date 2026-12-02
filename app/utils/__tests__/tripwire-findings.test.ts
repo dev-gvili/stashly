@@ -204,3 +204,40 @@ describe('findingsFromDetectors', () => {
     ])
   })
 })
+
+describe('OCR pages, whose chunk offsets each start at 0', () => {
+  // Every OCR page is chunked on its own, so page 2's text starts at 0 too:
+  // only the page number tells two findings at the same offset apart.
+  const pages = [
+    { content: 'Page one text here', pageNum: 1, charStart: 0 },
+    { content: 'ID 039337423 on two', pageNum: 2, charStart: 0 },
+  ]
+
+  it("cuts the value from the chunk on the finding's page", () => {
+    const rows = toFindingRows(
+      [
+        {
+          kind: 'israeli-id',
+          severity: 'high',
+          detector: 'checksum',
+          confidence: null,
+          pageNum: 2,
+          charStart: 3,
+          charEnd: 12,
+        },
+      ],
+      pages
+    )
+    expect(rows[0].masked).toBe(`0${'•'.repeat(7)}3`)
+  })
+
+  it('keeps findings at the same offset on different pages', () => {
+    const twoPages = [
+      { content: 'IBAN IL620108000000099999999', pageNum: 1, charStart: 0 },
+      { content: 'IBAN IL620108000000099999999', pageNum: 2, charStart: 0 },
+    ]
+    expect(findingsFromDetectors(twoPages).map((f) => f.pageNum)).toEqual([
+      1, 2,
+    ])
+  })
+})

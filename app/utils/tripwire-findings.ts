@@ -59,20 +59,30 @@ export function maskValue(value: string): string {
 export interface ScanChunk {
   content: string
   charStart: number
+  pageNum?: number | null
 }
 
 /**
  * The text a finding points at, or null when no chunk holds all of it. A
  * finding's offset is its chunk's `charStart` plus its offset within that
- * chunk's `content` (`getSensitiveScanText`), so the first chunk that holds
- * the whole range gives the value back exactly.
+ * chunk's `content` (`getSensitiveScanText`). OCR pages are chunked one page
+ * at a time, so every page's offsets start at 0: a finding with a page is
+ * looked up on that page only, or page 1's text would answer for page 2.
  */
 export function valueAt(
   chunks: readonly ScanChunk[],
   charStart: number,
-  charEnd: number
+  charEnd: number,
+  pageNum: number | null = null
 ): string | null {
   for (const chunk of chunks) {
+    // A chunk that says nothing about its page (undefined) can hold any page's text.
+    if (
+      pageNum !== null &&
+      chunk.pageNum !== undefined &&
+      chunk.pageNum !== pageNum
+    )
+      continue
     const local = charStart - chunk.charStart
     if (local >= 0 && local + (charEnd - charStart) <= chunk.content.length) {
       return chunk.content.slice(local, local + (charEnd - charStart))
@@ -132,7 +142,12 @@ export function toFindingRows(
           : 1
     )
     .map((finding) => {
-      const value = valueAt(chunks, finding.charStart, finding.charEnd)
+      const value = valueAt(
+        chunks,
+        finding.charStart,
+        finding.charEnd,
+        finding.pageNum
+      )
       return {
         kind: finding.kind,
         label: kindLabel(finding.kind),
@@ -169,8 +184,9 @@ export function findingsFromDetectors(
   return chunks.flatMap((chunk) =>
     detectSensitive(chunk.content).flatMap((f) => {
       const charStart = chunk.charStart + f.start
-      const key = `${f.kind}:${charStart}`
-      // Search chunks overlap by 250 characters: report a value once.
+      const key = `${chunk.pageNum ?? ''}:${f.kind}:${charStart}`
+      // Search chunks overlap by 250 characters: report a value once. The
+      // page is part of the key: OCR pages each start their offsets at 0.
       if (seen.has(key)) return []
       seen.add(key)
       return [

@@ -309,6 +309,20 @@ describe('mergeFindings', () => {
     ).toHaveLength(1)
   })
 
+  it('keeps findings at the same offset on different OCR pages', () => {
+    const merged = mergeFindings(
+      [
+        f('iban', 5, 28, { detector: 'checksum', pageNum: 1 }),
+        f('israeli-id', 5, 14, { detector: 'checksum', pageNum: 2 }),
+      ],
+      [f('email', 5, 20, { pageNum: 2, confidence: 0.7 })]
+    )
+    expect(merged.map((m) => [m.kind, m.pageNum])).toEqual([
+      ['iban', 1],
+      ['israeli-id', 2],
+    ])
+  })
+
   it('keeps the likelier of two overlapping model guesses', () => {
     const merged = mergeFindings(
       [],

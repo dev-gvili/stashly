@@ -100,8 +100,15 @@ export interface TripwireRunOptions {
   onProgress?: (done: number, total: number) => void
 }
 
+/**
+ * Two findings cover the same text: same page and overlapping offsets. OCR
+ * pages are chunked one page at a time, so each page's offsets start at 0
+ * and the page is what tells two of them apart.
+ */
 const overlaps = (a: SensitiveFindingInput, b: SensitiveFindingInput) =>
-  a.charStart < b.charEnd && b.charStart < a.charEnd
+  (a.pageNum ?? null) === (b.pageNum ?? null) &&
+  a.charStart < b.charEnd &&
+  b.charStart < a.charEnd
 
 /**
  * One list from the deterministic and the model findings: an exact finding
@@ -124,7 +131,9 @@ export function mergeFindings(
   ))
     add(finding)
   return kept
-    .sort((a, b) => a.charStart - b.charStart)
+    .sort(
+      (a, b) => (a.pageNum ?? 0) - (b.pageNum ?? 0) || a.charStart - b.charStart
+    )
     .slice(0, SENSITIVE_FINDINGS_MAX)
 }
 
