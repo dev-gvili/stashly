@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { defineAiFeature, toFeatureResult, type AiFeature, type AiFeatureTarget } from '../feature'
-import { createRegistry, featureJobKey, manualFeatures, selectFeatures } from '../registry'
+import { createRegistry, featureJobKey, manualFeatures, selectFeatures, shareFeatures } from '../registry'
 
 const gatesOn = { transcribe: true, transcribeVideo: true, caption: true, index: true }
 
@@ -129,6 +129,46 @@ describe('manualFeatures', () => {
     const good = feature({ id: 'good', manual: { label: 'y' } })
     expect(manualFeatures([bad, good], target())).toEqual([good])
     spy.mockRestore()
+  })
+})
+
+describe('defineAiFeature models', () => {
+  const model = {
+    repo: 'owner/model',
+    revision: '0123456789abcdef0123456789abcdef01234567',
+    file: 'onnx/model.onnx',
+    bytes: 1000,
+    backend: 'webgpu' as const,
+  }
+
+  it('accepts pinned model declarations', () => {
+    expect(() => feature({ models: [model] })).not.toThrow()
+  })
+
+  it('rejects a model on a branch instead of a commit', () => {
+    expect(() => feature({ models: [{ ...model, revision: 'main' }] })).toThrow(/40-character commit/)
+  })
+})
+
+describe('shareFeatures', () => {
+  const share = { run: async () => 'scanned' }
+
+  it('returns only features with a share entry', () => {
+    const scanner = feature({ id: 'scanner', share })
+    const plain = feature({ id: 'plain' })
+    expect(shareFeatures([scanner, plain], gatesOn)).toEqual([scanner])
+  })
+
+  it('respects the feature switch', () => {
+    const scanner = feature({ id: 'scanner', gate: 'index', share })
+    expect(shareFeatures([scanner], { ...gatesOn, index: false })).toEqual([])
+    expect(shareFeatures([scanner], gatesOn)).toEqual([scanner])
+  })
+
+  it('leaves caption and OCR out: neither runs at share time', async () => {
+    const { aiFeatures } = await import('../registry')
+    expect(shareFeatures(aiFeatures, gatesOn).map((f) => f.id)).not.toContain('caption')
+    expect(shareFeatures(aiFeatures, gatesOn).map((f) => f.id)).not.toContain('ocr')
   })
 })
 

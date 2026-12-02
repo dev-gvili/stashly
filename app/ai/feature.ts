@@ -11,6 +11,7 @@
  */
 import type { AiGates } from '@/machines/indexing/ai-gates'
 import type { SearchChunkDraft } from '@/machines/indexing/indexing.types'
+import { assertModelSpec, type AiModelSpec } from './models'
 
 /**
  * What the queue knows about a file once its metadata step is done: the facts
@@ -26,11 +27,12 @@ export interface AiFeatureTarget {
 }
 
 /**
- * Why a feature is running: automatically after an upload, or because someone
- * pressed its button (`manual`). A feature may behave differently, e.g. a
+ * Why a feature is running: automatically after an upload, because someone
+ * pressed its button (`manual`), or because the item is about to be shared
+ * (`share`, see `AiFeature.share`). A feature may behave differently, e.g. a
  * manual run is explicit, so it can skip a cheap pre-check an upload would do.
  */
-export type AiTrigger = 'upload' | 'manual'
+export type AiTrigger = 'upload' | 'manual' | 'share'
 
 /** What the runner hands to a feature's `run`. */
 export interface AiFeatureRun extends AiFeatureTarget {
@@ -43,6 +45,19 @@ export interface AiFeatureRun extends AiFeatureTarget {
    * them into an embed job, so a feature never makes vectors itself.
    */
   emitChunks: (chunks: SearchChunkDraft[]) => void
+}
+
+/**
+ * What the runner hands to a feature's `share.run`. There is no `File`: the
+ * upload may be long gone, so a share-time run works from what the server
+ * stored (OCR pages, transcripts, search passages) or from results an earlier
+ * upload-time run cached.
+ */
+export interface AiShareRun {
+  itemId: string
+  trigger: 'share'
+  /** Aborted when the share dialog closes or its time budget runs out. */
+  signal: AbortSignal
 }
 
 /**
@@ -84,6 +99,21 @@ export interface AiFeature {
    */
   manual?: { label: string }
   /**
+   * Makes this feature run when the item is about to be shared, before the
+   * link exists. Omit for a feature with nothing to say at share time. Gated
+   * by `gate` like an upload run: opening a share dialog is not a request for AI.
+   */
+  share?: {
+    run: (run: AiShareRun) => Promise<AiFeatureOutcome | AiFeatureResult>
+  }
+  /**
+   * The model files this feature may load, best first; the runtime takes the
+   * first one the browser can run (`pickModel`). Declared so sizes can be shown
+   * before a download and every result traced to a pinned file. Omit for a
+   * feature whose model lives in an existing worker client (caption, OCR).
+   */
+  models?: readonly AiModelSpec[]
+  /**
    * The work. May throw: the runner logs it and ends the job as `failed`.
    * Retry what is worth retrying (a server write) inside `run`; a model that
    * failed once won't on a second try.
@@ -94,10 +124,12 @@ export interface AiFeature {
 const ID_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 
 /**
- * Declares a feature. Returns it unchanged after checking its id, so a typo
- * fails at import time instead of surfacing as a job that never starts.
+ * Declares a feature. Returns it unchanged after checking its id and model
+ * declarations, so a typo fails at import time instead of surfacing as a job
+ * that never starts.
  *
- * @throws If the id is not lower-case letters, digits and single dashes.
+ * @throws If the id is not lower-case letters, digits and single dashes, or a
+ *   model declaration is not pinned and complete (`assertModelSpec`).
  *
  * @example
  * export const captionFeature = defineAiFeature({
@@ -113,5 +145,6 @@ export function defineAiFeature(feature: AiFeature): AiFeature {
       `AI feature id "${feature.id}" must be lower-case letters, digits and single dashes`
     )
   }
+  feature.models?.forEach(assertModelSpec)
   return feature
 }

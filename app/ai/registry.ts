@@ -74,6 +74,21 @@ export function manualFeatures(
   })
 }
 
+/**
+ * The features that run when an item is about to be shared: `share` is set
+ * and the feature's switch is on (or it has none). There is no `appliesTo`
+ * check: the file isn't in memory at share time, so each `share.run` decides
+ * from what the server stored whether it has anything to say.
+ *
+ * @param gates - Defaults to the tab's current switches.
+ */
+export function shareFeatures(
+  features: readonly AiFeature[],
+  gates: Readonly<AiGates> = getAiGates()
+): AiFeature[] {
+  return features.filter((feature) => feature.share && (!feature.gate || gates[feature.gate]))
+}
+
 /** The queue key of a feature's job for an item: one running job per pair. */
 export function featureJobKey(feature: AiFeature, itemId: string): string {
   return `${feature.id}-${itemId}`
