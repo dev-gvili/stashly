@@ -1,0 +1,500 @@
+# Future Local-AI Features for Stashly: 12 On-Device Ideas, Easy to Moonshot
+
+*2026-12-02 · Alon Gvili*
+
+The best path is to build 12 features in three tiers. Four quick wins come first: **Tripwire, Echo, Earmark, Parallax**. They make the case for what only a local model can do. Then **One Space**, a single multimodal embedding index built on the Apache-2.0 `onnx-community/embeddinggemma-2-ONNX`, which the later work depends on. On top of that sit four moonshots: **Witness, Blackout, Kin, Librarian**. Google and Dropbox can't easily copy these, because each one means running AI over files users would never send to a cloud model.
+
+## TL;DR
+
+- **The moat is privacy, not compute cost.** Cloud embeddings are cheap ($0.02 per 1M tokens for OpenAI `text-embedding-3-small`) [1]. Cloud transcription ($0.006/min) [2] and structured document extraction ($30 per 1,000 pages on Google Form Parser) [3] are not. What a cloud provider can't offer at any price is "the AI never saw your ID card, payslip or family video." Every idea below leans on that.
+- **2026 is the right moment.** Transformers.js v4 ships a C++ WebGPU runtime, tested across about 200 supported model architectures. WebGPU is on by default in Chrome/Edge, Firefox and Safari 26. Apache/MIT models now cover every modality Stashly stores: SigLIP 2, EmbeddingGemma 2, Qwen3.5-VL-class models, GLiNER-PII, pyannote, Kokoro, Depth Anything V2.
+- **Build order:** Foundations (VRAM-budgeted ai-queue, OPFS model cache, AI Lab) → 4 Easy features (about 3 weeks in total) → One Space and Who Said What (they unlock everything else) → Ledger and Redline → the four Complex features. Avoid the non-commercial models that are tempting but unusable for an OSS product: jina-clip-v2, RMBG-1.4, InsightFace buffalo_l, EdgeFace [4][5][6].
+
+> **Status of the figures.** Model IDs, sizes, licences and VRAM numbers come from the research task and model cards. They are not independently verified. Pin revisions and measure on the GTX 1650 before quoting any of them in product copy. VRAM figures are engineering estimates.
+
+---
+
+## Executive summary
+
+**Thesis: private, zero-marginal-cost on-device intelligence as Stashly's moat.** Dropbox Dash is built into Dropbox [7], and its search relies on third-party APIs. Each of those calls is a per-file cost and a privacy disclosure. Stashly turns this around: the user's GPU does the work, the host stores only derived data, and the most sensitive files (IDs, medical, legal, family media) get the *most* AI rather than the least.
+
+### Summary table
+
+| # | Feature | Tier | Effort (solo) | Core models | VRAM (est.) | First-run download |
+|---|---|---|---|---|---|---|
+| 1 | Tripwire: pre-share leak gate | Easy | 3–4 d | GLiNER-PII edge/small + BlazeFace | <300 MB | ~50–90 MB |
+| 2 | Echo: listen to any doc, render once | Easy | 3–5 d | Kokoro-82M | ~350 MB (fp32) | 88–310 MB |
+| 3 | Earmark: search sounds, not words | Easy | 4–5 d | CLAP HTSAT-unfused | ~500 MB | ~160 MB (q8) |
+| 4 | Parallax: living, depth-aware photos | Easy | 3–4 d | Depth Anything V2 Small + MODNet | <250 MB | ~34 MB |
+| 5 | One Space: one index for every modality | Advanced | 2–3 wk | EmbeddingGemma 2 (text+vision+audio) | ~0.7–1 GB | ~175–473 MB |
+| 6 | Who Said What: library-wide voiceprints | Advanced | 2 wk | pyannote-seg-3.0 + WeSpeaker | <300 MB | ~34 MB |
+| 7 | Ledger: receipts → verified rows | Advanced | 2–3 wk | Qwen3.5-0.8B (→2B) VLM | ~1–2 GB | ~0.5–1.5 GB |
+| 8 | Redline: semantic version diff | Advanced | 1.5–2 wk | existing embeddings + local LLM | reuses | 0 (reuse) |
+| 9 | Witness: cited chat that self-audits | Complex | 4–6 wk | Qwen3-Reranker-0.6B + Qwen3.5-2B/Qwen3-4B | ~2.5–3 GB peak | ~1.5–2.5 GB |
+| 10 | Blackout: cross-modal redaction | Complex | 5–8 wk | GLiNER + YuNet/BlazeFace + Whisper | ~1 GB | ~100–400 MB |
+| 11 | Kin: one identity across face, voice, name | Complex | 6–10 wk | YuNet + SFace/AuraFace + #6 + GLiNER | ~0.5–1.2 GB | ~50–300 MB |
+| 12 | Librarian: idle-GPU organiser agent | Complex | 6–10 wk | Qwen3-4B / Qwen3-0.6B + One Space | ~2–3 GB | ~0.4–2.5 GB |
+
+### Roadmap and dependencies
+
+1. **Phase 0, Foundations (≈1 week):** VRAM budget scheduler, OPFS cache, AI Lab, DerivedArtifact table.
+2. **Phase 1, Easy (≈3 weeks):** Tripwire → Parallax → Echo → Earmark. Each one ships on its own.
+3. **Phase 2, Advanced (≈7–9 weeks):** One Space first (it is the backbone for 9, 11 and 12), then Who Said What (needed by 11), then Ledger (its schemas feed 12), then Redline.
+4. **Phase 3, Complex:** Witness (needs 5) → Blackout (generalises 1) → Kin (needs 6 + faces + GLiNER from 1) → Librarian (needs 5, 7 and the plan/undo engine).
+
+Dependencies: 5 → 9, 11, 12 · 6 → 11 · 1 → 10, 11 · 7 → 12 · 3 may later fold into 5.
+
+---
+
+## Foundations: the shared platform that makes all 12 cheap
+
+**1. Feature registry contract.** Each feature declares its triggers, inputs, VRAM cost and output sinks, so the queue can schedule it and the item panel can render its button with no special-case code.
+
+```ts
+type Modality = 'image'|'pdf'|'audio'|'video'|'text'|'code';
+interface AIFeature<I, O> {
+  id: string;                       // 'tripwire'
+  accepts: Modality[];
+  triggers: ('upload'|'backfill'|'on-demand'|'on-share'|'idle')[];
+  models: { id: string; dtype: 'q4'|'q4f16'|'q8'|'fp16'|'fp32'; vramMB: number; bytes: number }[];
+  priority: (ctx: JobCtx) => number;     // on-demand > on-share > upload > backfill > idle
+  run(input: I, rt: Runtime, signal: AbortSignal): Promise<O>;
+  sink(out: O): Promise<Sinks>;          // DB rows, pgvector rows, facets, S3 renditions
+  fallback?: 'wasm'|'defer'|'hide';
+}
+```
+
+**2. VRAM budget scheduler on `ai-queue.ts`.** The queue admits a job only if the resident set of loaded models plus the job's `vramMB` fits within the budget. That is about 3,000 MB on a 4 GB card, since browser and compositor overhead eat the rest. Otherwise it evicts least-recently-used pipelines first. Eviction must call the model's `dispose()`: resetting a cached pipeline reference does not free the underlying ONNX Runtime sessions. Wire `device.lost` into the existing `WebGPUDeviceManager` so it re-queues and drops to the next dtype down.
+
+**3. Model cache.** Store models in OPFS keyed by `{repo, revision, dtype}`, call `navigator.storage.persist()`, and verify SHA-256 the way privacy-focused GLiNER apps pin revisions [8]. The Transformers.js 4 `ModelRegistry` API lets dtype selection be computed at runtime instead of hard-coded. Serve weights straight from the HF CDN, which costs the host $0 in egress, with an optional Tigris mirror for pinning.
+
+**4. Capability detection.** Read `navigator.gpu.requestAdapter()`, `adapter.features.has('shader-f16')` (q4f16 vs q4), and `adapter.limits.maxBufferSize`, then sort the device into a tier: *T0 no WebGPU*, *T1 ≤4 GB*, *T2 6–8 GB*, *T3 ≥12 GB*. Without WebGPU, only models under 100 MB run on WASM. Everything else is **deferred, not faked**: jobs sit in the user's server-side queue until any signed-in WebGPU desktop picks them up ("your laptop processed 312 files overnight"). Multi-threaded WASM needs `crossOriginIsolated` (COOP/COEP) for SharedArrayBuffer [9].
+
+**5. Derived-data convention.** A single `DerivedArtifact` table holds `{fileId, fileVersionId, featureId, modelId, modelRev, dtype, schemaVersion, deviceTier, createdAt, s3Key?, json?}`. Every value in the UI traces back to a model and revision, which is the project's Data Honesty rule. Bumping `schemaVersion` triggers a selective backfill.
+
+**6. AI Lab (settings page).** Per-feature toggles, per-model disk usage with an evict button, the detected tier, a per-feature "use larger model" switch, a privacy statement ("inference ran on: this device · GPU: NVIDIA GTX 1650"), and anonymous counters for degraded or failed runs (feature, tier, error class; never content).
+
+### WebGPU reality, December 2026
+
+- **Desktop:** Chrome 113+ (Android since 121), Edge, Firefox, and Safari 26 on macOS/iOS/iPadOS/visionOS. Firefox shipped it in 141 on Windows, added macOS Tahoe on Apple silicon in 145, and extended it to all supported macOS versions on Apple silicon in 147 [10]. As of August 2026, Firefox on Linux and Android was limited to pre-release builds.
+- **Mobile:** treat it as a viewer of derived data. Run only tiny models on-device (BlazeFace at ~230 KB, MODNet at 6.6 MB) and defer the rest.
+- **Honest 4 GB limits:** one decoder LLM of about 2B parameters at q4 *or* a stack of encoders at once, never both. Expect 1–3 s model swap costs. Watch for fp16 numerical quirks: Kokoro's maintainers recommend fp32 on WebGPU, and a patched fp16 build exists because of NaNs and crackles [11][12]. Qwen3.5's hybrid recurrent layers needed new WebGPU contrib kernels. In the sokuji project's issue #306, a 110-token prompt took 16,031 ms to prefill on Qwen3.5-0.8B against 536 ms on Qwen3-0.6B. Benchmark before you commit.
+
+---
+
+## EASY: four quick wins (1–5 days each)
+
+### 1. Tripwire: the share dialog that reads before you send
+
+**Category / effort:** Easy · 3–4 days.
+
+**Description.** When the user opens *Share* or *Create link*, Tripwire scans the file's existing OCR text, transcript or code, plus image pixels, and shows an **exposure manifest** before the link exists: "This link exposes 1 Israeli ID number, 2 faces, 1 AWS secret key (high entropy), 1 IBAN." One click either opens Blackout (#10) or shares anyway with an audit note. Generic auto-tagging labels files nobody asked about. Tripwire acts at the single moment that matters, the moment data leaves. It only works because the scan is local: a cloud DLP scan would itself be the leak.
+
+**Use case.** A freelance accountant shares a "Q3 docs" folder with a new client and doesn't notice that a scanned payslip carries another client's ID number. Tripwire catches it in the dialog.
+
+**Models.**
+
+- `knowledgator/gliner-pii-edge-v1.0` (~49 MB quint8) as the default, `knowledgator/gliner-pii-small-v1.0` (~86 MB quint8) on T2+. Their cards advertise 60+ predefined PII categories and FP16/UINT8 ONNX [13][14]. Confirm the licence on each card before shipping.
+- For Hebrew and other languages, `onnx-community/gliner_multi_pii-v1` (Apache-2.0, ~365 MB uint8) as an opt-in [8][14].
+- Runtime: **GLiNER.js** (`npm i gliner`) on ONNX Runtime Web with `executionProvider: "webgpu"` [15]. It is not a Transformers.js pipeline.
+- Faces: MediaPipe **BlazeFace short-range** (~230 KB, Apache-2.0) [16] via `@mediapipe/tasks-vision`.
+- Deterministic detectors, which are cheaper and exact: regexes for cloud keys and JWTs, Shannon entropy, Luhn for cards, the Teudat Zehut check digit, IBAN mod-97.
+
+**Cost.** Host: about 200 B per finding row, effectively $0. User: ~50–90 MB once; around 100–300 ms per page of text on WebGPU (estimate). Dev: 3–4 days.
+
+**Implementation.** Feature `tripwire` with triggers `['on-share','upload','backfill']`. On share it runs at top priority with a 4 s budget. The `shareMachine` (XState) gains `scanning → reviewed | timedOut`. On timeout the UI says **"not scanned yet"** and never shows a fake "clean". Prisma: `SensitiveFinding {fileId, kind, detector, confidence, page?, bbox?, charStart?, charEnd?, modelRev}`, plus a facet `sensitivity:high|medium` so users can filter "files with secrets". Results are cached per `fileVersionId`. Tests: a golden corpus of synthetic IDs and keys checked in CI, and precision/recall tracked per detector.
+
+```ts
+const findings = await gliner.inference({ texts: chunks, entities: ['person','id number','credit card','iban','email','phone','address'], threshold: 0.5 });
+```
+
+**UI prototype.**
+
+![Tripwire prototype](images/local-ai-features/proto-01-tripwire.png)
+
+---
+
+### 2. Echo: render any document to audio once, listen anywhere
+
+**Category / effort:** Easy · 3–5 days.
+
+**Description.** "Listen" turns a PDF, Markdown note or OCR'd scan into narrated audio with word-level highlighting in the reader. The new part is that the audio is saved as a **derived Opus rendition** in the user's bucket. The desktop GPU renders it once, and the user listens on a phone, offline, without any model there. It works like a private podcast feed of your own documents.
+
+**Use case.** A law student queues 30 pages of case PDFs on her desktop at night and listens on the bus the next morning, following the highlighted words when she opens the file.
+
+**Models.** `onnx-community/Kokoro-82M-v1.0-ONNX` (82M params, Apache-2.0) via `kokoro-js` [12]. q8 is ~88 MB; fp32 is ~310 MB, and the kokoro-js README recommends fp32 on WebGPU. Voices are ~510 KB each [12][17]. Languages: en, es, fr, hi, it, pt, ja, zh [18]. **Kokoro has no Hebrew**, so the button is hidden for `he` documents rather than producing bad audio. A Hebrew TTS can be added later in the same slot.
+
+**Cost.** Host: about 0.5 MB per minute of Opus at 64 kbps, roughly 0.2 MB per page (estimate), in the user's own Tigris bucket. User: 88–310 MB once; GPU time is a fraction of real time (measure on the 1650). Dev: 3–5 days. Licence: Apache-2.0.
+
+**Implementation.** Feature `echo` with triggers `['on-demand']` and low priority (it can run for minutes). Text comes from the existing OCR and Markdown extraction. Split it into sentences, synthesise, and stream chunks into WebCodecs `AudioEncoder` (Opus). Alignment: Kokoro's ONNX graph outputs `duration` per token [19], so map phonemes back to words. Fallback: run the existing Whisper word-timestamp pass on the generated audio. Store `Rendition {kind:'narration', s3Key, voice, wordTimings jsonb}`. XState `narrationMachine` covers `idle → synthesising(progress) → encoding → saved`. On T0 devices the button reads "Queue for my desktop".
+
+**UI prototype.**
+
+![Echo prototype](images/local-ai-features/proto-02-echo.png)
+
+---
+
+### 3. Earmark: search the sounds, not just the words
+
+**Category / effort:** Easy · 4–5 days.
+
+**Description.** Whisper already makes speech searchable. Earmark covers the *rest* of the soundtrack. A query like "dog barking", "glass breaking", "applause" or "baby laughing" jumps straight to timestamps in any audio or video file. It is zero-shot, so users can type any sound. Results render as markers on the existing player timeline next to transcript hits.
+
+**Use case.** A family archivist with 400 hours of home videos types "baby laughing" and gets a reel of 37 moments.
+
+**Models.** `Xenova/clap-htsat-unfused` (LAION CLAP: HTSAT audio encoder + RoBERTa text encoder in a shared 512-d space). The q8 ONNX is ~160 MB and expects 48 kHz mono input [20]. It is a built-in Transformers.js `zero-shot-audio-classification` pipeline, and the split audio and text towers can be used for embeddings [21][22]. Confirm the upstream LAION licence on the card. Long term, the EmbeddingGemma 2 audio encoder from #5 could replace CLAP and fold it into One Space.
+
+**Cost.** Host: windows of 10 s with a 5 s hop give 720 vectors per hour of audio. At `halfvec(512)` that is 1 KB each, so about 0.7 MB per hour. User: 160 MB once; on WebGPU, well under real time (estimate). Dev: 4–5 days.
+
+**Implementation.** Feature `earmark` with triggers `['upload','backfill','on-demand']`, accepting audio and video. Decode with WebCodecs/`AudioContext` and resample to 48 kHz. Prisma: `AudioMoment {fileId, tStart, tEnd, emb halfvec(512)}` with an HNSW index. The search route `/search?mode=sound` embeds the query with the CLAP text tower and runs kNN. Results are grouped by file and merged with Whisper transcript hits into one "moments" list. Gotcha: skip windows Silero/energy VAD marks as silent to cut the vector count.
+
+```ts
+const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-unfused',{dtype:'q8',device:'webgpu'});
+```
+
+**UI prototype.**
+
+![Earmark prototype](images/local-ai-features/proto-03-earmark.png)
+
+---
+
+### 4. Parallax: photos that breathe, with depth as metadata
+
+**Category / effort:** Easy · 3–4 days.
+
+**Description.** Every photo gets a depth map. The gallery hover becomes a subtle 2.5D parallax, and the viewer gains a **focus-pull slider** (synthetic depth of field) and a **one-click subject cutout** exported as a transparent PNG. Depth also improves the existing saliency thumbnail crops by favouring the nearest subject. It is the most demo-able feature in the set, and it costs about 34 MB.
+
+**Use case.** A wedding photographer sends a client gallery where hovering brings the shots to life, then exports transparent cutouts for an album layout without leaving the drive.
+
+**Models.**
+
+- `onnx-community/depth-anything-v2-small` (24.8M params, ~27 MB, Apache-2.0, `depth-estimation` pipeline) [23][24].
+- `Xenova/modnet` (6.6 MB, Apache-2.0, `background-removal` pipeline) [23].
+- Optional: `Xenova/swin2SR-lightweight-x2-64` (7 MB, Apache-2.0) to upscale cutouts [23].
+- **Avoid `briaai/RMBG-1.4`**: its card says it is released under a Creative Commons licence for non-commercial use [25].
+
+**Cost.** Host: an 8-bit 256-px depth PNG is ~20–40 KB per photo (estimate), so 100k photos is about 3 GB of Tigris storage. User: 34 MB once; tens of ms per image on WebGPU (estimate). Dev: 3–4 days.
+
+**Implementation.** Feature `parallax` with triggers `['upload','backfill','on-demand']`. It reuses the decoded bitmap already on the page, so there is no S3 re-fetch. Store `DerivedArtifact(kind:'depth', s3Key)`. A small WebGL/WebGPU fragment shader displaces the thumbnail by depth × pointer offset, with `prefers-reduced-motion` respected. Thumbnail stage 3 uses mean saliency × (1 − depth). On T0 devices, WASM is fine at this model size.
+
+**UI prototype.**
+
+![Parallax prototype](images/local-ai-features/proto-04-parallax.png)
+
+---
+
+## ADVANCED: new pipelines and views (1–3 weeks each)
+
+### 5. One Space: a single semantic index for text, images, PDF pages, audio and video
+
+**Category / effort:** Advanced · 2–3 weeks. **Unlocks 9, 11 and 12.**
+
+**Description.** Today Stashly has a text-embedding index. One Space adds **one shared 768-d vector space for every modality**, so a query like "whiteboard sketch of the Q3 pricing tiers" returns the phone photo, the slide on page 14 of a PDF (matched visually, ColPali-style, without OCR), and the 3-minute mark of the recording where it was discussed, ranked together. Add **Lens Lasso**: drag a box over any region of an image or page to search the library with it ("find other docs with this logo / this chart / this signature").
+
+**Use case.** A researcher with 6 years of lab photos, poster PDFs and talk recordings searches "western blot with smeared lane 3" and finds a figure, its raw photo and the lab meeting where it was discussed.
+
+**Models.**
+
+- `onnx-community/embeddinggemma-2-ONNX` (Apache-2.0). 740M params in total: a 270M text backbone plus vision (170M) and audio (300M) encoders that load only the modalities required [26].
+- 768-d output, with MRL truncation to 512/256/128 and an 8K context. It covers 100+ languages including Hebrew.
+- Download at q4: text ~175 MB, vision +109 MB, audio +189 MB [27].
+- Alternative or complement for pure image–text: `onnx-community/siglip2-base-patch16-224-ONNX` (Apache-2.0, ships q4/q4f16/fp16 graphs) [28][29].
+- Avoid `jinaai/jina-clip-v2`, which is CC BY-NC 4.0 [6].
+
+**Cost.** Host: per vector, `halfvec(768)` is 1,536 B and `halfvec(256)` is 512 B. 100k files × 10 vectors at 256-d is about 0.5 GB, plus HNSW overhead of a similar order (estimate). The quality cost of 256-d is small: MTEB multilingual drops from 61.36 to 60.41. User: 175–473 MB once, depending on which modalities are enabled. Dev: 2–3 weeks. Licence: Apache-2.0.
+
+**Implementation.** Feature `one-space` with per-modality sub-jobs: image, PDF page raster (reusing the OCR page renders), 30 s audio windows, and video keyframes plus audio. Prisma: `MediaVector {id, fileId, modality, anchor jsonb /*page,bbox,tStart*/, emb halfvec(256)}` with an HNSW index on `halfvec_cosine_ops`. Fusion: add a third RRF leg next to sparse trigram and the dense text index. Queries use the prefix `task: search result | query:`. Lens Lasso crops in canvas, embeds the region, and runs kNN. The VRAM scheduler loads only the encoder the job needs. Backfill is ordered by recency. Risk: mixing old text embeddings with One Space scores, so keep the legs separate in RRF and do not compare raw cosines across models.
+
+```ts
+const model = await AutoModel.from_pretrained('onnx-community/embeddinggemma-2-ONNX',{device:'webgpu',dtype:'q4'});
+```
+
+**UI prototype.**
+
+![One Space prototype](images/local-ai-features/proto-05-one-space.png)
+
+---
+
+### 6. Who Said What: speaker voiceprints across the whole library
+
+**Category / effort:** Advanced · ~2 weeks. **Feeds #11.**
+
+**Description.** This adds diarisation on top of the existing Whisper transcripts. The real feature is that **speaker identity persists across files**: name "Speaker 2" as "Dana" once and every past and future recording where Dana speaks is labelled. Users can then search "Dana talking about budget" or filter the audio library by person. Chapters and action items per meeting come from the existing tiny-aya LLM. Diarisation is language-agnostic, so Hebrew meetings work out of the box.
+
+**Use case.** A small agency owner has 200 recorded client calls and asks: "every call where the client's CFO spoke, newest first, with what he asked for."
+
+**Models.**
+
+- `onnx-community/pyannote-segmentation-3.0` (MIT; Transformers.js `AutoModelForAudioFrameClassification` with `post_process_speaker_diarization`) [30][31].
+- `onnx-community/wespeaker-voxceleb-resnet34-LM` speaker embeddings (CC BY 4.0: attribution required, commercial use allowed) [32].
+- An in-browser reference port puts the whole diarisation stack at **~34 MB** [32][33].
+- Avoid `Xenova/wavlm-base-plus-sv` if share-alike is unwanted (CC BY-SA 3.0) [31].
+
+**Cost.** Host: one 256-d centroid per speaker per file, so a few KB per recording. User: 34 MB once; faster than real time on WebGPU or WASM (estimate). Dev: ~2 weeks. Licence: MIT + CC BY 4.0 attribution in AI Lab.
+
+**Implementation.** Feature `diarize`, dependent on `whisper` (registry `dependsOn`). Pipeline: segmentation over 10 s windows → embedding per turn → agglomerative clustering per file → match to library `SpeakerProfile` centroids (cosine threshold, user-confirmed). Prisma: `SpeakerProfile {id, ownerId, name?, centroid halfvec(256), nSamples}`, `SpeakerTurn {fileId, speakerProfileId?, localLabel, tStart, tEnd}`. Words are joined to turns by timestamp overlap. Facet `speaker:<id>`. A "People in audio" view groups profiles. Risk: overlapping speech and short turns, so show low-confidence turns greyed instead of guessing.
+
+**UI prototype.**
+
+![Who Said What prototype](images/local-ai-features/proto-06-who-said-what.png)
+
+---
+
+### 7. Ledger: receipts and invoices become verified rows
+
+**Category / effort:** Advanced · 2–3 weeks. **Feeds #12.**
+
+**Description.** Drop receipts, invoices, payslips or utility bills into a collection and Ledger turns it into a **spreadsheet view** (vendor, date, total, VAT, currency, invoice no.) with CSV/XLSX export. Under Stashly's Data Honesty rule, *every cell must be grounded*: the VLM's value has to be found in the OCR text layer at a bounding box. Ungrounded values are shown as "unverified" and left out of exports. Click any cell to jump to the highlighted region on the page.
+
+**Use case.** An Israeli freelancer prepares annual VAT reports from 600 mixed Hebrew/English receipts. These are exactly the files she would not upload to a US cloud API.
+
+**Models.**
+
+- `onnx-community/Qwen3.5-0.8B-ONNX` (Apache-2.0, vision-language) as the default, at about 500 MB. Its card reports OCRBench 74.5/79.1 and OmniDocBench1.5 61.0/70.6 [34][35][36].
+- `onnx-community/Qwen3.5-2B-ONNX` (~1.5 GB, OCRBench 84.5/85.4) for T2+ GPUs [34][36].
+- Text-only fallback: `onnx-community/Qwen3-0.6B-ONNX` over the existing GLM-OCR text [37].
+
+**Cost.** Cloud comparison: Google Document AI Form Parser/Custom Extractor is $30 per 1,000 pages, and its specialised invoice/expense parsers are $0.10 per document (up to 10 pages) [38][39]. Here: about 1–3 KB of JSON per document. User: 0.5–1.5 GB once; several seconds per page (estimate; benchmark Qwen3.5 decode speed first). Dev: 2–3 weeks.
+
+**Implementation.** Feature `ledger`, `dependsOn: ['ocr']`, and opt-in per collection ("This is a receipts collection"). Prompt with a JSON schema in the system message; parse strictly, retry once, then fail visibly. Grounding: fuzzy-match each value (normalised digits and dates, Hebrew-aware) against the OCR tokens and store `{value, bbox, page, grounded}`. Prisma: `DocRecord {fileId, schema:'receipt.v1', fields jsonb, grounded bool}`, plus facets `vendor:`, `amount:` (numeric range filter) and `doc:receipt`. Deterministic checks: totals = sum of lines ± rounding, and valid dates.
+
+```ts
+interface ReceiptV1 { vendor: Cell<string>; date: Cell<string>; total: Cell<number>; vat?: Cell<number>; currency: Cell<'ILS'|'USD'|'EUR'> }
+type Cell<T> = { value: T; page: number; bbox: [number,number,number,number]; grounded: boolean };
+```
+
+**UI prototype.**
+
+![Ledger prototype](images/local-ai-features/proto-07-ledger.png)
+
+---
+
+### 8. Redline: what actually changed between two versions
+
+**Category / effort:** Advanced · 1.5–2 weeks.
+
+**Description.** Pick two file versions, or any two PDFs, and Redline produces a **semantic diff**. Paragraphs are aligned by meaning, so moved clauses show as moves rather than as a delete plus an add. Numbers, dates and parties that changed are flagged deterministically. A short summary from the local LLM must cite the anchors of the clauses it describes. It works on OCR'd scans too, which no text-diff tool does.
+
+**Use case.** A lawyer gets "v4_final_FINAL.pdf" back from opposing counsel as a scan. Redline shows the moved liability clause, the cap changed from 2M to 1M, and the new governing-law sentence.
+
+**Models.** Reuses existing chunk embeddings and the tiny-aya 3.35B LLM for summaries. Optional: `onnx-community/Qwen3-Reranker-0.6B-ONNX` (q4/q8 on WebGPU, built for Transformers.js v4) [40] to settle ambiguous alignments.
+
+**Cost.** Host: one JSON diff per version pair (KBs). User: no new downloads unless the reranker is enabled. Dev: 1.5–2 weeks.
+
+**Implementation.** Feature `redline`, on-demand from the Versions panel. Align chunks with an embedding cosine matrix plus a greedy/Hungarian assignment above a threshold, and classify each chunk as `same|moved|edited|added|removed`. Run a character diff on edited pairs. Extract numbers and dates with regex and compare them by entity. The LLM receives only the change list, never the full documents, which keeps context small and hallucination low. Every summary bullet must reference change IDs, and bullets that don't are dropped. Cache `VersionDiff {aVersionId, bVersionId, json}`.
+
+**UI prototype.**
+
+![Redline prototype](images/local-ai-features/proto-08-redline.png)
+
+---
+
+## COMPLEX: moonshots that are still buildable (1–3 months each)
+
+### 9. Witness: chat with a folder, where every sentence must hold up
+
+**Category / effort:** Complex · 4–6 weeks. **Needs #5.**
+
+**Description.** Ask a folder anything. Answers cite PDF page and bounding box, audio timestamp, code line or image region. The twist is a **self-audit pass**: after generating, Witness re-scores every answer sentence against the passage it cites using a cross-encoder. Unsupported sentences are struck through and marked "not found in your files". No local chatbot does this, and it puts the Data Honesty principle into the UI.
+
+**Use case.** A journalist with 900 leaked documents (which can't be uploaded anywhere) asks "who approved the March transfer?" and gets 2 supported sentences with citations, plus 1 struck sentence she now knows not to trust.
+
+**Models.**
+
+- Retrieval: the existing hybrid search plus One Space.
+- Rerank and verify: `onnx-community/Qwen3-Reranker-0.6B-ONNX` (q4, yes/no logit scoring) [40].
+- Generator: `onnx-community/Qwen3.5-2B-ONNX` (~1.5 GB) on 4 GB cards, or `onnx-community/Qwen3-4B-ONNX` on T2+ [34].
+- T0 fallback: **evidence-only mode**, with ranked passages and no generated prose.
+
+**Cost.** Host: chat threads as rows of KBs. User: ~1.5–2.5 GB once; peak ~2.5–3 GB VRAM, managed by swapping (the reranker unloads before generation and reloads for the audit). Expect several seconds to first token on a 1650 (estimate). Dev: 4–6 weeks.
+
+**Implementation.** XState `witnessMachine`: `retrieve → rerank → swapModels → generate(stream) → swapModels → audit → done`, cancellable at every step. The prompt forces a `[c3]`-style citation per sentence. The audit splits sentences, pairs each with its cited chunks, and applies a reranker score threshold; unsupported sentences get `status:'unsupported'`. Prisma: `ChatThread`, `ChatTurn {answer jsonb /*sentences[], citations[], audit[]*/}`. Scope is folder, collection or selection. Respect sharing permissions server-side when retrieving candidates.
+
+**UI prototype.**
+
+![Witness prototype](images/local-ai-features/proto-09-witness.png)
+
+---
+
+### 10. Blackout: redaction across every modality, verified
+
+**Category / effort:** Complex · 5–8 weeks. **Generalises #1.**
+
+**Description.** Blackout creates a **redacted copy** (never touching the original) of:
+
+- **PDFs:** black boxes are burned into a rasterised page, the text layer is stripped, then the result is *re-OCR'd to prove nothing leaks*.
+- **Images:** faces and plates are blurred.
+- **Audio:** spoken credit-card or ID numbers are bleeped, using Whisper word timestamps plus GLiNER.
+- **Video:** faces are blurred frame by frame and PII is bleeped, re-encoded with WebCodecs.
+
+Bleeping a phone number someone read aloud in a voice memo is something no consumer drive does.
+
+**Use case.** An HR manager shares an investigation recording with an external lawyer, with the complainant's name bleeped and bystanders' faces blurred, all prepared in the browser.
+
+**Models.**
+
+- GLiNER-PII (from #1; `onnx-community/gliner_multi_pii-v1` for Hebrew).
+- Faces: `opencv/face_detection_yunet` (MIT, ~233 KB ONNX, runs on ORT Web WebGPU/WASM) or BlazeFace full-range (~1.1 MB, Apache-2.0) [41][42][43][44].
+- Existing Whisper and GLM-OCR for timings and verification.
+
+**Cost.** Host: one redacted rendition per share, which counts against the user's storage quota. User: ~100–400 MB once; video costs real time × detection fps (estimate: sample every 2nd frame and track in between). Dev: 5–8 weeks (WebCodecs muxing is the long pole).
+
+**Implementation.** Feature `blackout`, on-demand from Tripwire or the share dialog. `RedactionPlan {targets[], method:'box'|'blur'|'bleep', approvedBy}` is reviewed in a dialog and can be edited box by box. Renderers: pdf.js → canvas → PDF/A (raster); OffscreenCanvas blur; AudioBuffer splice with a 1 kHz tone; WebCodecs `VideoDecoder → canvas → VideoEncoder` plus an mp4 muxer. Verification step: re-run OCR, Whisper and GLiNER on the output, and **refuse to finish** if any target is still detected. Gotcha: YuNet's training data (WIDER FACE) has research-oriented terms separate from the MIT weights licence [45], so document this in AI Lab.
+
+**UI prototype.**
+
+![Blackout prototype](images/local-ai-features/proto-10-blackout.png)
+
+---
+
+### 11. Kin: one identity across faces, voices and names
+
+**Category / effort:** Complex · 6–10 weeks. **Needs #6, #1/#10 detectors, #5.**
+
+**Description.** Google Photos clusters faces, and some meeting tools cluster voices. **Kin links them.** Dana's face cluster, Dana's voiceprint, and "Dana Levi" as named in contracts become one person node, but only after the user confirms each cross-modal link. Open the person page and see her photos, every meeting where she spoke, and every document that mentions her. The whole identity graph stays on the user's own storage and device.
+
+**Use case.** A family archivist builds "Grandpa Moshe": 1,200 photos across 60 years, his voice in 14 old cassette digitisations, and his name in 30 scanned letters.
+
+**Models.**
+
+- Detection: YuNet (MIT) or BlazeFace (Apache-2.0).
+- Embeddings: `opencv/face_recognition_sface` (MobileFaceNet, 128-d, Apache-2.0, ~9.9 MB int8) by default; `fal/AuraFace-v1` `glintr100.onnx` (ResNet100 ArcFace-style, Apache-2.0, 261 MB, 512-d per third-party conversions) as an opt-in on T2+ [46][47][48][49].
+- Voices from #6; names from GLiNER `person` spans.
+- **Do not use InsightFace `buffalo_l`/`antelopev2`.** InsightFace states these are available for non-commercial research purposes only, and Immich notes its own permission does not extend to redistribution or commercial use of their models by third parties [50][51][52][53]. The same goes for EdgeFace (CC BY-NC-SA 4.0) and AuraFace's bundled SCRFD/landmark files, which are InsightFace non-commercial [4][54][55].
+
+**Cost.** Host: 128-d `halfvec` is 256 B per face, so 100k faces is about 26 MB plus the index. User: 10–270 MB once. Dev: 6–10 weeks (clustering UX and merge/split tooling are most of the work).
+
+**Implementation.** Feature `faces`: detect, align to the 5-point template, embed, then `FaceInstance {fileId, bbox, emb halfvec(128)}`. Clustering runs incrementally in a worker (HDBSCAN-style or leader clustering) into `PersonCluster`. Prisma: `Person {id, displayName}` and `PersonLink {personId, kind:'face'|'voice'|'name', refId, confirmedAt}`. Suggestions come from co-occurrence (a voice cluster and face cluster appear in the same video, or a name appears in a file's caption or metadata) but are **never auto-merged**. Hard requirements: an opt-out per person, "exclude from sharing" (feeds Blackout), and a single "delete all biometric data" button. Risk: SFace's training-data provenance is an open question (opencv_zoo issue #313) [56]; disclose it.
+
+**UI prototype.**
+
+![Kin prototype](images/local-ai-features/proto-11-kin.png)
+
+---
+
+### 12. Librarian: an organiser that works in idle GPU time
+
+**Category / effort:** Complex · 6–10 weeks. **Needs #5, #7.**
+
+**Description.** When the machine is idle (no input for N minutes, tab visible, plugged in), the Librarian clusters recent uploads in One Space and drafts **organisation proposals**, for example: "These 41 files look like your 2025 tax year: move to /Taxes/2025, tag `tax`, collection 'Accountant'". Each proposal shows the reasoning and a dry-run diff, and **executes nothing** until the user approves. Approved plans run through existing intents, with one-click undo through the activity feed. The same engine handles typed commands ("move all 2023 tax PDFs into Taxes") with the same preview and undo.
+
+**Use case.** A small-business owner returns Monday to an inbox of 3 proposals covering 200 weekend scans, approves 2, edits 1, and is done in a minute.
+
+**Models.**
+
+- Planner: `onnx-community/Qwen3-4B-ONNX` (T2+) or `onnx-community/Qwen3-0.6B-ONNX` (T1) via Transformers.js text-generation with tool schemas. The Transformers.js tutorial advises reasoning models like Qwen3 for tool calling [57].
+- Alternative tiny router: `onnx-community/granite-4.0-350m-ONNX-web` (Hermes-style tool calls) [57][58].
+- Clustering uses One Space vectors; Ledger fields supply typed hints (vendor, year).
+
+**Cost.** Host: proposals as JSON rows. User: 0.4–2.5 GB once; runs only when idle and on AC power where the Battery API is available. Dev: 6–10 weeks.
+
+**Implementation.** The LLM **names and justifies** clusters; it does not discover them, which keeps hallucination down. Tools are typed, and the server re-validates permissions and file existence on apply.
+
+```ts
+type Op = { op:'move'; fileIds:string[]; to:string } | { op:'tag'; fileIds:string[]; tag:string } | { op:'collect'; fileIds:string[]; collection:string };
+interface Proposal { id:string; title:string; rationale:string; ops:Op[]; evidence:{fileId:string; why:string}[]; status:'draft'|'approved'|'applied'|'undone' }
+```
+
+XState `librarianMachine` covers `idleWatch → cluster → draft → awaitReview → apply → undoable`. Hard guardrails: never delete, never share, at most N ops per proposal, and model output is parsed against the `Op` union.
+
+**UI prototype.**
+
+![Librarian prototype](images/local-ai-features/proto-12-librarian.png)
+
+---
+
+## Cost comparison: local vs cloud for one 100k-file library
+
+Assumptions (illustrative): 200k PDF pages, 40k images, 2,000 hours of audio/video, 500M text tokens.
+
+| Workload | Cloud API (list price) | Cloud cost | Stashly local |
+|---|---|---|---|
+| OCR, 200k pages | Google Enterprise Document OCR $1.50 / 1,000 pages [38][59] | ≈ $300 | $0 inference |
+| Structured extraction (Ledger-style) | Form Parser / Custom Extractor $30 / 1,000 pages [3][38] | ≈ $6,000 | $0 inference |
+| Image labels, 40k | Cloud Vision label detection $1.50 / 1,000 units (first 1,000 free) [60] | ≈ $58.50 | $0 inference |
+| Transcription, 120k min | `gpt-4o-transcribe` $0.006/min (`gpt-4o-mini-transcribe` $0.003) [2] | ≈ $720 ($360) | $0 inference |
+| Embeddings, 500M tokens | `text-embedding-3-small` $0.02 / 1M tokens [1] | ≈ $10 | $0 inference |
+| **Total (one pass)** | | **≈ $7,090** | storage only |
+
+What the host still pays: derived data. At 256-d `halfvec`, One Space is about 0.5 GB per 100k files; depth maps about 3 GB per 100k photos; transcripts and JSON are negligible. Model bandwidth is $0 when served from the HF CDN. The cloud total recurs on every model upgrade or re-index. Honest caveat: embeddings alone are cheap in the cloud. The cost argument is strongest for OCR, transcription and structured extraction, and the privacy argument applies everywhere.
+
+---
+
+## Risks and honest caveats
+
+- **Licences.** Use only: Apache-2.0 (EmbeddingGemma 2, SigLIP 2, Qwen3/3.5, Kokoro, Depth Anything V2 Small, MODNet, Swin2SR, GLiNER multi PII, BlazeFace, SFace, AuraFace `glintr100`), MIT (pyannote-seg-3.0, YuNet), and CC BY 4.0 with attribution (WeSpeaker). Avoid: jina-clip-v2 (CC BY-NC 4.0), RMBG-1.4 (non-commercial), InsightFace packs (non-commercial), EdgeFace (CC BY-NC-SA) [25][50][4][6][61]. Note that EmbeddingGemma **1** ships under the Gemma licence, unlike v2 [62]. Re-check every card at pin time.
+- **WebGPU fragmentation.** Firefox Linux/Android is not yet stable, mobile is patchy [63][64], and fp16 numerics vary by driver. Mitigate with per-tier dtype maps, CI on 3 GPU vendors, and "deferred" instead of "failed".
+- **4 GB VRAM.** Never co-load an LLM with encoders. Swap costs are real, so batch jobs by model to amortise loads.
+- **Downloads.** The full suite is roughly 3–5 GB if everything is enabled. Make every model opt-in beyond the Easy tier, show sizes before download, and offer "evict" in AI Lab.
+- **Battery and thermals.** Idle and backfill jobs run only on AC power where `navigator.getBattery()` exists (Chromium). Elsewhere, require an explicit user toggle.
+- **Accuracy and hallucination.** Grounding checks (Ledger), self-audit (Witness), verification passes (Blackout) and user-confirmed merges (Kin) carry the Data Honesty rule into each feature. When unsure, show "not found / unverified / not scanned yet" and never a placeholder.
+- **Fast-moving claims.** Several sizes above come from model cards or third-party catalogues and may change between revisions. Pin revisions and measure on the GTX 1650 before you quote numbers in product copy.
+
+## Sources
+
+The numbered references above, in order:
+
+1. [OpenAI API pricing in 2026](https://www.eesel.ai/blog/openai-api-pricing)
+2. [OpenAI API Pricing: A Complete Breakdown for 2026](https://www.g2.com/articles/openai-api-pricing)
+3. [Google Document AI API pricing](https://openapipricing.com/blog/docai/google-document-ai)
+4. [EdgeFace-XXS model card (cc-by-nc-sa-4.0)](https://huggingface.co/Idiap/EdgeFace-XXS)
+5. [deepinsight/insightface](https://github.com/deepinsight/insightface)
+6. [jinaai/jina-clip-v2 model card (cc-by-nc-4.0)](https://huggingface.co/jinaai/jina-clip-v2)
+7. [Dropbox Dash: search and explore your content](https://help.dropbox.com/view-edit/dropbox-dash-search-and-explore)
+8. [lamerentertainment/batch_anonymization](https://github.com/lamerentertainment/batch_anonymization)
+9. [kinncj/Qwen3.5-0.8B-WebGPU](https://github.com/kinncj/Qwen3.5-0.8B-WebGPU/tree/main)
+10. [Firefox (Wikipedia)](https://en.wikipedia.org/wiki/Firefox)
+11. [tituslhy/Kokoro-82M-v1.0-ONNX-webgpu](https://huggingface.co/tituslhy/Kokoro-82M-v1.0-ONNX-webgpu)
+12. [kokoro-js on npm](https://www.npmjs.com/package/kokoro-js)
+13. [knowledgator/gliner-pii-small-v1.0](https://huggingface.co/knowledgator/gliner-pii-small-v1.0)
+14. [Athroniaeth/piighost-browser](https://github.com/Athroniaeth/piighost-browser)
+15. [Knowledgator/GLiNER.js](https://github.com/Knowledgator/GLiNER.js)
+16. [MediaPipe BlazeFace Short-Range](https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Short-Range)
+17. [Kokoro-82M in the browser on an M1 Max (Brian B. Tung)](https://briantung.me/blog/tts-engines-in-the-browser/)
+18. [Kokoro 82M v1.0 demo](https://ai.hjlabs.in/models/onnx-community/kokoro-82m-v1.0-onnx)
+19. [ovas10/kokoro-82m-german-onnx](https://huggingface.co/ovas10/kokoro-82m-german-onnx)
+20. [CLAP zero-shot audio classification (Web AI Showcase)](https://webai.show/models/clap-zero-shot-audio/)
+21. [Transformers.js pipelines docs](https://huggingface.co/docs/transformers.js/api/pipelines)
+22. [transformers.js SKILL.md](https://github.com/huggingface/transformers.js/blob/main/.ai/skills/transformers-js/SKILL.md)
+23. [decitre/lmlite PR #42](https://github.com/decitre/lmlite/pull/42)
+24. [Smart Background Removal in the Browser](https://medium.com/@geronimo7/smart-background-removal-in-the-browser-9b9dd97b838d)
+25. [briaai/RMBG-1.4](https://huggingface.co/briaai/RMBG-1.4)
+26. [onnx-community/embeddinggemma-2-ONNX](https://huggingface.co/onnx-community/embeddinggemma-2-ONNX)
+27. [EmbeddingGemma 2 Vector Search in the Browser with RxDB](https://rxdb.info/articles/embeddinggemma-2-vector-search.html)
+28. [onnx-community/siglip2-base-patch16-224-ONNX](https://onnx.bimant.com/models/onnx-community/siglip2-base-patch16-224-ONNX)
+29. [megathumbs/siglip2-base-patch16-224-ONNX](https://huggingface.co/megathumbs/siglip2-base-patch16-224-ONNX)
+30. [onnx-community/pyannote-segmentation-3.0 working example](https://huggingface.co/onnx-community/pyannote-segmentation-3.0/discussions/3)
+31. [incubated-geek-cc/whisper-onnx-diarization](https://github.com/incubated-geek-cc/whisper-onnx-diarization)
+32. [adamwulf/speech-diarization](https://github.com/adamwulf/speech-diarization)
+33. [Speech Recognition & Diarization demo](https://speech-diarization.milestonemade.com/)
+34. [Qwen Models in the Browser](https://localmode.dev/blog/models/qwen)
+35. [raphaelmansuy/qwen3.5-0.8b-onnx-webgpu](https://huggingface.co/raphaelmansuy/qwen3.5-0.8b-onnx-webgpu)
+36. [onnx-community/Qwen3.5-0.8B-ONNX](https://huggingface.co/onnx-community/Qwen3.5-0.8B-ONNX)
+37. [Qwen3 0.6B ONNX](https://huggingface.co/onnx-community/Qwen3-0.6B-ONNX)
+38. [Google Document AI Pricing: Real Costs Explained](https://skillzbench.com/insights/what-is-the-pricing-for-google-document-ai)
+39. [Is Google Document AI Free?](https://skillzbench.com/insights/is-google-document-ai-free)
+40. [onnx-community/Qwen3-Reranker-0.6B-ONNX](https://huggingface.co/onnx-community/Qwen3-Reranker-0.6B-ONNX)
+41. [MediaPipe BlazeFace Model Card (Full Range)](https://storage.googleapis.com/mediapipe-assets/MediaPipe%20BlazeFace%20Model%20Card%20(Full%20Range).pdf)
+42. [skillsafe-ai/yunet](https://huggingface.co/skillsafe-ai/yunet)
+43. [opencv/face_detection_yunet ONNX](https://huggingface.co/opencv/face_detection_yunet/blob/main/face_detection_yunet_2023mar.onnx)
+44. [opencv_zoo face_detection_yunet README](https://huggingface.co/opencv/opencv_zoo/blob/8ac861ccd0a7accd6097dd304c313dd82a3cb29b/models/face_detection_yunet/README.md)
+45. [UniFace license attribution](https://yakhyo.github.io/uniface/license-attribution/)
+46. [RuiSumida/AuraFace-v1-CoreML](https://huggingface.co/RuiSumida/AuraFace-v1-CoreML)
+47. [fal/AuraFace-v1 glintr100.onnx](https://huggingface.co/fal/AuraFace-v1/blob/main/glintr100.onnx)
+48. [opencv/face_recognition_sface](https://huggingface.co/opencv/face_recognition_sface)
+49. [opencv/face_recognition_sface (pinned revision)](https://huggingface.co/opencv/face_recognition_sface/tree/c140188d35b7d0050f2dcfdfb8fe3e98d516744f)
+50. [DigitalCyberSoft/ImmichVideoFace](https://github.com/DigitalCyberSoft/ImmichVideoFace)
+51. [immich machine-learning README](https://github.com/immich-app/immich/blob/main/machine-learning/README.md)
+52. [facet THIRD_PARTY_MODELS.md](https://github.com/ncoevoet/facet/blob/master/docs/THIRD_PARTY_MODELS.md)
+53. [insightface on PyPI](https://pypi.org/project/insightface/0.7/)
+54. [eungsang/auraface-v1-tflite](https://huggingface.co/eungsang/auraface-v1-tflite)
+55. [AuraFace v1: commercially licensed face recognition (Mixpeek)](https://mixpeek.com/models/auraface-v1)
+56. [opencv_zoo issue #313: SFace commercial-use and training-data clarification](https://github.com/opencv/opencv_zoo/issues/313)
+57. [Building a Next.js AI Chatbot with Vercel AI SDK (Transformers.js)](https://huggingface.co/docs/transformers.js/en/tutorials/next-ai-sdk)
+58. [ADK Transformers.js docs](https://adk.nht.io/batteries/llm/transformers-js.html)
+59. [Google Document AI Pricing 2026](https://docuocr.com/google-document-ai-pricing)
+60. [Google Cloud Vision API pricing](https://apis.io/providers/google-cloud-vision/)
+61. [InsightFace licensing](https://www.insightface.ai/)
+62. [onnx-community/embeddinggemma-300m-ONNX](https://www.endorlabs.com/ai-model/onnx-community-embeddinggemma-300m-onnx)
+63. [WebGPU (Wikipedia)](https://en.wikipedia.org/wiki/WebGPU)
+64. [WebGPU in 2026 (CODERCOPS)](https://blog.codercops.com/blog/webgpu-browser-gpu-compute-2026)
