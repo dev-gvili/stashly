@@ -35,6 +35,17 @@ A failure settles the caller *and* frees the queue (`.finally`), because an unre
 
 `aiQueueDepth()` exposes `{ waiting, running }` for status UI.
 
+## The feature registry — `app/ai/`
+
+Model work that runs per item is a **feature**: a folder `app/ai/features/<id>/` exporting one `defineAiFeature({...})`, listed once in `app/ai/registry.ts`. The indexing queue (`selectFeatures` after the metadata step), the item panel's buttons (`manualFeatures`) and, from phase 6 of Tripwire, the share dialog (`shareFeatures`) run features without naming them. Caption and OCR are features. OCR runs through the registry by default, and the `stashly:ai-registry` localStorage switch returns features to their legacy machines (`registry-switch.ts`).
+
+The contract (`app/ai/feature.ts`): `id`, an optional `gate` (an `AiGates` key), a pure `appliesTo(target)`, optional `manual: { label }` for a button, `run(run)`, which gets the in-memory `File`, a signal and `emitChunks`, and two optional fields added 2 Dec 2026:
+
+- `share.run({ itemId, trigger: 'share', signal })` runs before a share link exists. There is **no File** at share time, so it reads what the server stored or what an upload-time run cached. It is gated like an upload run.
+- `models`: the model files the feature may load, best first, each `{ repo, revision, file, bytes, backend: 'webgpu' | 'wasm' }`. `defineAiFeature` rejects a revision that isn't a 40-character commit, so a branch never decides what runs. `pickModel(models, { webgpu })` (`app/ai/models.ts`) takes the first one the browser can run and returns null rather than running a model somewhere it wasn't declared for. Caption and OCR omit it: their models live in their worker clients.
+
+Retry server writes inside `run` with `retryAsync` (`app/ai/retry.ts`). A model that failed once won't succeed on a second try. Note: `feature.ts` points at an `app/ai/README.md` that doesn't exist.
+
 ## PDF OCR
 
 Recovers text from PDFs that have **no text layer**. Entry: `streamOcrPdf` (in `@/utils/thumbnail-ocr`) runs after `pdfText` compute comes back empty — `ocr.machine.ts` in `app/machines/indexing/` (actor `transcribeScannedPdf` in `indexing.actors.ts`), in the indexing queue's deferred lane, which is paused while uploads are in flight and resumes after 2 s idle. It saves each page and hands the page's chunks to `embed.machine.ts` for vectors; OCR embeds nothing itself (tech-debt item 53).
