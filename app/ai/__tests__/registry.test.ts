@@ -165,6 +165,12 @@ describe('shareFeatures', () => {
     expect(shareFeatures([scanner], gatesOn)).toEqual([scanner])
   })
 
+  it('includes Tripwire, the one registered feature that runs at share time', async () => {
+    const { aiFeatures } = await import('../registry')
+    expect(shareFeatures(aiFeatures, gatesOn).map((f) => f.id)).toEqual(['tripwire'])
+    expect(shareFeatures(aiFeatures, { ...gatesOn, shareScan: false })).toEqual([])
+  })
+
   it('leaves caption and OCR out: neither runs at share time', async () => {
     const { aiFeatures } = await import('../registry')
     expect(shareFeatures(aiFeatures, gatesOn).map((f) => f.id)).not.toContain('caption')
