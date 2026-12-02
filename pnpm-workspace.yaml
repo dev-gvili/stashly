@@ -6,6 +6,8 @@ allowBuilds:
   prisma: true
   protobufjs: true
   sharp: true
+  # Its postinstall only prints a funding message (opencollective-postinstall).
+  tesseract.js: false
 minimumReleaseAgeExclude:
   - baseline-browser-mapping@2.11.23 || 2.11.26
   - tailwind-merge@3.7.0
