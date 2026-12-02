@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   backendOfModelFile,
   evidenceFor,
+  findingsFromDetectors,
   kindLabel,
   maskValue,
   toFindingRows,
@@ -162,5 +163,44 @@ describe('backendOfModelFile', () => {
   it('says nothing for no model or a file no longer declared', () => {
     expect(backendOfModelFile(null, models)).toBeNull()
     expect(backendOfModelFile('onnx/old.onnx', models)).toBeNull()
+  })
+})
+
+describe('findingsFromDetectors', () => {
+  it('reports exact findings once across overlapping chunks, offsets into the whole text', () => {
+    const chunks = [
+      {
+        content: 'IBAN IL620108000000099999999 and more',
+        pageNum: 1,
+        charStart: 0,
+      },
+      // The same IBAN again in the overlapping start of the next chunk.
+      {
+        content: 'IL620108000000099999999 and more, ID 039337423',
+        pageNum: 1,
+        charStart: 5,
+      },
+    ]
+    expect(findingsFromDetectors(chunks)).toEqual([
+      {
+        kind: 'iban',
+        severity: 'high',
+        detector: 'checksum',
+        confidence: null,
+        pageNum: 1,
+        charStart: 5,
+        charEnd: 28,
+      },
+      {
+        kind: 'israeli-id',
+        // Labelled by the word "ID" before it, so high.
+        severity: 'high',
+        detector: 'checksum',
+        confidence: null,
+        pageNum: 1,
+        charStart: 42,
+        charEnd: 51,
+      },
+    ])
   })
 })

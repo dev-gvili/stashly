@@ -352,6 +352,8 @@ async function seedWorker(prisma: Prisma, i: number, freePlanId: string) {
   // A caption saved by an earlier run is indexed too; drop it with the description.
   await prisma.searchChunk.deleteMany({ where: { itemId: { in: E2E_GALLERY_IMAGES.map((img) => img.id) } } })
   await prisma.search.deleteMany({ where: { itemId: { in: E2E_GALLERY_IMAGES.map((img) => img.id) } } })
+  // tripwire.spec.ts indexes text on a gallery image and stores a scan of it.
+  await prisma.sensitiveScan.deleteMany({ where: { itemId: { in: E2E_GALLERY_IMAGES.map((img) => img.id) } } })
   // Real objects behind the gallery images, so Download has bytes to fetch.
   // The teardown empties and deletes the bucket.
   {

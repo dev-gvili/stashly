@@ -8,6 +8,7 @@
  * indexed text (which the viewer can already read) and masked at once, so the
  * dialog never holds a whole ID or key in a rendered string.
  */
+import { detectSensitive } from './sensitive-detectors'
 
 /** How each finding kind reads in the dialog. An unknown kind shows as stored. */
 const KIND_LABELS: Record<string, string> = {
@@ -154,4 +155,35 @@ export function backendOfModelFile(
 ): 'WebGPU' | 'WASM' | null {
   const backend = models.find((model) => model.file === modelFile)?.backend
   return backend === 'webgpu' ? 'WebGPU' : backend === 'wasm' ? 'WASM' : null
+}
+
+/**
+ * The exact detectors' findings over an item's chunks, in the stored shape, so
+ * the dialog can list them the moment the text arrives while the model scan
+ * (which saves the full result) is still running.
+ */
+export function findingsFromDetectors(
+  chunks: readonly (ScanChunk & { pageNum: number | null })[]
+): StoredFinding[] {
+  const seen = new Set<string>()
+  return chunks.flatMap((chunk) =>
+    detectSensitive(chunk.content).flatMap((f) => {
+      const charStart = chunk.charStart + f.start
+      const key = `${f.kind}:${charStart}`
+      // Search chunks overlap by 250 characters: report a value once.
+      if (seen.has(key)) return []
+      seen.add(key)
+      return [
+        {
+          kind: f.kind,
+          severity: f.severity,
+          detector: f.detector,
+          confidence: null,
+          pageNum: chunk.pageNum,
+          charStart,
+          charEnd: chunk.charStart + f.end,
+        },
+      ]
+    })
+  )
 }

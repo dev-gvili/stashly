@@ -18,6 +18,7 @@ import {
   WorkspaceMembersFillIcon
 } from '@/components/icons'
 import { useClipboard } from '@/hooks/useClipboard'
+import { tripwireHasFindings, useTripwireScan } from '@/hooks/useTripwireScan'
 import { useRecipientRows } from '@/hooks/useRecipientRows'
 import type { ShareLinkType, ShareScope } from '@/prisma/client'
 import type { PermissionRole } from '@/prisma/enums'
@@ -42,6 +43,8 @@ import { Switch } from '@/ui/switch'
 import { toUserInitial } from '@/utils'
 import { getContextIcon } from '@/utils/invitations'
 import { cn } from '@/utils/styles'
+import { getAiGates } from '@/machines/indexing/ai-gates'
+import { TripwirePanel } from './tripwire-panel'
 import { AnimatePresence, motion } from 'framer-motion'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useFetcher } from 'react-router'
@@ -503,6 +506,17 @@ export function ShareDialog({
   })
 
   // Load data when dialog opens
+  // Tripwire (files only): what the file holds is shown before it can be
+  // shared, and findings hold the sharing controls back until "Share anyway",
+  // as in docs/images/local-ai-features/proto-01-tripwire.png.
+  const scanEnabled = open && itemType === 'file'
+  const tripwire = useTripwireScan(itemId, scanEnabled)
+  const [sharedAnyway, setSharedAnyway] = useState(false)
+  useEffect(() => {
+    if (open) setSharedAnyway(false)
+  }, [open, itemId])
+  const shareBlocked = scanEnabled && !sharedAnyway && tripwireHasFindings(tripwire)
+
   useEffect(() => {
     if (!open || !itemId) return
     sharesFetcher.load(`/api/shares?itemId=${itemId}`)
@@ -724,6 +738,17 @@ export function ShareDialog({
           description={INVITE_DESCRIPTION}
         />
 
+        {scanEnabled && (
+          <TripwirePanel
+            state={tripwire}
+            blocked={shareBlocked}
+            modelOff={!getAiGates().shareScan}
+            onShareAnyway={() => setSharedAnyway(true)}
+          />
+        )}
+
+        {!shareBlocked && (
+          <>
         <ScrollArea
           type="hidden"
           className="-mx-1 max-h-[min(calc(100svh-10rem),32rem)]"
@@ -969,6 +994,8 @@ export function ShareDialog({
             downloadDisabled={isEmbed}
           />
         </div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )
