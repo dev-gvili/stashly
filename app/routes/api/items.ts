@@ -86,7 +86,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   }
 
   // An item's stored Tripwire scan, or `scan: null` when it hasn't been
-  // scanned since its text last changed. `textUpdatedAt` goes back with
+  // scanned since its text last changed. `textVersion` goes back with
   // `save_sensitive_scan` so a scan of text that has since changed is refused.
   if (intent === 'sensitive_scan') {
     const itemId = url.searchParams.get('itemId')
@@ -502,7 +502,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
             modelRepo && modelRevision && modelFile
               ? { repo: modelRepo, revision: modelRevision, file: modelFile }
               : undefined,
-          textUpdatedAt: parsedData.textUpdatedAt ?? null,
+          textVersion: parsedData.textVersion ?? null,
           findings: parsedData.findings,
         })
         return data({ success: true, ...result })

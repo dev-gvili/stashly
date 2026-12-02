@@ -403,7 +403,7 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
   }),
   z.object({
     // A finished Tripwire scan of an item's indexed text, replacing any
-    // earlier one (`saveSensitiveScan`). `textUpdatedAt` is what
+    // earlier one (`saveSensitiveScan`). `textVersion` is what
     // `intent=sensitive_scan` reported before the scan; the save is refused
     // (409) when the text changed since. The model fields come all or none.
     intent: z.literal('save_sensitive_scan'),
@@ -414,7 +414,7 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     modelRepo: z.string().min(1).optional(),
     modelRevision: z.string().min(1).optional(),
     modelFile: z.string().min(1).optional(),
-    textUpdatedAt: z.string().min(1).optional(),
+    textVersion: z.string().min(1).optional(),
     findings: sensitiveFindingsField,
   }),
   z.object({

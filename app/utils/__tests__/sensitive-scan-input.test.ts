@@ -12,7 +12,7 @@ const form = (overrides: Record<string, unknown> = {}) => ({
   status: 'complete',
   chunksScanned: '3',
   detectorsVersion: '1',
-  textUpdatedAt: '2026-12-02T04:00:00.000Z',
+  textVersion: '9f86d081884c7d659a2feaa0c55ad015',
   findings: JSON.stringify([
     {
       kind: 'iban',

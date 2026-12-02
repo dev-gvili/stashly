@@ -10,8 +10,10 @@ import {
   appendSearchPage,
   saveImageCaption,
   upsertSearchChunks,
+  setSearchChunkVectors,
 } from '@/services/search-actions'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
+import { SEARCH_VECTOR_DIM } from '@/utils/search-query'
 import { wipeTestUsers } from './helpers/wipe-test-users'
 
 /**
@@ -61,13 +63,13 @@ async function scanOf(
   itemId: string,
   overrides: Partial<SaveSensitiveScanInput> = {}
 ): Promise<SaveSensitiveScanInput> {
-  const { textUpdatedAt } = await getSensitiveScan(ownerId, itemId)
+  const { textVersion } = await getSensitiveScan(ownerId, itemId)
   return {
     itemId,
     status: 'complete',
     chunksScanned: 1,
     detectorsVersion: 1,
-    textUpdatedAt,
+    textVersion,
     findings: [
       {
         kind: 'israeli-id',
@@ -119,9 +121,9 @@ afterAll(async () => {
 describe('getSensitiveScan', () => {
   it('reports no scan for an item never scanned, with the text version to scan against', async () => {
     const itemId = await makeItemWithText()
-    const { scan, textUpdatedAt } = await getSensitiveScan(ownerId, itemId)
+    const { scan, textVersion } = await getSensitiveScan(ownerId, itemId)
     expect(scan).toBeNull()
-    expect(textUpdatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(textVersion).toMatch(/^[0-9a-f]{32}$/)
   })
 
   it('refuses a user with no access to the item', async () => {
@@ -224,6 +226,24 @@ describe('saveSensitiveScan', () => {
     expect(
       await prisma.sensitiveFinding.count({ where: { scan: { itemId } } })
     ).toBe(0)
+  })
+
+  it('accepts a scan whose chunks got their vectors meanwhile: embedding is not a text change', async () => {
+    const itemId = await makeItemWithText()
+    const scan = await scanOf(itemId)
+    const chunk = await prisma.searchChunk.findFirstOrThrow({
+      where: { itemId },
+      select: { id: true },
+    })
+    await setSearchChunkVectors(ownerId, [
+      {
+        chunkId: chunk.id,
+        vector: Array.from({ length: SEARCH_VECTOR_DIM }, () => 0.1),
+      },
+    ])
+    await expect(saveSensitiveScan(ownerId, scan)).resolves.toMatchObject({
+      findingCount: 2,
+    })
   })
 
   it('refuses a scan of text that changed after it was read: 409, nothing stored', async () => {
@@ -333,14 +353,14 @@ describe('getSensitiveScanText', () => {
       [0, 'ID 039337423, IBAN IL620108000000099999999', null, 0],
       [1, 'second chunk', 2, 43],
     ])
-    expect(text.textUpdatedAt).toBe(
-      (await getSensitiveScan(ownerId, itemId)).textUpdatedAt
+    expect(text.textVersion).toBe(
+      (await getSensitiveScan(ownerId, itemId)).textVersion
     )
     // The version it hands out is accepted by a save.
     await expect(
       saveSensitiveScan(ownerId, {
         ...(await scanOf(itemId)),
-        textUpdatedAt: text.textUpdatedAt,
+        textVersion: text.textVersion,
       })
     ).resolves.toMatchObject({ findingCount: 2 })
   })

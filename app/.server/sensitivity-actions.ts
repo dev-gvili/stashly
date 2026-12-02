@@ -26,25 +26,31 @@ export interface SaveSensitiveScanInput {
   /** All three or none: the pinned model behind the model findings (AiModelSpec). */
   model?: { repo: string; revision: string; file: string }
   /**
-   * The newest `SearchChunk.updatedAt` of the text that was scanned, as
-   * `getSensitiveScan` reported it (null when the item had no chunks). The
+   * The version of the text that was scanned, as `getSensitiveScanText` (or
+   * `getSensitiveScan`) reported it; null when the item had no chunks. The
    * save is refused when the text has changed since, so offsets never point
    * into text that is gone.
    */
-  textUpdatedAt: string | null
+  textVersion: string | null
   findings: SensitiveFindingInput[]
 }
 
-/** The newest chunk write for an item, as ISO text; null when it has none. */
-async function latestChunkWrite(
-  client: Pick<typeof prisma, 'searchChunk'>,
+/**
+ * A version of an item's indexed text: a hash of its chunk ids, or null when
+ * it has none. Chunk rows get new ids exactly when the text is rewritten or
+ * appended to, and keep them when a vector is written, so this changes with
+ * the text and not with embedding (which sets `updatedAt`, so a timestamp
+ * would refuse every scan that overlapped an upload's embedding).
+ */
+async function textVersionOf(
+  client: Pick<typeof prisma, '$queryRaw'>,
   itemId: string
 ): Promise<string | null> {
-  const { _max } = await client.searchChunk.aggregate({
-    where: { itemId },
-    _max: { updatedAt: true },
-  })
-  return _max.updatedAt?.toISOString() ?? null
+  const [row] = await client.$queryRaw<{ version: string | null }[]>`
+    SELECT md5(string_agg("id", ',' ORDER BY "id")) AS version
+    FROM "SearchChunk" WHERE "itemId" = ${itemId}
+  `
+  return row?.version ?? null
 }
 
 /**
@@ -61,7 +67,7 @@ async function latestChunkWrite(
  * @example
  * await saveSensitiveScan(userId, {
  *   itemId, status: 'complete', chunksScanned: 12, detectorsVersion: 1,
- *   textUpdatedAt, findings: [{ kind: 'iban', severity: 'high', detector: 'checksum', charStart: 40, charEnd: 63 }],
+ *   textVersion, findings: [{ kind: 'iban', severity: 'high', detector: 'checksum', charStart: 40, charEnd: 63 }],
  * })
  */
 export async function saveSensitiveScan(
@@ -89,7 +95,7 @@ export async function saveSensitiveScan(
   await prisma.$transaction(async (tx) => {
     // Checked inside the transaction so a re-index can't slip in between the
     // check and the write and leave this scan describing old text.
-    if ((await latestChunkWrite(tx, itemId)) !== input.textUpdatedAt) {
+    if ((await textVersionOf(tx, itemId)) !== input.textVersion) {
       throw new StashlyError(
         StashlyErrorCode.CONFLICT,
         "The item's text changed after it was scanned. Scan it again."
@@ -170,17 +176,17 @@ export async function getSensitiveScanText(
 ) {
   await assertItemAccess(userId, itemId, { workspaceId: opts.workspaceId })
   const maxChunks = opts.maxChunks ?? SENSITIVE_SCAN_MAX_CHUNKS
-  const [rows, textUpdatedAt] = await Promise.all([
+  const [rows, textVersion] = await Promise.all([
     prisma.searchChunk.findMany({
       where: { itemId },
       orderBy: { ord: 'asc' },
       take: maxChunks + 1,
       select: { ord: true, content: true, pageNum: true, charStart: true },
     }),
-    latestChunkWrite(prisma, itemId),
+    textVersionOf(prisma, itemId),
   ])
   return {
-    textUpdatedAt,
+    textVersion,
     truncated: rows.length > maxChunks,
     chunks: rows.slice(0, maxChunks),
   }
@@ -189,7 +195,7 @@ export async function getSensitiveScanText(
 /**
  * An item's stored scan with its findings in text order, or `scan: null` when
  * it hasn't been scanned since its text last changed: show "not scanned yet",
- * never a clean result. `textUpdatedAt` is what a new scan passes back to
+ * never a clean result. `textVersion` is what a new scan passes back to
  * `saveSensitiveScan`.
  *
  * Needs `read` on the item.
@@ -200,7 +206,7 @@ export async function getSensitiveScan(
   opts: { workspaceId?: string } = {}
 ) {
   await assertItemAccess(userId, itemId, { workspaceId: opts.workspaceId })
-  const [scan, textUpdatedAt] = await Promise.all([
+  const [scan, textVersion] = await Promise.all([
     prisma.sensitiveScan.findUnique({
       where: { itemId },
       select: {
@@ -226,7 +232,7 @@ export async function getSensitiveScan(
         },
       },
     }),
-    latestChunkWrite(prisma, itemId),
+    textVersionOf(prisma, itemId),
   ])
-  return { scan, textUpdatedAt }
+  return { scan, textVersion }
 }
