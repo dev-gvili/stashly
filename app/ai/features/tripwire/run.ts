@@ -93,6 +93,11 @@ export interface TripwireRunOptions {
   /** The models to try, best first; empty runs the deterministic detectors only. */
   models: readonly AiModelSpec[]
   priority: AiPriority
+  /**
+   * Called before the model's first chunk and after each one, for a panel
+   * that shows "Scanning… 3/15". Not called when no model runs.
+   */
+  onProgress?: (done: number, total: number) => void
 }
 
 const overlaps = (a: SensitiveFindingInput, b: SensitiveFindingInput) =>
@@ -138,7 +143,7 @@ export function mergeFindings(
  * @throws If reading the text or saving (after retries) fails.
  */
 export async function runTripwire(
-  { itemId, signal, models, priority }: TripwireRunOptions,
+  { itemId, signal, models, priority, onProgress }: TripwireRunOptions,
   deps: TripwireDeps = defaultDeps
 ): Promise<AiFeatureResult> {
   const text = await deps.fetchText(itemId, signal)
@@ -159,7 +164,8 @@ export async function runTripwire(
   let modelUsed: AiModelSpec | null = null
   let complete = !text.truncated
   if (models.length > 0) {
-    for (const chunk of text.chunks) {
+    onProgress?.(0, text.chunks.length)
+    for (const [index, chunk] of text.chunks.entries()) {
       if (signal.aborted) {
         complete = false
         break
@@ -198,6 +204,7 @@ export async function runTripwire(
           charEnd: chunk.charStart + entity.end,
         })
       }
+      onProgress?.(index + 1, text.chunks.length)
     }
   }
 

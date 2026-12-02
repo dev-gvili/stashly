@@ -1,0 +1,157 @@
+/**
+ * Turns a stored Tripwire scan into what the share dialog lists: one row per
+ * finding with a readable kind, its page, a masked value and the evidence
+ * behind it. Pure: no fetch, DOM or React here, so it is unit-tested; the
+ * panel (`tripwire-panel.tsx`) only renders the rows.
+ *
+ * The scan stores offsets, never values. The value is cut from the item's
+ * indexed text (which the viewer can already read) and masked at once, so the
+ * dialog never holds a whole ID or key in a rendered string.
+ */
+
+/** How each finding kind reads in the dialog. An unknown kind shows as stored. */
+const KIND_LABELS: Record<string, string> = {
+  // Exact detectors (app/utils/sensitive-detectors.ts)
+  'payment-card': 'Card number',
+  'israeli-id': 'Israeli ID',
+  iban: 'IBAN',
+  'private-key': 'Private key',
+  'aws-access-key': 'AWS access key',
+  'github-token': 'GitHub token',
+  'stripe-key': 'Stripe key',
+  'google-api-key': 'Google API key',
+  'slack-token': 'Slack token',
+  'ai-api-key': 'AI API key',
+  jwt: 'Access token (JWT)',
+  'secret-assignment': 'Secret in config',
+  // Model labels (app/ai/features/tripwire/run.ts)
+  name: 'Name',
+  'date-of-birth': 'Date of birth',
+  'national-id': 'ID number',
+  'passport-number': 'Passport number',
+  'bank-account': 'Bank account',
+  email: 'Email',
+  phone: 'Phone',
+  address: 'Address',
+}
+
+export function kindLabel(kind: string): string {
+  return KIND_LABELS[kind] ?? kind
+}
+
+/** Most bullets a masked value shows; the length of a long value isn't the point. */
+const MAX_BULLETS = 8
+
+/**
+ * Keeps the first and last character and replaces the rest with bullets, the
+ * mockup's `0•••••••7`. Whitespace inside collapses first, so a card written
+ * in groups masks like one written whole. Three characters or fewer become
+ * bullets only: their ends would be most of the value.
+ */
+export function maskValue(value: string): string {
+  const compact = value.replace(/\s+/g, '')
+  if (compact.length <= 3) return '•'.repeat(compact.length)
+  const bullets = '•'.repeat(Math.min(compact.length - 2, MAX_BULLETS))
+  return `${compact[0]}${bullets}${compact[compact.length - 1]}`
+}
+
+export interface ScanChunk {
+  content: string
+  charStart: number
+}
+
+/**
+ * The text a finding points at, or null when no chunk holds all of it. A
+ * finding's offset is its chunk's `charStart` plus its offset within that
+ * chunk's `content` (`getSensitiveScanText`), so the first chunk that holds
+ * the whole range gives the value back exactly.
+ */
+export function valueAt(
+  chunks: readonly ScanChunk[],
+  charStart: number,
+  charEnd: number
+): string | null {
+  for (const chunk of chunks) {
+    const local = charStart - chunk.charStart
+    if (local >= 0 && local + (charEnd - charStart) <= chunk.content.length) {
+      return chunk.content.slice(local, local + (charEnd - charStart))
+    }
+  }
+  return null
+}
+
+export interface StoredFinding {
+  kind: string
+  severity: string
+  detector: string
+  confidence: number | null
+  pageNum: number | null
+  charStart: number
+  charEnd: number
+}
+
+export interface FindingRow {
+  kind: string
+  label: string
+  severity: 'high' | 'medium'
+  pageNum: number | null
+  /** Null when the text it points at is no longer in the index. */
+  masked: string | null
+  /** Why it was flagged: "checksum ✓", "pattern", "entropy" or "model 0.92". */
+  evidence: string
+}
+
+/** The mockup's grey note after a finding. */
+export function evidenceFor(
+  finding: Pick<StoredFinding, 'detector' | 'confidence'>
+): string {
+  switch (finding.detector) {
+    case 'checksum':
+      return 'checksum ✓'
+    case 'model':
+      return finding.confidence === null
+        ? 'model'
+        : `model ${finding.confidence.toFixed(2)}`
+    default:
+      return finding.detector
+  }
+}
+
+/** Rows for the dialog: high severity first, then text order. */
+export function toFindingRows(
+  findings: readonly StoredFinding[],
+  chunks: readonly ScanChunk[]
+): FindingRow[] {
+  return [...findings]
+    .sort((a, b) =>
+      a.severity === b.severity
+        ? a.charStart - b.charStart
+        : a.severity === 'high'
+          ? -1
+          : 1
+    )
+    .map((finding) => {
+      const value = valueAt(chunks, finding.charStart, finding.charEnd)
+      return {
+        kind: finding.kind,
+        label: kindLabel(finding.kind),
+        severity: finding.severity === 'high' ? 'high' : 'medium',
+        pageNum: finding.pageNum,
+        masked: value === null ? null : maskValue(value),
+        evidence: evidenceFor(finding),
+      }
+    })
+}
+
+/**
+ * Which backend a recorded model file ran on, for the "Scanned locally" chip,
+ * looked up in the feature's declared models. Null when no model ran, or the
+ * file is no longer declared (then the chip says nothing rather than guess).
+ */
+export function backendOfModelFile(
+  modelFile: string | null,
+  models: readonly { file: string; backend: 'webgpu' | 'wasm' }[]
+): 'WebGPU' | 'WASM' | null {
+  const backend = models.find((model) => model.file === modelFile)?.backend
+  return backend === 'webgpu' ? 'WebGPU' : backend === 'wasm' ? 'WASM' : null
+}

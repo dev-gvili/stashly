@@ -171,6 +171,26 @@ describe('runTripwire', () => {
     ])
   })
 
+  it('reports progress through the model chunks', async () => {
+    const { deps } = setup()
+    const onProgress = vi.fn()
+    await runTripwire(
+      {
+        itemId: 'item_1',
+        signal: new AbortController().signal,
+        models: TRIPWIRE_MODELS,
+        priority: 'interactive',
+        onProgress,
+      },
+      deps
+    )
+    expect(onProgress.mock.calls).toEqual([
+      [0, 2],
+      [1, 2],
+      [2, 2],
+    ])
+  })
+
   it('runs only the exact detectors when given no models, and says so', async () => {
     const { deps, saved, run } = setup()
     const result = await run(undefined, [])

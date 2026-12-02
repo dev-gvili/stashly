@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest'
+import {
+  backendOfModelFile,
+  evidenceFor,
+  kindLabel,
+  maskValue,
+  toFindingRows,
+  valueAt,
+  type StoredFinding,
+} from '../tripwire-findings'
+
+describe('maskValue', () => {
+  it('keeps the first and last character, as the mockup shows an ID', () => {
+    expect(maskValue('039337423')).toBe(`0${'•'.repeat(7)}3`)
+  })
+
+  it('collapses inner whitespace so a grouped card masks like a whole one', () => {
+    expect(maskValue('4111 1111 1111 1111')).toBe(maskValue('4111111111111111'))
+  })
+
+  it('caps the bullets, so a long key does not show its length', () => {
+    expect(maskValue('x'.repeat(60))).toBe(`x${'•'.repeat(8)}x`)
+  })
+
+  it('masks a short value completely', () => {
+    expect(maskValue('abc')).toBe('•••')
+  })
+
+  it('masks Hebrew text the same way', () => {
+    expect(maskValue('ישראל ישראלי')).toBe(`י${'•'.repeat(8)}י`)
+  })
+})
+
+describe('valueAt', () => {
+  const chunks = [
+    { content: 'Pay IL620108000000099999999 now', charStart: 0 },
+    // Overlaps the first chunk's tail, as search chunks share 250 characters.
+    { content: 'now call 052-555-1234', charStart: 28 },
+  ]
+
+  it('cuts the value from the chunk that holds it', () => {
+    expect(valueAt(chunks, 4, 27)).toBe('IL620108000000099999999')
+    expect(valueAt(chunks, 37, 49)).toBe('052-555-1234')
+  })
+
+  it('returns null when no chunk holds the whole range', () => {
+    expect(valueAt(chunks, 40, 80)).toBeNull()
+    expect(valueAt([], 0, 3)).toBeNull()
+  })
+})
+
+describe('evidenceFor', () => {
+  it('names how a finding was established', () => {
+    expect(evidenceFor({ detector: 'checksum', confidence: null })).toBe(
+      'checksum ✓'
+    )
+    expect(evidenceFor({ detector: 'entropy', confidence: null })).toBe(
+      'entropy'
+    )
+    expect(evidenceFor({ detector: 'model', confidence: 0.917 })).toBe(
+      'model 0.92'
+    )
+  })
+})
+
+describe('kindLabel', () => {
+  it('reads detector kinds and model labels, and leaves an unknown kind as stored', () => {
+    expect(kindLabel('israeli-id')).toBe('Israeli ID')
+    expect(kindLabel('address')).toBe('Address')
+    expect(kindLabel('something-new')).toBe('something-new')
+  })
+})
+
+describe('toFindingRows', () => {
+  const text = [
+    {
+      content: 'Dana Levi, ID 039337423, card 4111 1111 1111 1111',
+      charStart: 1000,
+    },
+  ]
+  const finding = (f: Partial<StoredFinding>): StoredFinding => ({
+    kind: 'name',
+    severity: 'medium',
+    detector: 'model',
+    confidence: 0.9,
+    pageNum: 1,
+    charStart: 1000,
+    charEnd: 1009,
+    ...f,
+  })
+
+  it('lists high severity first, then in text order, with masked values', () => {
+    const rows = toFindingRows(
+      [
+        finding({}),
+        finding({
+          kind: 'payment-card',
+          severity: 'high',
+          detector: 'checksum',
+          confidence: null,
+          charStart: 1030,
+          charEnd: 1049,
+        }),
+        finding({
+          kind: 'israeli-id',
+          severity: 'high',
+          detector: 'checksum',
+          confidence: null,
+          charStart: 1014,
+          charEnd: 1023,
+        }),
+      ],
+      text
+    )
+    expect(rows).toEqual([
+      {
+        kind: 'israeli-id',
+        label: 'Israeli ID',
+        severity: 'high',
+        pageNum: 1,
+        masked: `0${'•'.repeat(7)}3`,
+        evidence: 'checksum ✓',
+      },
+      {
+        kind: 'payment-card',
+        label: 'Card number',
+        severity: 'high',
+        pageNum: 1,
+        masked: `4${'•'.repeat(8)}1`,
+        evidence: 'checksum ✓',
+      },
+      {
+        kind: 'name',
+        label: 'Name',
+        severity: 'medium',
+        pageNum: 1,
+        masked: `D${'•'.repeat(6)}i`,
+        evidence: 'model 0.90',
+      },
+    ])
+  })
+
+  it('shows no value when the text it pointed at is gone', () => {
+    expect(
+      toFindingRows([finding({ charStart: 5000, charEnd: 5009 })], text)[0]
+        .masked
+    ).toBeNull()
+  })
+})
+
+describe('backendOfModelFile', () => {
+  const models = [
+    { file: 'onnx/model.onnx', backend: 'webgpu' as const },
+    { file: 'onnx/model_quint8.onnx', backend: 'wasm' as const },
+  ]
+
+  it('looks the backend up in the declared models', () => {
+    expect(backendOfModelFile('onnx/model.onnx', models)).toBe('WebGPU')
+    expect(backendOfModelFile('onnx/model_quint8.onnx', models)).toBe('WASM')
+  })
+
+  it('says nothing for no model or a file no longer declared', () => {
+    expect(backendOfModelFile(null, models)).toBeNull()
+    expect(backendOfModelFile('onnx/old.onnx', models)).toBeNull()
+  })
+})
