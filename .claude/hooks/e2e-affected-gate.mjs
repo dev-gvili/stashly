@@ -37,6 +37,7 @@ const RULES = [
   [/^app\/.*(auth|sign-in|remembered)/i, ['auth']],
   [/^app\/.*settings/i, ['settings']],
   [/^app\/.*caption/i, ['image-caption']],
+  [/^app\/.*(tripwire|sensitiv|gliner|share-dialog)/i, ['tripwire']],
   [/^app\/.*(bucket|\/s3\.)/i, ['bucket-repair']],
   [/^app\/.*(header|filters)/i, ['header-responsive']],
   [/^app\/(\.server|routes\/api)\//, ['navigation']],
