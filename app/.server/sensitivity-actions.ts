@@ -146,6 +146,47 @@ export async function saveSensitiveScan(
 }
 
 /**
+ * Most chunks one scan reads: about 600,000 characters at the 1,500-character
+ * chunk size. A longer document is scanned this far and saved as `partial`.
+ */
+export const SENSITIVE_SCAN_MAX_CHUNKS = 400
+
+/**
+ * The indexed text a Tripwire scan reads: the item's `SearchChunk`s in order,
+ * with the text version to pass back to `saveSensitiveScan`. A finding's
+ * offset is `charStart` plus its offset within that chunk's `content`, so it
+ * maps back to the same place in the same chunk.
+ *
+ * Needs `read` on the item: it returns the text anyone who can open the file
+ * can already read.
+ *
+ * @returns `truncated` when the item has more than `maxChunks` chunks; the
+ *   scan of such an item is `partial`.
+ */
+export async function getSensitiveScanText(
+  userId: string,
+  itemId: string,
+  opts: { workspaceId?: string; maxChunks?: number } = {}
+) {
+  await assertItemAccess(userId, itemId, { workspaceId: opts.workspaceId })
+  const maxChunks = opts.maxChunks ?? SENSITIVE_SCAN_MAX_CHUNKS
+  const [rows, textUpdatedAt] = await Promise.all([
+    prisma.searchChunk.findMany({
+      where: { itemId },
+      orderBy: { ord: 'asc' },
+      take: maxChunks + 1,
+      select: { ord: true, content: true, pageNum: true, charStart: true },
+    }),
+    latestChunkWrite(prisma, itemId),
+  ])
+  return {
+    textUpdatedAt,
+    truncated: rows.length > maxChunks,
+    chunks: rows.slice(0, maxChunks),
+  }
+}
+
+/**
  * An item's stored scan with its findings in text order, or `scan: null` when
  * it hasn't been scanned since its text last changed: show "not scanned yet",
  * never a clean result. `textUpdatedAt` is what a new scan passes back to

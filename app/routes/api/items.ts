@@ -33,7 +33,11 @@ import {
   saveMediaMetadata,
   setSearchChunkVectors,
 } from '@/services/search-actions'
-import { getSensitiveScan, saveSensitiveScan } from '@/services/sensitivity-actions'
+import {
+  getSensitiveScan,
+  getSensitiveScanText,
+  saveSensitiveScan,
+} from '@/services/sensitivity-actions'
 import { rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
 import { toTrashRedirectUrl } from '@/utils/trash-urls'
 import { clampPendingLimit } from '@/utils/embedding-backfill'
@@ -91,6 +95,22 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     }
     try {
       return data(await getSensitiveScan(user.id, itemId))
+    } catch (e) {
+      const err = toErrorInfo(e)
+      return data({ error: err.message }, { status: err.status ?? 500 })
+    }
+  }
+
+  // The indexed text a Tripwire scan reads, in chunk order, with the text
+  // version to pass back to `save_sensitive_scan`. Same access as opening
+  // the file.
+  if (intent === 'sensitive_scan_text') {
+    const itemId = url.searchParams.get('itemId')
+    if (!itemId) {
+      return data({ error: 'itemId is required' }, { status: 400 })
+    }
+    try {
+      return data(await getSensitiveScanText(user.id, itemId))
     } catch (e) {
       const err = toErrorInfo(e)
       return data({ error: err.message }, { status: err.status ?? 500 })

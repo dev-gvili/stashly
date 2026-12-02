@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { prisma } from '@/services/db'
 import {
   getSensitiveScan,
+  getSensitiveScanText,
   saveSensitiveScan,
   type SaveSensitiveScanInput,
 } from '@/services/sensitivity-actions'
@@ -307,5 +308,64 @@ describe('a change to the indexed text drops the scan', () => {
     await prisma.searchChunk.deleteMany({ where: { itemId } })
     await prisma.item.delete({ where: { id: itemId } })
     expect(await prisma.sensitiveScan.count({ where: { itemId } })).toBe(0)
+  })
+})
+
+describe('getSensitiveScanText', () => {
+  it("returns the item's chunks in order with the text version a save needs", async () => {
+    const itemId = await makeItemWithText()
+    await prisma.searchChunk.create({
+      data: {
+        id: uid('SearchChunk'),
+        itemId,
+        ord: 1,
+        content: 'second chunk',
+        pageNum: 2,
+        charStart: 43,
+        charEnd: 55,
+      },
+    })
+    const text = await getSensitiveScanText(ownerId, itemId)
+    expect(text.truncated).toBe(false)
+    expect(
+      text.chunks.map((c) => [c.ord, c.content, c.pageNum, c.charStart])
+    ).toEqual([
+      [0, 'ID 039337423, IBAN IL620108000000099999999', null, 0],
+      [1, 'second chunk', 2, 43],
+    ])
+    expect(text.textUpdatedAt).toBe(
+      (await getSensitiveScan(ownerId, itemId)).textUpdatedAt
+    )
+    // The version it hands out is accepted by a save.
+    await expect(
+      saveSensitiveScan(ownerId, {
+        ...(await scanOf(itemId)),
+        textUpdatedAt: text.textUpdatedAt,
+      })
+    ).resolves.toMatchObject({ findingCount: 2 })
+  })
+
+  it('says when the text was cut at the chunk limit', async () => {
+    const itemId = await makeItemWithText()
+    await prisma.searchChunk.create({
+      data: {
+        id: uid('SearchChunk'),
+        itemId,
+        ord: 1,
+        content: 'more',
+        charStart: 43,
+        charEnd: 47,
+      },
+    })
+    const text = await getSensitiveScanText(ownerId, itemId, { maxChunks: 1 })
+    expect(text.truncated).toBe(true)
+    expect(text.chunks).toHaveLength(1)
+  })
+
+  it('refuses a user with no access to the item', async () => {
+    const itemId = await makeItemWithText()
+    await expect(
+      getSensitiveScanText(strangerId, itemId)
+    ).rejects.toMatchObject(FORBIDDEN)
   })
 })
