@@ -1,6 +1,6 @@
 /**
  * Scanned-PDF OCR: a PDF with no text layer is read page by page in the browser
- * (PaddleOCR by default, GLM-OCR for low-confidence pages) and each page's text
+ * (PaddleOCR by default, Tesseract for low-confidence pages) and each page's text
  * is saved and indexed for search. Runs in the indexing queue's deferred lane.
  *
  * Switched off by Settings → AI & privacy → "Read PDFs for search" (`index`).

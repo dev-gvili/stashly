@@ -3,11 +3,12 @@
  *
  * The default OCR engine. Two small models read a page: a detector finds the
  * text lines, a recognizer reads each one. About 31 MB together, against
- * GLM-OCR's 623 MB, and each call is short.
+ * the 623 MB of GLM-OCR it replaced, and each call is short.
  *
  * Its recognizer covers Chinese, Japanese, English and Latin scripts, not
  * Hebrew. The caller compares {@link PaddlePage.confidence} with
- * {@link PADDLE_FALLBACK_BELOW} and re-reads doubtful pages with GLM-OCR.
+ * {@link PADDLE_FALLBACK_BELOW} and re-reads doubtful pages with Tesseract
+ * (`tesseract-ocr.ai.ts`).
  *
  * The models run in `paddle-ocr.worker.ts`; this is its main-thread client.
  * Each page is one job on the shared AI queue that waits for the worker's
@@ -20,21 +21,22 @@ import type { PaddlePage, PaddleRequest, PaddleResponse, PageTiming } from './pa
 
 /**
  * Pixel budget for a page render. Recognition reads line crops from the full
- * render, so it gets more pixels than GLM-OCR's 1.0M: about A4 at 150 dpi.
+ * render, so it gets more pixels than the vision models' 1.0M: about A4 at 150 dpi.
  * Not tuned yet; overridable with `stashly:ocr-max-pixels`.
  */
 export const PADDLE_MAX_PIXELS = 2_000_000
 
 /**
- * Page confidence below which the caller re-reads the page with GLM-OCR.
+ * Page confidence below which the caller re-reads the page with Tesseract.
  *
  * Measured 31 Oct 2026 with `pageConfidence` as it is now: 27 real English
  * scan pages (two PDFs) scored 0.92–0.997, the lowest a cover full of icons;
  * synthetic Hebrew pages 0.649 (Arial) and 0 (David, nothing read); Hebrew
  * mixed with Latin and digits 0.868. Set midway between 0.868 and 0.92.
  *
- * A misrouted page is not free: GLM-OCR has reset the GPU (Windows TDR) on
- * this machine's NVIDIA Turing twice. Each page logs its confidence.
+ * A misrouted page now costs CPU time in Tesseract. With GLM-OCR, the model
+ * it replaced, it cost a GPU reset (Windows TDR) on this machine's NVIDIA
+ * Turing, repeatedly. Each page logs its confidence.
  */
 export const PADDLE_FALLBACK_BELOW = 0.89
 

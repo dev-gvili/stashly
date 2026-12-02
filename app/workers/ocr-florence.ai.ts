@@ -1,10 +1,9 @@
 /**
  * Browser-side OCR via `onnx-community/Florence-2-base-ft` on WebGPU.
  *
- * A second, independent implementation of the same job `ocr.ai.ts` does with
- * GLM-OCR, kept side by side so the two can be measured against each other on
- * real documents rather than argued about from model cards. Neither imports
- * the other; `app/utils/ocr-compare.ts` drives both.
+ * English-only, selectable with `stashly:ocr-engine=florence`. It was built
+ * to be measured against GLM-OCR on real documents (GLM-OCR was removed on
+ * 2 Dec 2026 for resetting the GPU); the comparison below is that history.
  *
  * **Measured, and it lost — do not adopt this without re-reading why.**
  *
@@ -43,7 +42,6 @@
  *   2. Decoding must keep special tokens (`skip_special_tokens: false`);
  *      `post_process_generation` parses them to extract the task's answer.
  *
- * @see app/workers/ocr.ai.ts — the GLM-OCR implementation this is compared to
  */
 import {
   AutoProcessor,
@@ -58,7 +56,7 @@ const MODEL_ID = 'onnx-community/Florence-2-base-ft'
 /** Florence-2's native transcription task token. */
 const OCR_TASK = '<OCR>'
 
-/** Pages sent through the model per document. Matches `ocr.ai.ts` for fairness. */
+/** Pages sent through the model per document. */
 export const FLORENCE_MAX_PAGES = 15
 
 /** Cap on characters kept per page, mirroring `extractPdfText`'s budget. */
@@ -216,7 +214,7 @@ export function ocrImageFlorence(
 /**
  * Transcribe rendered pages in order.
  *
- * Mirrors `ocrPages` in `ocr.ai.ts` so the two are measured on equal terms:
+ * Reads the pages one at a time on the shared queue:
  * the model is loaded once up front (a failure aborts rather than retrying per
  * page), each page is a separate `'background'` queue job so an interactive
  * search can jump ahead, and pages are joined the same way `extractPdfText`

@@ -244,6 +244,7 @@
 | 100 | ~~Raw SQL compares and stamps `timestamp` columns in local time~~ | 20 | Resolved 2026-11-16 (`773b3d6`, `9ac4296`): share expiry and chunk stamps use UTC now; tests. No sweep of the other `NOW()` sites | — |
 | 101 | ~~A NUL character in extracted text stops a file being indexed~~ | 20 | Resolved 2026-11-12 (`11a8aeb`): NULs stripped at the three entry points; tests | — |
 | 102 | ~~The embedding worker keeps a failed model load and a lost device~~ | 20 | Resolved 2026-11-15 (`fa2e0e2`): model in `createModelCache`; 3 of 6 new cases red first | — |
+| 103 | OCR picks its fallback engine by recognizer confidence, not by language | 16 | Open: needs a language-detection model to route pages | — |
 
 Items marked *TASKS.md* are already root-caused in your backlog; this register scores them alongside new findings so they can be sequenced together.
 
@@ -353,6 +354,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 100 | ~~Raw SQL compares and stamps `timestamp` columns in local time~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 16 Nov |
 | 101 | ~~A NUL character in extracted text stops a file being indexed~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 12 Nov |
 | 102 | ~~The embedding worker keeps a failed model load and a lost device~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 15 Nov |
+| 103 | OCR picks its fallback engine by recognizer confidence, not by language | Architecture | 2 | 2 | 2 | **16** (Low) | 1–2 days | Open |
 
 ## Details
 
@@ -1741,6 +1743,14 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Evidence:** `embedding.worker.ts` cached its pipeline promise once and never cleared it, so a rejected load (a network blip during the download) failed every later embed until the 60 s idle release ended the worker, and a lost device kept the dead model.
 - **Fix:** the worker keeps its model in `createModelCache` from `ai-queue.ts`, as GLM-OCR and Florence-2 do: a failed load is forgotten and retried, and a lost-device error drops and disposes the model.
 - **Status 2026-11-15: resolved** (`fa2e0e2`). `embedding-worker.test.ts` runs the worker module with transformers.js mocked; 3 of its 6 cases fail before.
+
+### 103. OCR picks its fallback engine by recognizer confidence, not by language
+
+*Architecture debt · Impact 2 · Risk 2 · Effort 2 → **16** · est. 1–2 days · source: owner, 2 Dec*
+
+- **Evidence:** `streamOcrPdf` sends a page to Tesseract (Hebrew + English) when PaddleOCR reads it below `PADDLE_FALLBACK_BELOW` (0.89). A low score is a proxy for "a script Paddle has no characters for": it also sends a degraded English scan to Tesseract, and it would miss a Hebrew page that Paddle happens to misread confidently. Measured 2 Dec on a real 2-page Hebrew scan: Paddle 0.71 and 0.69, Tesseract 0.87 and 0.88.
+- **Fix:** detect the page's language or script with a model, as the AI pipeline machine does elsewhere, and pick the engine from that; keep the confidence check only as a fallback.
+- **Status 2026-12-02: open** (owner: "in the future we will need to replace this logic with a real language detection model").
 
 ## Changes since the audit
 
