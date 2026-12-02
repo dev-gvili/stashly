@@ -15,6 +15,9 @@ model UserPreference {
   aiTranscribeVideo Boolean @default(true) // Whisper on video soundtracks
   aiCaption         Boolean @default(true) // Image captions (no captioning pipeline yet)
   aiIndex           Boolean @default(true) // PDF OCR into the search index
+  // Tripwire's model scan of new uploads for sensitive data. Off by default:
+  // turning it on downloads a 181 MB model (docs/tripwire-spike.md).
+  aiShareScan       Boolean @default(false)
 
   updatedAt DateTime @updatedAt
 }

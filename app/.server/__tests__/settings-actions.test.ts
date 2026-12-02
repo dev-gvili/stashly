@@ -107,6 +107,7 @@ describe('connected accounts and preferences (database)', () => {
       transcribeVideo: true,
       caption: true,
       index: false,
+      shareScan: false,
     })
   })
 })

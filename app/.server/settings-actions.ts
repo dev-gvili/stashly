@@ -218,6 +218,7 @@ export const AI_PREF_COLUMNS = {
   transcribeVideo: 'aiTranscribeVideo',
   caption: 'aiCaption',
   index: 'aiIndex',
+  shareScan: 'aiShareScan',
 } as const
 
 export type NotificationPrefKey = keyof typeof NOTIFICATION_PREF_COLUMNS
@@ -236,6 +237,7 @@ export const PREFERENCE_DEFAULTS: Record<PrefColumn, boolean> = {
   aiTranscribeVideo: true,
   aiCaption: true,
   aiIndex: true,
+  aiShareScan: false,
 }
 
 async function readPreferenceRow(userId: string) {

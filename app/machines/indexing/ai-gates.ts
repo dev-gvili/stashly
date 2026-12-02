@@ -7,16 +7,25 @@
  * Two gate a pipeline today, both in `indexing-queue.machine.ts`: `index`
  * (scanned-PDF OCR) and `caption` (image captions, `caption.machine.ts`).
  * Uploads run no Whisper yet, so `transcribe` (audio) and `transcribeVideo`
- * are stored for when they do.
+ * are stored for when they do. `shareScan` gates Tripwire's model scan of new
+ * uploads (the registry feature in `app/ai/features/tripwire/`); it starts off,
+ * because turning it on downloads the model.
  */
 export interface AiGates {
   transcribe: boolean
   transcribeVideo: boolean
   caption: boolean
   index: boolean
+  shareScan: boolean
 }
 
-let gates: AiGates = { transcribe: true, transcribeVideo: true, caption: true, index: true }
+let gates: AiGates = {
+  transcribe: true,
+  transcribeVideo: true,
+  caption: true,
+  index: true,
+  shareScan: false,
+}
 
 export function getAiGates(): Readonly<AiGates> {
   return gates

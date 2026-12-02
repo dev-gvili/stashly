@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineAiFeature, toFeatureResult, type AiFeature, type AiFeatureTarget } from '../feature'
 import { createRegistry, featureJobKey, manualFeatures, selectFeatures, shareFeatures } from '../registry'
 
-const gatesOn = { transcribe: true, transcribeVideo: true, caption: true, index: true }
+const gatesOn = { transcribe: true, transcribeVideo: true, caption: true, index: true, shareScan: true }
 
 const target = (overrides: Partial<AiFeatureTarget> = {}): AiFeatureTarget => ({
   itemId: 'item-1',

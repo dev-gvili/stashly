@@ -3,6 +3,7 @@ import {
   AiAudioTranscriptionVector,
   AiImageCaptionVector,
   AiOcrVector,
+  AiShareScanVector,
   AiVideoTranscriptionVector,
 } from '@/components/states/vectors/ai-vectors'
 import { setAiGates } from '@/machines/indexing/ai-gates'
@@ -42,6 +43,12 @@ const ROWS = [
     visual: <AiOcrVector className={VECTOR} />,
     label: 'Read PDFs for search',
     description: 'Page-by-page OCR into your search index',
+  },
+  {
+    key: 'shareScan',
+    visual: <AiShareScanVector className={VECTOR} />,
+    label: 'Scan before sharing',
+    description: 'Flags names, ID numbers and keys in new uploads. Downloads a 181 MB model',
   },
 ] as const
 

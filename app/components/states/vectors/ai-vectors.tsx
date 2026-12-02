@@ -2,12 +2,12 @@ import { cn } from '@/utils/styles'
 
 /**
  * Animated vectors for the in-browser AI pipelines (Whisper transcription,
- * PDF OCR, image captions), drawn on a 144×96 canvas: a source on the left,
+ * PDF OCR, image captions, the pre-share scan), drawn on a 144×96 canvas: a source on the left,
  * a dashed stream, and the extracted result on the right. Colours come from
  * the theme classes and every animation is `motion-safe:`, so reduced motion
  * shows the still frame. Size them with `className`.
  *
- * Layout shared by all four: the left object starts at x=20 (a whole-vector
+ * Layout shared by all of them: the left object starts at x=20 (a whole-vector
  * translate where its drawing starts elsewhere) and an 18-unit gap, holding a
  * centred 12-unit stream, separates it from the result on the right.
  */
@@ -308,6 +308,96 @@ export function AiOcrVector({ className }: AiVectorProps) {
         />
         <path
           d="M104 36H115M104 41H113M85 51H115M85 57H111M85 63H103"
+          className="stroke-foreground"
+          strokeOpacity="0.82"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <SparkBadge
+          x={112}
+          y={16}
+          size={16}
+          spark="M120 19.5L121.4 22.6L124.5 24L121.4 25.4L120 28.5L118.6 25.4L115.5 24L118.6 22.6L120 19.5Z"
+        />
+      </g>
+    </svg>
+  )
+}
+
+/**
+ * A document with one value marked as found, streaming into a findings card
+ * under a shield: Tripwire's pre-share scan.
+ */
+export function AiShareScanVector({ className }: AiVectorProps) {
+  return (
+    <svg
+      viewBox="0 0 144 96"
+      fill="none"
+      aria-hidden
+      className={cn(SVG_CLASS, className)}
+    >
+      <g transform="translate(-2 0)">
+        <rect
+          x="22"
+          y="25"
+          width="38"
+          height="46"
+          rx="6"
+          className="fill-card stroke-foreground"
+          strokeOpacity="0.85"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M28 34H52M28 40H47M28 57H50M28 63H43"
+          className="stroke-muted-foreground"
+          strokeOpacity="0.65"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        <rect
+          x="27"
+          y="45.5"
+          width="19"
+          height="6"
+          rx="1.5"
+          className="fill-primary stroke-primary motion-safe:animate-stashly-slot"
+          fillOpacity="0.22"
+          strokeWidth="1.25"
+        />
+        <g className="motion-safe:animate-stashly-doc-scan">
+          <path
+            d="M19 32H63"
+            className="stroke-primary"
+            strokeWidth="1.75"
+            strokeLinecap="round"
+          />
+        </g>
+        <Stream d="M63 48H75" />
+        <rect
+          x="78"
+          y="25"
+          width="44"
+          height="46"
+          rx="7"
+          className="fill-card stroke-foreground"
+          strokeOpacity="0.85"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M92 35L100 38V45C100 50.5 96.6 54.6 92 56.5C87.4 54.6 84 50.5 84 45V38L92 35Z"
+          className="fill-primary stroke-primary"
+          fillOpacity="0.22"
+          strokeWidth="1.35"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M92 40.5V46.5M92 50.2V50.3"
+          className="stroke-primary"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M104 39H115M104 45H112M104 51H114M85 62H111"
           className="stroke-foreground"
           strokeOpacity="0.82"
           strokeWidth="1.5"
