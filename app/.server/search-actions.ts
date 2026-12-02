@@ -422,7 +422,11 @@ export async function appendSearchPage(
 
   if (rows.length === 0) return []
 
-  await prisma.searchChunk.createMany({ data: rows })
+  // The item's text grew, so a Tripwire scan of it no longer covers all of it.
+  await prisma.$transaction([
+    prisma.searchChunk.createMany({ data: rows }),
+    prisma.sensitiveScan.deleteMany({ where: { itemId } }),
+  ])
 
   track(
     'ocr_page_saved',
@@ -515,6 +519,8 @@ export async function saveImageCaption(
       charEnd: chunk.charEnd,
     }))
     if (rows.length > 0) await tx.searchChunk.createMany({ data: rows })
+    // The text a Tripwire scan read has changed: drop the scan with its findings.
+    await tx.sensitiveScan.deleteMany({ where: { itemId } })
 
     const existing = await tx.search.findUnique({ where: { itemId }, select: { content: true } })
     if (!existing) {
@@ -1072,6 +1078,8 @@ export async function upsertSearchChunks(
   await prisma.$transaction([
     prisma.searchChunk.deleteMany({ where: { itemId } }),
     prisma.searchChunk.createMany({ data: rows }),
+    // Finding offsets point into the old chunks: drop the Tripwire scan too.
+    prisma.sensitiveScan.deleteMany({ where: { itemId } }),
   ])
 
   return rows.map((r) => ({ id: r.id, ord: r.ord, content: r.content }))

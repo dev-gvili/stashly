@@ -25,11 +25,15 @@
  * or listing shows the description, only the file page, which reads it when
  * it opens. Revalidating would re-run every loader once per captioned image
  * of an upload to change nothing on screen.
+ *
+ * `save_sensitive_scan` stores Tripwire findings, which only the share dialog
+ * reads, through its own request.
  */
 const SEARCH_INDEX_INTENTS: ReadonlySet<string> = new Set([
   'save_ocr_page',
   'save_search_chunk_embeddings',
   'save_image_caption',
+  'save_sensitive_scan',
 ])
 
 /**

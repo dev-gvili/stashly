@@ -887,6 +887,8 @@ export const StashlyPrefixMap = {
   Quota: 'qot',
   Search: 'srch',
   SearchChunk: 'schk',
+  SensitiveScan: 'sscn',
+  SensitiveFinding: 'sfnd',
   Session: 'sess',
   ShareLink: 'sl',
   StoragePlan: 'sp',

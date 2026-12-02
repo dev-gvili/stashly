@@ -1,0 +1,45 @@
+/// One Tripwire scan of an item's stored text (docs/local-ai-features.md,
+/// feature 1). Its existence is what separates "scanned, nothing found" from
+/// "not scanned yet": no row means not scanned, and the share dialog says so
+/// rather than showing a clean result. Deleted with its findings whenever the
+/// item's SearchChunk rows change (search-actions.ts), because the offsets
+/// below point into that text.
+model SensitiveScan {
+  id               String             @id
+  itemId           String             @unique
+  item             Item               @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// The pinned model file behind the model findings (AiModelSpec). All three
+  /// are null when only the deterministic detectors ran.
+  modelRepo        String?
+  modelRevision    String?
+  modelFile        String?
+  /// Bumped when app/utils/sensitive-detectors.ts changes, to re-scan selectively.
+  detectorsVersion Int
+  /// complete | partial (a chunk failed or the time budget ran out)
+  status           String
+  chunksScanned    Int
+  scannedAt        DateTime           @default(now())
+  findings         SensitiveFinding[]
+}
+
+/// One sensitive value found in an item. Offsets only, never the value, so
+/// the table can't become a second copy of a secret. Offsets are in the same
+/// space as SearchChunk.charStart/charEnd.
+model SensitiveFinding {
+  id         String        @id
+  scanId     String
+  scan       SensitiveScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  /// A detector kind ('payment-card', 'israeli-id', …) or a model label ('name', 'location address')
+  kind       String
+  /// high | medium
+  severity   String
+  /// checksum | pattern | entropy | model
+  detector   String
+  /// The model's score. Null for checksum, pattern and entropy findings, which have none.
+  confidence Float?
+  pageNum    Int?
+  charStart  Int
+  charEnd    Int
+
+  @@index([scanId])
+}

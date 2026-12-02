@@ -195,6 +195,47 @@ export const createUploadItemFields = z.object({
   uploadId: z.string(),
 })
 
+/** How a Tripwire scan ended: every chunk read, or some skipped (a failure or the time budget). */
+export const sensitiveScanStatus = z.enum(['complete', 'partial'])
+export type SensitiveScanStatus = z.infer<typeof sensitiveScanStatus>
+
+/**
+ * One finding as the browser reports it: offsets into the item's indexed text,
+ * never the value. `confidence` is the model's score and only model findings
+ * have one; `kind` is a detector kind or a model label, so it is free text
+ * within a length limit.
+ */
+export const sensitiveFindingInput = z.object({
+  kind: z.string().min(1).max(64),
+  severity: z.enum(['high', 'medium']),
+  detector: z.enum(['checksum', 'pattern', 'entropy', 'model']),
+  confidence: z.number().min(0).max(1).optional(),
+  pageNum: z.number().int().positive().optional(),
+  charStart: z.number().int().nonnegative(),
+  charEnd: z.number().int().positive(),
+})
+export type SensitiveFindingInput = z.infer<typeof sensitiveFindingInput>
+
+/**
+ * Most findings one scan may store. A document past this is drowning in
+ * matches and the first ones say enough; the cap keeps one request from
+ * writing an unbounded number of rows.
+ */
+export const SENSITIVE_FINDINGS_MAX = 2000
+
+/** The `findings` form field: JSON-encoded `SensitiveFindingInput[]`. */
+export const sensitiveFindingsField = z
+  .string()
+  .transform((text, ctx) => {
+    try {
+      return JSON.parse(text) as unknown
+    } catch {
+      ctx.addIssue({ code: 'custom', message: 'findings must be JSON' })
+      return z.NEVER
+    }
+  })
+  .pipe(z.array(sensitiveFindingInput).max(SENSITIVE_FINDINGS_MAX))
+
 export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
   itemSchema,
   itemsSchema,
@@ -359,6 +400,22 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     caption: toUserText(z.string().min(1).max(CAPTION_MAX_CHARS)),
     // How long the caption took in the browser, for the analytics event.
     durationMs: z.coerce.number().nonnegative().optional(),
+  }),
+  z.object({
+    // A finished Tripwire scan of an item's indexed text, replacing any
+    // earlier one (`saveSensitiveScan`). `textUpdatedAt` is what
+    // `intent=sensitive_scan` reported before the scan; the save is refused
+    // (409) when the text changed since. The model fields come all or none.
+    intent: z.literal('save_sensitive_scan'),
+    itemId: z.string().nonempty(),
+    status: sensitiveScanStatus,
+    chunksScanned: z.coerce.number().int().nonnegative(),
+    detectorsVersion: z.coerce.number().int().positive(),
+    modelRepo: z.string().min(1).optional(),
+    modelRevision: z.string().min(1).optional(),
+    modelFile: z.string().min(1).optional(),
+    textUpdatedAt: z.string().min(1).optional(),
+    findings: sensitiveFindingsField,
   }),
   z.object({
     intent: z.literal('save_search_chunk_embeddings'),

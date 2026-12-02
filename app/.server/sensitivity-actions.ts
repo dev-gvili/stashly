@@ -1,0 +1,191 @@
+/**
+ * Tripwire's stored results: one `SensitiveScan` per item with its findings
+ * (prisma/models/sensitive.prisma). The scanning itself runs in the browser
+ * (app/utils/sensitive-detectors.ts plus the GLiNER feature); this file only
+ * saves and reads what it found, with the permission checks.
+ *
+ * A finding is offsets into the item's indexed text, never the value. A scan
+ * is dropped whenever that text changes (search-actions.ts), so a stored scan
+ * always describes the text that is there now.
+ */
+import { prisma } from '@/services/db'
+import { track } from '@/services/vinktar'
+import { assertItemAccess } from '@/services/permission-actions'
+import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
+import { getPrefixForModel, toObjectId } from '@/utils/converters'
+import type {
+  SensitiveFindingInput,
+  SensitiveScanStatus,
+} from '@/schemas/api.schemas'
+
+export interface SaveSensitiveScanInput {
+  itemId: string
+  status: SensitiveScanStatus
+  chunksScanned: number
+  detectorsVersion: number
+  /** All three or none: the pinned model behind the model findings (AiModelSpec). */
+  model?: { repo: string; revision: string; file: string }
+  /**
+   * The newest `SearchChunk.updatedAt` of the text that was scanned, as
+   * `getSensitiveScan` reported it (null when the item had no chunks). The
+   * save is refused when the text has changed since, so offsets never point
+   * into text that is gone.
+   */
+  textUpdatedAt: string | null
+  findings: SensitiveFindingInput[]
+}
+
+/** The newest chunk write for an item, as ISO text; null when it has none. */
+async function latestChunkWrite(
+  client: Pick<typeof prisma, 'searchChunk'>,
+  itemId: string
+): Promise<string | null> {
+  const { _max } = await client.searchChunk.aggregate({
+    where: { itemId },
+    _max: { updatedAt: true },
+  })
+  return _max.updatedAt?.toISOString() ?? null
+}
+
+/**
+ * Stores a finished scan of an item, replacing any earlier one.
+ *
+ * Needs `write` on the item, like every index write (`appendSearchPage`): a
+ * scan result is part of the item's derived data.
+ *
+ * @throws StashlyError CONFLICT (409) if the item's text changed after it was
+ *   read for scanning; scan it again.
+ * @throws StashlyError INVALID_INPUT (400) for a finding whose offsets are
+ *   empty or reversed.
+ *
+ * @example
+ * await saveSensitiveScan(userId, {
+ *   itemId, status: 'complete', chunksScanned: 12, detectorsVersion: 1,
+ *   textUpdatedAt, findings: [{ kind: 'iban', severity: 'high', detector: 'checksum', charStart: 40, charEnd: 63 }],
+ * })
+ */
+export async function saveSensitiveScan(
+  userId: string,
+  input: SaveSensitiveScanInput,
+  opts: { workspaceId?: string } = {}
+): Promise<{ scanId: string; findingCount: number }> {
+  const { itemId, findings } = input
+  await assertItemAccess(userId, itemId, {
+    role: 'write',
+    workspaceId: opts.workspaceId,
+  })
+
+  for (const finding of findings) {
+    if (finding.charEnd <= finding.charStart) {
+      throw new StashlyError(
+        StashlyErrorCode.INVALID_INPUT,
+        `A finding must end after it starts (${finding.charStart}..${finding.charEnd}).`
+      )
+    }
+  }
+
+  const scanId = toObjectId(getPrefixForModel('SensitiveScan'))
+
+  await prisma.$transaction(async (tx) => {
+    // Checked inside the transaction so a re-index can't slip in between the
+    // check and the write and leave this scan describing old text.
+    if ((await latestChunkWrite(tx, itemId)) !== input.textUpdatedAt) {
+      throw new StashlyError(
+        StashlyErrorCode.CONFLICT,
+        "The item's text changed after it was scanned. Scan it again."
+      )
+    }
+    // Replaces the earlier scan; its findings go with it (ON DELETE CASCADE).
+    await tx.sensitiveScan.deleteMany({ where: { itemId } })
+    await tx.sensitiveScan.create({
+      data: {
+        id: scanId,
+        itemId,
+        modelRepo: input.model?.repo ?? null,
+        modelRevision: input.model?.revision ?? null,
+        modelFile: input.model?.file ?? null,
+        detectorsVersion: input.detectorsVersion,
+        status: input.status,
+        chunksScanned: input.chunksScanned,
+        findings: {
+          createMany: {
+            data: findings.map((finding) => ({
+              id: toObjectId(getPrefixForModel('SensitiveFinding')),
+              kind: finding.kind,
+              severity: finding.severity,
+              detector: finding.detector,
+              confidence: finding.confidence ?? null,
+              pageNum: finding.pageNum ?? null,
+              charStart: finding.charStart,
+              charEnd: finding.charEnd,
+            })),
+          },
+        },
+      },
+    })
+  })
+
+  // After the commit, so a refused or rolled-back save is never counted.
+  // Shape only: kinds and counts, never a value or an offset.
+  track(
+    'sensitive_scan_saved',
+    {
+      item_id: itemId,
+      status: input.status,
+      chunks_scanned: input.chunksScanned,
+      finding_count: findings.length,
+      high_count: findings.filter((f) => f.severity === 'high').length,
+      medium_count: findings.filter((f) => f.severity === 'medium').length,
+      model_used: input.model !== undefined,
+      detectors_version: input.detectorsVersion,
+    },
+    { userId }
+  )
+
+  return { scanId, findingCount: findings.length }
+}
+
+/**
+ * An item's stored scan with its findings in text order, or `scan: null` when
+ * it hasn't been scanned since its text last changed: show "not scanned yet",
+ * never a clean result. `textUpdatedAt` is what a new scan passes back to
+ * `saveSensitiveScan`.
+ *
+ * Needs `read` on the item.
+ */
+export async function getSensitiveScan(
+  userId: string,
+  itemId: string,
+  opts: { workspaceId?: string } = {}
+) {
+  await assertItemAccess(userId, itemId, { workspaceId: opts.workspaceId })
+  const [scan, textUpdatedAt] = await Promise.all([
+    prisma.sensitiveScan.findUnique({
+      where: { itemId },
+      select: {
+        id: true,
+        status: true,
+        chunksScanned: true,
+        detectorsVersion: true,
+        modelRepo: true,
+        modelRevision: true,
+        modelFile: true,
+        scannedAt: true,
+        findings: {
+          orderBy: { charStart: 'asc' },
+          select: {
+            kind: true,
+            severity: true,
+            detector: true,
+            confidence: true,
+            pageNum: true,
+            charStart: true,
+            charEnd: true,
+          },
+        },
+      },
+    }),
+    latestChunkWrite(prisma, itemId),
+  ])
+  return { scan, textUpdatedAt }
+}

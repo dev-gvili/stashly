@@ -13,6 +13,13 @@
  * displays findings must not become a second copy of the secret.
  */
 
+/**
+ * Version of these detectors, stored on every scan. Bump it when a detector
+ * is added or changes what it finds, so scans made by an older version can
+ * be found and re-run.
+ */
+export const SENSITIVE_DETECTORS_VERSION = 1
+
 export type SensitiveKind =
   | 'payment-card'
   | 'israeli-id'

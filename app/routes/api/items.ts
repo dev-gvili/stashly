@@ -33,6 +33,7 @@ import {
   saveMediaMetadata,
   setSearchChunkVectors,
 } from '@/services/search-actions'
+import { getSensitiveScan, saveSensitiveScan } from '@/services/sensitivity-actions'
 import { rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
 import { toTrashRedirectUrl } from '@/utils/trash-urls'
 import { clampPendingLimit } from '@/utils/embedding-backfill'
@@ -78,6 +79,22 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     const limit = clampPendingLimit(url.searchParams.get('limit'))
     const chunks = await findUnembeddedChunks(user.id, limit)
     return data({ chunks })
+  }
+
+  // An item's stored Tripwire scan, or `scan: null` when it hasn't been
+  // scanned since its text last changed. `textUpdatedAt` goes back with
+  // `save_sensitive_scan` so a scan of text that has since changed is refused.
+  if (intent === 'sensitive_scan') {
+    const itemId = url.searchParams.get('itemId')
+    if (!itemId) {
+      return data({ error: 'itemId is required' }, { status: 400 })
+    }
+    try {
+      return data(await getSensitiveScan(user.id, itemId))
+    } catch (e) {
+      const err = toErrorInfo(e)
+      return data({ error: err.message }, { status: err.status ?? 500 })
+    }
   }
 
   // Video and audio files that were never given metadata (the in-tab step did
@@ -438,6 +455,37 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           text: parsedData.text,
         })
         return data({ success: true, chunks })
+      } catch (e) {
+        const err = toErrorInfo(e)
+        return data(
+          { success: false, error: err.message },
+          { status: err.status ?? 500 }
+        )
+      }
+    }
+    case 'save_sensitive_scan': {
+      try {
+        const { modelRepo, modelRevision, modelFile } = parsedData
+        const modelFields = [modelRepo, modelRevision, modelFile].filter(Boolean).length
+        if (modelFields !== 0 && modelFields !== 3) {
+          return data(
+            { success: false, error: 'modelRepo, modelRevision and modelFile come together' },
+            { status: 400 }
+          )
+        }
+        const result = await saveSensitiveScan(user.id, {
+          itemId: parsedData.itemId,
+          status: parsedData.status,
+          chunksScanned: parsedData.chunksScanned,
+          detectorsVersion: parsedData.detectorsVersion,
+          model:
+            modelRepo && modelRevision && modelFile
+              ? { repo: modelRepo, revision: modelRevision, file: modelFile }
+              : undefined,
+          textUpdatedAt: parsedData.textUpdatedAt ?? null,
+          findings: parsedData.findings,
+        })
+        return data({ success: true, ...result })
       } catch (e) {
         const err = toErrorInfo(e)
         return data(
