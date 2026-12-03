@@ -94,7 +94,7 @@ describe('runTripwire', () => {
       itemId: 'item_1',
       status: 'complete',
       chunksScanned: 2,
-      detectorsVersion: 1,
+      detectorsVersion: 2,
       textVersion: 'v1',
       model: {
         repo: GPU_MODEL.repo,
@@ -120,11 +120,11 @@ describe('runTripwire', () => {
         charStart: 17,
         charEnd: 40,
       },
+      // The model found it too; the exact detector's finding is kept.
       {
         kind: 'phone',
         severity: 'medium',
-        detector: 'model',
-        confidence: 0.8,
+        detector: 'pattern',
         pageNum: 2,
         charStart: 1255,
         charEnd: 1267,
@@ -197,7 +197,7 @@ describe('runTripwire', () => {
     expect(deps.detect).not.toHaveBeenCalled()
     expect(result.outcome).toBe('scanned')
     expect(saved[0].model).toBeNull()
-    expect(saved[0].findings.map((f) => f.kind)).toEqual(['iban'])
+    expect(saved[0].findings.map((f) => f.kind)).toEqual(['iban', 'phone'])
   })
 
   it('saves what it has as partial when stopped mid-way', async () => {
@@ -216,7 +216,7 @@ describe('runTripwire', () => {
     expect(detect).toHaveBeenCalledTimes(1)
     expect(result.outcome).toBe('partial')
     expect(saved[0].status).toBe('partial')
-    expect(saved[0].findings.map((f) => f.kind)).toEqual(['name', 'iban'])
+    expect(saved[0].findings.map((f) => f.kind)).toEqual(['name', 'iban', 'phone'])
   })
 
   it('keeps the exact findings and saves partial when the model fails', async () => {
@@ -229,7 +229,7 @@ describe('runTripwire', () => {
     expect(result.outcome).toBe('partial')
     expect(onModelError).toHaveBeenCalledWith('item_1', expect.any(Error))
     expect(saved[0]).toMatchObject({ status: 'partial', model: null })
-    expect(saved[0].findings.map((f) => f.kind)).toEqual(['iban'])
+    expect(saved[0].findings.map((f) => f.kind)).toEqual(['iban', 'phone'])
   })
 
   it('falls back to exact detectors when no declared model runs in this browser', async () => {

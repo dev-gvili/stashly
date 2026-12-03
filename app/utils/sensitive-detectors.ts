@@ -5,7 +5,8 @@
  *
  * A model (GLiNER-PII) finds what has no fixed shape: names, addresses. What
  * has a shape or a checksum is found here, exactly and in microseconds: card
- * numbers (Luhn), Israeli ID numbers (check digit), IBANs (mod 97), cloud
+ * numbers (Luhn), Israeli ID numbers (check digit), IBANs (mod 97), Israeli
+ * phone numbers (their prefixes), cloud
  * credentials and private keys (their published prefixes), and secrets
  * assigned in code or config (high entropy after a key-like name).
  *
@@ -18,12 +19,13 @@
  * is added or changes what it finds, so scans made by an older version can
  * be found and re-run.
  */
-export const SENSITIVE_DETECTORS_VERSION = 1
+export const SENSITIVE_DETECTORS_VERSION = 2
 
 export type SensitiveKind =
   | 'payment-card'
   | 'israeli-id'
   | 'iban'
+  | 'phone'
   | 'private-key'
   | 'aws-access-key'
   | 'github-token'
@@ -193,6 +195,31 @@ function findIbans(text: string, out: SensitiveFinding[]): void {
   }
 }
 
+/**
+ * Israeli phone numbers. A mobile (05X) or VoIP (07X) number is ten digits
+ * and is taken bare or grouped. A landline (02, 03, 04, 08, 09) is nine
+ * digits, as many as an ID number or an order number, so it is taken only
+ * written as a phone: a separator after the area code (`03-1234567`).
+ * `+972` replaces the leading 0. The model also looks for phones, but it can
+ * score one low (or the OCR around it can confuse it); a number in one of
+ * these shapes is a phone whatever the text around it.
+ */
+const PHONE_CANDIDATE =
+  /(?<![\d+])(?:(?:\+972[\s-]?|0)[57]\d(?:[\s-]?\d){7}|(?:\+972[\s-]?|0)[23489][\s-]\d(?:[\s-]?\d){6})(?!\d)/g
+
+function findPhones(text: string, out: SensitiveFinding[]): void {
+  for (const m of text.matchAll(PHONE_CANDIDATE)) {
+    if (isOneRepeatedDigit(m[0].replace(/\D/g, '').slice(-7))) continue
+    out.push({
+      kind: 'phone',
+      severity: 'medium',
+      detector: 'pattern',
+      start: m.index,
+      end: m.index + m[0].length,
+    })
+  }
+}
+
 interface CredentialPattern {
   kind: SensitiveKind
   severity: SensitiveSeverity
@@ -346,6 +373,7 @@ export function detectSensitive(text: string): SensitiveFinding[] {
   findCards(text, found)
   findIsraeliIds(text, found)
   findIbans(text, found)
+  findPhones(text, found)
   findSecretAssignments(text, found)
   return dropOverlaps(found)
 }

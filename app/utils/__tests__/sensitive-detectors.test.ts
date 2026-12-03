@@ -158,6 +158,31 @@ describe('detectSensitive', () => {
     ])
   })
 
+  it('finds Israeli phone numbers, bare, grouped and with +972', () => {
+    const phones = (text: string) =>
+      detectSensitive(text)
+        .filter((f) => f.kind === 'phone')
+        .map((f) => text.slice(f.start, f.end))
+    expect(phones('נייד: 054-8812345')).toEqual(['054-8812345'])
+    expect(phones('call 0501234567 today')).toEqual(['0501234567'])
+    expect(phones('+972 52 555 0199')).toEqual(['+972 52 555 0199'])
+    expect(phones('+972-3-6123456')).toEqual(['+972-3-6123456'])
+    expect(phones('office 03-6123456')).toEqual(['03-6123456'])
+    expect(phones('VoIP 077 412 3456')).toEqual(['077 412 3456'])
+    for (const f of detectSensitive('054-8812345'))
+      expect(f).toMatchObject({ kind: 'phone', severity: 'medium', detector: 'pattern' })
+  })
+
+  it('does not read IDs, order numbers or longer numbers as phones', () => {
+    const kinds = (text: string) => detectSensitive(text).map((f) => f.kind)
+    // Nine bare digits after an area code are an ID or an order number.
+    expect(kinds('order 036123456')).toEqual([])
+    expect(kinds('ת"ז 039337423')).toEqual(['israeli-id'])
+    expect(kinds('ref 105012345678')).toEqual([])
+    expect(kinds('serial 9054881234')).toEqual([])
+    expect(kinds('050-0000000')).toEqual([])
+  })
+
   it('returns findings in text order with offsets, never the value', () => {
     const text = 'id 039337423, card 4111111111111111'
     const found = detectSensitive(text)
