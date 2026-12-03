@@ -1751,6 +1751,12 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Evidence:** `streamOcrPdf` sends a page to Tesseract (Hebrew + English) when PaddleOCR reads it below `PADDLE_FALLBACK_BELOW` (0.89). A low score is a proxy for "a script Paddle has no characters for": it also sends a degraded English scan to Tesseract, and it would miss a Hebrew page that Paddle happens to misread confidently. Measured 2 Dec on a real 2-page Hebrew scan: Paddle 0.71 and 0.69, Tesseract 0.87 and 0.88.
 - **Fix:** detect the page's language or script with a model, as the AI pipeline machine does elsewhere, and pick the engine from that; keep the confidence check only as a fallback.
 - **Status 2026-12-02: open** (owner: "in the future we will need to replace this logic with a real language detection model").
+- **Status 2026-12-03: closed, measured.** Every replacement was tried on the real 2-page Hebrew passport-payment scan and the real 12-page English "Stashly upload load audit.pdf" (GTX 1650, warm), and none beats the current pipeline:
+  - **A text language model** (`onnx-community/language_detection-ONNX`, MIT, 201 languages) can't decide before OCR: Paddle's output has no Hebrew letters to judge, so it would need Tesseract on every page first.
+  - **No routing at all, Tesseract (`heb`+`eng`, stock or Rivok's `heb_rivok`) on every page:** English word precision 94.5–95.0% against 95.4% for Paddle, 1.7–1.8 s a page against 1.2 s, and its layout step loses a phone number on the Hebrew scan with either data file.
+  - **Paddle's detector with Rivok's `paddleocr-hebrew` recognizer on every page:** keeps every value on the Hebrew scan and matches English accuracy (94.8%), but its recognizer took 10.6–20.3 s a page on WebGPU (full precision), and 91–110 s with the 8-bit file, against 1.2–1.3 s for Paddle.
+  - **A page-script model** (`tpendragon/ocr-runner-page-models` `script_crops.onnx`, Apache-2.0, 50–120 ms a page): Hebrew wins the scan's pages only by plurality (shares 0.20 and 0.29, under its own 0.35 vote), it scattered English code pages across Devanagari, Han and Hangul, and it never saw one or three Hebrew lines drawn onto an English page (Hebrew at most 0.13).
+  - **Kept:** Paddle, then Tesseract below 0.89 with Paddle's confident lines merged in (`19589ff`). The 0.89 rule is the right signal for "Paddle couldn't read this page". The remaining gap is a Hebrew line on a page Paddle otherwise reads well; nothing measured closes it.
 
 ## Changes since the audit
 

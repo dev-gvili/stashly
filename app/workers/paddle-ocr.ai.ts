@@ -27,7 +27,11 @@ import type { PaddlePage, PaddleRequest, PaddleResponse, PageTiming } from './pa
 export const PADDLE_MAX_PIXELS = 2_000_000
 
 /**
- * Page confidence below which the caller re-reads the page with Tesseract.
+ * Page confidence below which the caller re-reads the page with Tesseract:
+ * the signal that Paddle couldn't read the page, whatever the reason. It is
+ * not a language guess. A text language model can't replace it (Paddle's
+ * output has no Hebrew letters to judge), and a page-script model missed
+ * Hebrew lines on an English page (tech-debt item 103, 3 Dec 2026).
  *
  * Measured 31 Oct 2026 with `pageConfidence` as it is now: 27 real English
  * scan pages (two PDFs) scored 0.92–0.997, the lowest a cover full of icons;

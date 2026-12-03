@@ -102,10 +102,11 @@ export async function streamOcrPdf(
         ) {
           return page
         }
-        // A script the recognizer has no characters for (Hebrew) reads as
-        // low-confidence guesses; Tesseract's Hebrew and English models get
-        // the page. A stopgap: a language-detection model should pick the
-        // engine instead (docs/tech-debt.md).
+        // Paddle couldn't read this page: typically a script it has no
+        // characters for (Hebrew), which it reads as low-confidence guesses.
+        // Tesseract's Hebrew and English models get the page. This is a
+        // fallback signal, not a language guess: language and script models
+        // were measured and rejected (tech-debt item 103).
         console.info(
           `[ocr] page ${pageNum}: PaddleOCR confidence ${page.confidence.toFixed(3)} ` +
             `< ${paddle.PADDLE_FALLBACK_BELOW}, re-reading with Tesseract`,
