@@ -10,7 +10,7 @@ import { runCaption } from './run'
 export const captionFeature = defineAiFeature({
   id: 'caption',
   gate: 'caption',
-  manual: { label: 'Caption' },
+  manual: { label: 'Caption', onlyWithoutDescription: true },
   appliesTo: ({ file }) => isCaptionableImage(file.type),
   run: (run) => runCaption(run),
 })

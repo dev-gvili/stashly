@@ -10,10 +10,11 @@ import { getAiGates, type AiGates } from '@/machines/indexing/ai-gates'
 import type { AiFeature, AiFeatureTarget } from './feature'
 import { captionFeature } from './features/caption'
 import { ocrFeature } from './features/ocr'
+import { parallaxFeature } from './features/parallax'
 import { tripwireFeature } from './features/tripwire'
 
 /** Every feature the app runs, in the order their jobs are queued. */
-export const aiFeatures: readonly AiFeature[] = createRegistry([captionFeature, ocrFeature, tripwireFeature])
+export const aiFeatures: readonly AiFeature[] = createRegistry([captionFeature, ocrFeature, tripwireFeature, parallaxFeature])
 
 /**
  * Checks a feature list and returns it frozen.
@@ -34,7 +35,7 @@ export function createRegistry(features: readonly AiFeature[]): readonly AiFeatu
 
 /**
  * The features that should run for a file: those whose switch is on (or that
- * have none) and whose `appliesTo` says yes. A feature that throws in
+ * have none), that aren't `manualOnly`, and whose `appliesTo` says yes. A feature that throws in
  * `appliesTo` is skipped rather than blocking the others.
  *
  * @param gates - Defaults to the tab's current switches.
@@ -45,6 +46,7 @@ export function selectFeatures(
   gates: Readonly<AiGates> = getAiGates()
 ): AiFeature[] {
   return features.filter((feature) => {
+    if (feature.manualOnly) return false
     if (feature.gate && !gates[feature.gate]) return false
     try {
       return feature.appliesTo(target)

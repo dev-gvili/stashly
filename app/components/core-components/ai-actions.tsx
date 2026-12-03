@@ -12,9 +12,12 @@
 import { aiFeatures, manualFeatures } from '@/ai/registry'
 import type { AiFeature } from '@/ai/feature'
 import { manualButtonView } from '@/ai/feature-state'
+import { downloadHint } from '@/ai/model-progress'
 import { AIFillIcon, LoaderIcon } from '@/components/icons'
 import { useAiFeature } from '@/hooks/useAiFeature'
+import { depthMapFromFeatureData, depthMaps } from '@/hooks/useDepthMap'
 import { useDisplayedImage } from '@/hooks/useDisplayedImage'
+import { useModelProgress } from '@/hooks/useModelProgress'
 import type { StashItemPanel } from '@/types/stash.types'
 import { Button } from '@/ui/button'
 import { cn } from '@/utils/styles'
@@ -31,6 +34,7 @@ function ManualFeatureButton({
 }): JSX.Element {
   const { state, run } = useAiFeature(feature, item.id)
   const { status: pixels, capture } = useDisplayedImage(item.id)
+  const progress = useModelProgress(feature.id)
   const [captureError, setCaptureError] = useState<string | null>(null)
 
   // A caption the feature produced goes up to the panel once.
@@ -40,8 +44,19 @@ function ManualFeatureButton({
     if (typeof description === 'string' && description) onGenerated(description)
   }, [state])
 
+  // A depth map the feature produced goes to the stage, which draws the parallax effect from it.
+  useEffect(() => {
+    if (state.status !== 'done') return
+    const map = depthMapFromFeatureData(item.id, state.data)
+    if (map) depthMaps.publish(map)
+  }, [state])
+
   const view = manualButtonView({ label: feature.manual?.label ?? feature.id, state, pixels })
-  const hint = captureError ?? view.hint
+  const doneHint =
+    state.status === 'done' ? (feature.manual?.doneHint?.(state.data) ?? null) : null
+  // While the model downloads for the first time, say how far it is.
+  const runningHint = state.status === 'running' && progress ? downloadHint(progress) : null
+  const hint = captureError ?? view.hint ?? runningHint ?? doneHint
 
   const onClick = async () => {
     setCaptureError(null)
@@ -63,7 +78,7 @@ function ManualFeatureButton({
             (view.isError || captureError) && 'text-destructive'
           )}
         >
-          {hint ?? 'No caption yet'}
+          {hint ?? feature.manual?.idleHint ?? 'No caption yet'}
         </p>
       </div>
       <Button
@@ -89,9 +104,12 @@ function ManualFeatureButton({
  */
 export function AiActions({
   item,
+  hasDescription,
   onGenerated,
 }: {
   item: StashItemPanel
+  /** The item already has a description: buttons that would write one are hidden. */
+  hasDescription: boolean
   onGenerated: (text: string) => void
 }): JSX.Element | null {
   // `appliesTo` only reads the file's type here; the real pixels come from the stage's image.
@@ -102,8 +120,8 @@ export function AiActions({
         itemId: item.id,
         file: new File([], item.name, { type: mimeType }),
         needsOcr: false,
-      }),
-    [item.id, item.name, mimeType]
+      }).filter((feature) => !(hasDescription && feature.manual?.onlyWithoutDescription)),
+    [item.id, item.name, mimeType, hasDescription]
   )
   if (features.length === 0) return null
 

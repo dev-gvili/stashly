@@ -98,6 +98,14 @@ describe('selectFeatures', () => {
   })
 })
 
+describe('selectFeatures manualOnly', () => {
+  it('never selects a manual-only feature, whatever applies or its switch', () => {
+    const only = feature({ id: 'only', manual: { label: 'Do it' }, manualOnly: true })
+    const auto = feature({ id: 'auto' })
+    expect(selectFeatures([only, auto], target(), gatesOn)).toEqual([auto])
+  })
+})
+
 describe('featureJobKey', () => {
   it('pairs feature and item', () => {
     expect(featureJobKey(feature({ id: 'caption' }), 'item-9')).toBe('caption-item-9')
@@ -115,6 +123,11 @@ describe('manualFeatures', () => {
   it('ignores the AI & privacy switch: a press is an explicit request', () => {
     const gated = feature({ id: 'g', gate: 'caption', manual: { label: 'Do it' } })
     expect(manualFeatures([gated], target())).toEqual([gated])
+  })
+
+  it('keeps a manual-only feature: it is a button, just never automatic', () => {
+    const only = feature({ id: 'only', manual: { label: 'Do it' }, manualOnly: true })
+    expect(manualFeatures([only], target())).toEqual([only])
   })
 
   it('skips a feature that throws in appliesTo and keeps the rest', () => {

@@ -546,7 +546,7 @@ export function ItemPanel({
         </TabsList>
         {/* Header */}
         <SidebarHeader className="flex flex-col items-start p-4">
-          <h1 className="wrap-break-word text-sm font-semibold leading-snug text-foreground">
+          <h1 className="max-w-full wrap-break-word text-sm font-semibold leading-snug text-foreground">
             {displayTitle}
           </h1>
           {(item.audio?.artist ||
@@ -575,11 +575,12 @@ export function ItemPanel({
                 </section>
               )}
 
-              {/* On-demand AI: only for an image that has no description yet */}
-              {isImage && !description && (
+              {/* On-demand AI buttons for an image (Caption only while it has no description) */}
+              {isImage && (
                 <section>
                   <AiActions
                     item={item}
+                    hasDescription={Boolean(description)}
                     onGenerated={(text) => setGenerated({ itemId: item.id, text })}
                   />
                 </section>

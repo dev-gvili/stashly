@@ -97,7 +97,21 @@ export interface AiFeature {
    * only runs after uploads. A manual run ignores the AI & privacy switch (the
    * person asked for it) but still needs `appliesTo`.
    */
-  manual?: { label: string }
+  manual?: {
+    label: string
+    /** Hide the button once the item has a description (a caption never overwrites one). */
+    onlyWithoutDescription?: boolean
+    /** The line beside the button before it has run. Default: "No caption yet". */
+    idleHint?: string
+    /** The line beside the button after a run, from the run's `data`. Null shows `idleHint`. */
+    doneHint?: (data: unknown) => string | null
+  }
+  /**
+   * Never queued after an upload: the feature runs only when someone presses
+   * its button (needs `manual`). `selectFeatures` skips it; `manualFeatures`
+   * and `shareFeatures` don't.
+   */
+  manualOnly?: boolean
   /**
    * Makes this feature run when the item is about to be shared, before the
    * link exists. Omit for a feature with nothing to say at share time. Gated

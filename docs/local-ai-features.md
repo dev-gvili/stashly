@@ -168,7 +168,7 @@ const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-
 
 **Models.**
 
-- `onnx-community/depth-anything-v2-small` (24.8M params, ~27 MB, Apache-2.0, `depth-estimation` pipeline) [23][24].
+- Shipped (3 Dec 2026): `Jens-Duttke/Depth-Anything-3-MONO-ONNX`, q4f16 (Depth Anything V3 Mono Large, Apache-2.0, 352,473,291 bytes, commit `2a8856d5`), on onnxruntime-web at a 252 px square input. First run downloads that file once into Cache Storage; warm runs measured 1.0 s on a GTX 1650. Replaced `onnx-community/depth-anything-v2-small` (24.8M params, ~19 MB q4f16) [23][24]. The ~34 MB first-run figure below is out of date: depth alone is now ~336 MiB.
 - `Xenova/modnet` (6.6 MB, Apache-2.0, `background-removal` pipeline) [23].
 - Optional: `Xenova/swin2SR-lightweight-x2-64` (7 MB, Apache-2.0) to upscale cutouts [23].
 - **Avoid `briaai/RMBG-1.4`**: its card says it is released under a Creative Commons licence for non-commercial use [25].
