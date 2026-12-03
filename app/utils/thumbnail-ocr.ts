@@ -110,7 +110,20 @@ export async function streamOcrPdf(
           `[ocr] page ${pageNum}: PaddleOCR confidence ${page.confidence.toFixed(3)} ` +
             `< ${paddle.PADDLE_FALLBACK_BELOW}, re-reading with Tesseract`,
         )
-        return (await tesseract()).tesseractOcrPage({ blob, pageNum }, { totalPages })
+        const reread = await (await tesseract()).tesseractOcrPage(
+          { blob, pageNum },
+          { totalPages },
+        )
+        // Paddle's confident lines (numbers, emails, codes) that Tesseract
+        // skipped stay in the page's text: a phone number in a field of its
+        // own was lost this way (3 Dec 2026).
+        const { linesMissingFrom } = await import('@/utils/paddle-ocr')
+        const missed = linesMissingFrom(page.readLines, reread.text)
+        if (missed.length === 0) return reread
+        console.info(
+          `[ocr] page ${pageNum}: kept ${missed.length} PaddleOCR line(s) Tesseract missed`,
+        )
+        return { text: [reread.text, ...missed].filter(Boolean).join('\n') }
       }
       throw new Error(`[ocr] no OCR engine for "${engine}"`)
     }

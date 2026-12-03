@@ -8,6 +8,8 @@ import {
   recognitionBatchInput,
   ctcGreedyDecode,
   orderLines,
+  linesMissingFrom,
+  PADDLE_KEEP_LINE_CONFIDENCE,
   pageConfidence,
   type RecognizedLine,
 } from '@/utils/paddle-ocr'
@@ -226,5 +228,36 @@ describe('pageConfidence', () => {
     // 100 × 20 boxes from `line()`: aspect 5, a strip of text the model could not read.
     const unread = Array.from({ length: 6 }, (_, i) => line('', 0, i * 30, 0))
     expect(pageConfidence(unread)).toBe(0)
+  })
+})
+
+describe('linesMissingFrom', () => {
+  const line = (text: string, confidence = 1) => ({ text, confidence })
+
+  it("keeps a confident line Tesseract skipped, such as a phone in a field of its own", () => {
+    const tesseract = 'שם המבקש: ישראל ישראלי\nדוא"ל: name@example.com'
+    expect(
+      linesMissingFrom(
+        [line('054-8812345'), line('name@example.com'), line('Xq;e5 kkl', 0.71)],
+        tesseract,
+      ),
+    ).toEqual(['054-8812345'])
+  })
+
+  it('ignores spacing, punctuation and case when comparing', () => {
+    expect(linesMissingFrom([line('054-8812345')], 'טל׳ 054 881 2345')).toEqual([])
+    expect(linesMissingFrom([line('REF AB-1234')], 'ref ab1234')).toEqual([])
+  })
+
+  it('drops guesses below the confidence floor and lines too short to matter', () => {
+    expect(
+      linesMissingFrom(
+        [line('9054 1234', PADDLE_KEEP_LINE_CONFIDENCE - 0.01), line('12'), line('p. 3')],
+        '',
+      ),
+    ).toEqual([])
+    expect(linesMissingFrom([line('9054 1234', PADDLE_KEEP_LINE_CONFIDENCE)], '')).toEqual([
+      '9054 1234',
+    ])
   })
 })

@@ -48,6 +48,12 @@ export interface PaddlePage {
   /** From `pageConfidence`; null when nothing on the page looks like text. */
   confidence: number | null
   lines: number
+  /**
+   * Each kept line with its own confidence, top to bottom. A page that falls
+   * back to Tesseract keeps the ones Paddle read confidently in Latin script
+   * (`latinLinesToKeep`), so a number Tesseract skips isn't lost.
+   */
+  readLines: { text: string; confidence: number }[]
 }
 
 /** Where a page's time went, logged per page to say which part to optimise. */
@@ -219,11 +225,15 @@ self.onmessage = async (event: MessageEvent<PaddleRequest>) => {
       return
     }
     const { lines, timing } = await readPage(models, await decodePage(request.blob))
-    const text = orderLines(lines.filter((l) => l.text && l.confidence > MIN_LINE_CONFIDENCE))
+    const kept = lines.filter((l) => l.text && l.confidence > MIN_LINE_CONFIDENCE)
+    const text = orderLines(kept)
+    const readLines = [...kept]
+      .sort((x, y) => x.y0 - y.y0 || x.x0 - y.x0)
+      .map((l) => ({ text: l.text, confidence: l.confidence }))
     post({
       id: request.id,
       type: 'page',
-      page: { text, confidence: pageConfidence(lines), lines: lines.length },
+      page: { text, confidence: pageConfidence(lines), lines: lines.length, readLines },
       timing,
       loadMs,
     })

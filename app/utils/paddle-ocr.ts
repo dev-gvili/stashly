@@ -397,3 +397,47 @@ export function pageConfidence(lines: readonly RecognizedLine[]): number | null 
  * rather than a picture. Measured: icons 1.3–1.4, Hebrew lines about 13.
  */
 export const EMPTY_LINE_MIN_ASPECT = 3
+
+/**
+ * Lines PaddleOCR read at or above this confidence are kept when its page
+ * falls back to Tesseract. Measured 3 Dec 2026 on a real 2-page Hebrew scan:
+ * every line it read right (digits, an email, a phone number) scored 0.97–1.0,
+ * and every guess at a Hebrew line 0.89 or less.
+ */
+export const PADDLE_KEEP_LINE_CONFIDENCE = 0.95
+
+/** Shorter lines (a lone page number, "12") add nothing worth keeping. */
+const KEEP_LINE_MIN_CHARACTERS = 4
+
+const comparable = (text: string) =>
+  text.normalize('NFKC').replace(/[^\p{L}\p{N}@]/gu, '').toLowerCase()
+
+/**
+ * The lines PaddleOCR read confidently that `otherText` doesn't contain.
+ *
+ * A page whose overall confidence is low goes to Tesseract for its Hebrew,
+ * but Paddle's low score comes from the Hebrew lines alone: its digit and
+ * Latin lines are often right, and Tesseract's layout step can skip a line
+ * entirely. On a real scan it skipped a phone number in a field of its own,
+ * at any render size, while Paddle read it at confidence 1.0. The caller
+ * appends these lines to Tesseract's text so nothing read right is lost.
+ * Comparison ignores spacing, punctuation and case.
+ *
+ * @example
+ * linesMissingFrom([{ text: '054-8812345', confidence: 1 }], 'שם: ישראל')
+ * // ['054-8812345']
+ */
+export function linesMissingFrom(
+  lines: readonly { text: string; confidence: number }[],
+  otherText: string,
+): string[] {
+  const other = comparable(otherText)
+  const kept: string[] = []
+  for (const line of lines) {
+    if (line.confidence < PADDLE_KEEP_LINE_CONFIDENCE) continue
+    const key = comparable(line.text)
+    if (key.length < KEEP_LINE_MIN_CHARACTERS || other.includes(key)) continue
+    kept.push(line.text.trim())
+  }
+  return kept
+}

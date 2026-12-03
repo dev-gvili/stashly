@@ -52,7 +52,12 @@ class FakePaddleWorker {
       this.reply({
         id: request.id,
         type: 'page',
-        page: { text: 'Quarterly storage audit', confidence: 0.99, lines: 1 },
+        page: {
+          text: 'Quarterly storage audit',
+          confidence: 0.99,
+          lines: 1,
+          readLines: [{ text: 'Quarterly storage audit', confidence: 0.99 }],
+        },
         timing: { detMs: 1, recMs: 2, decodeMs: 3, outMB: 4, pixels: 1000 },
         loadMs,
       })
@@ -86,7 +91,12 @@ describe('paddleOcrPage', () => {
     const first = await paddleOcrPage(page(1))
     await paddleOcrPage(page(2))
 
-    expect(first).toEqual({ text: 'Quarterly storage audit', confidence: 0.99, lines: 1 })
+    expect(first).toEqual({
+      text: 'Quarterly storage audit',
+      confidence: 0.99,
+      lines: 1,
+      readLines: [{ text: 'Quarterly storage audit', confidence: 0.99 }],
+    })
     expect(record.requests).toEqual(['load', 'read', 'read'])
     expect(record.started - before).toBeLessThanOrEqual(1)
   })
