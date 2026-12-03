@@ -1,15 +1,19 @@
 import {
   ImageFillIcon,
+  LayersFillIcon,
   ItemPanelFillIcon,
   MinimizeFillIcon,
   ZoomInFillIcon,
   ZoomOutFillIcon,
 } from '@/components/icons'
 import { Button, SidebarTrigger, Tooltip, useSidebar } from '@/components/ui'
+import { useDepthMap } from '@/hooks/useDepthMap'
 import { displayedImage } from '@/hooks/useDisplayedImage'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useZoom } from '@/hooks/useZoom'
 import type { StashItemImage } from '@/types/stash.types'
 import { cn } from '@/utils/styles'
+import { ParallaxCanvas } from './parallax-canvas'
 import { useEffect, useRef, useState, ViewTransition, type CSSProperties, type JSX } from 'react'
 
 // Round ghost icon button — composed from the shadcn Button primitive.
@@ -93,8 +97,29 @@ export function ImageStage({
   const imgRef = useRef<HTMLImageElement | null>(null)
   const [cors, setCors] = useState(true)
   useEffect(() => setCors(true), [item.id, src])
-  const report = (loaded: boolean) =>
-    displayedImage.publish({ itemId: item.id, element: imgRef.current, crossOrigin: cors, loaded })
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => setLoaded(false), [item.id, src, cors])
+  const report = (isLoaded: boolean) => {
+    setLoaded(isLoaded)
+    displayedImage.publish({
+      itemId: item.id,
+      element: imgRef.current,
+      crossOrigin: cors,
+      loaded: isLoaded,
+    })
+  }
+
+  // Depth parallax: drawn in place of the image once the panel has made a depth map for this item.
+  // Off while zoomed (it would fight panning), under reduced motion, without CORS pixels, and
+  // when the canvas reports it can't draw.
+  const depth = useDepthMap(item.id)
+  const reducedMotion = usePrefersReducedMotion()
+  const [depthOn, setDepthOn] = useState(true)
+  const [depthFailed, setDepthFailed] = useState(false)
+  useEffect(() => setDepthFailed(false), [item.id, depth])
+  const canDepth =
+    Boolean(depth) && !reducedMotion && !depthFailed && cors && loaded && Boolean(item.image?.width)
+  const showDepth = canDepth && depthOn && zoom.scale === 1
   // An image that finished before React attached `onLoad`/`onError` (server
   // rendered, or cached) is checked here instead.
   useEffect(() => {
@@ -149,13 +174,29 @@ export function ImageStage({
           onError={() => (cors ? setCors(false) : report(false))}
           alt={item.name}
           draggable={false}
-          className="max-h-full max-w-full select-none rounded-xl ring-0 ring-accent border-none object-contain shadow-stashly transition-transform duration-150"
+          className={cn(
+            'max-h-full max-w-full select-none rounded-xl ring-0 ring-accent border-none object-contain shadow-stashly transition-transform duration-150',
+            // Kept in the page, the panel reads its pixels, but not drawn.
+            showDepth && 'pointer-events-none invisible absolute'
+          )}
           style={{
             transform: `translate(${zoom.tx}px, ${zoom.ty}px) scale(${zoom.scale})`,
             ...fittedBox(item.image),
           }}
         />
         </ViewTransition>
+      )}
+
+      {showDepth && depth && imgRef.current && (
+        <ParallaxCanvas
+          key={`${item.id}-${depth.png.size}`}
+          image={imgRef.current}
+          depth={depth}
+          alt={item.name}
+          onUnavailable={() => setDepthFailed(true)}
+          className="max-h-full max-w-full select-none rounded-xl shadow-stashly"
+          style={fittedBox(item.image)}
+        />
       )}
 
       {/* floating zoom controls */}
@@ -185,6 +226,15 @@ export function ImageStage({
           >
             <MinimizeFillIcon className="size-5" />
           </IconBtn>
+          {canDepth && (
+            <IconBtn
+              label="Depth effect"
+              onClick={() => setDepthOn((on) => !on)}
+              active={depthOn}
+            >
+              <LayersFillIcon className="size-5" />
+            </IconBtn>
+          )}
           <SidebarTrigger
             sidebarId="item_panel"
             asChild
