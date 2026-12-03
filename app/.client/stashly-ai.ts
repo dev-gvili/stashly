@@ -3,34 +3,9 @@ import {
   AutoProcessor,
   load_image,
   Gemma4ForConditionalGeneration,
-  TextStreamer,
-  read_audio,
   type ProgressCallback,
   Tensor,
 } from '@huggingface/transformers'
-import { formatSize } from '@/utils/formaters'
-// import { getVision, getPipeline, type TranscribeOptions } from './ai.utils'
-// import {
-//   toVector,
-//   cleanText,
-//   type ItemForSearchEmbedding,
-//   type ExtendedItem,
-//   mapItemToSearch,
-//   buildSearchTextFromItem,
-// } from './search/embeddings'
-// import { transcribeMedia } from './ai'
-// import { APIError } from 'better-auth'
-// import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
-// import {
-//   AutoModelForCausalLM,
-//   AutoTokenizer,
-//   TextStreamer,
-// } from '@huggingface/transformers'
-// export interface TranscribeProps extends TranscribeOptions {
-//   /** If true, yields text segments as they are generated. */
-//   stream?: boolean
-//   /** Optional callback for streaming or logging progress */
-// }
 
 // ~~~~~~~~~~~~~~ Gemma 4.0 ~~~~~~~~~~~~~~ //
 
@@ -106,7 +81,6 @@ Follow these specific instructions for formatting the answer:
     skip_prompt: true,
   })[0]
 
-  console.log('Decoded: ', decoded)
   return decoded
 }
 

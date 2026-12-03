@@ -1,9 +1,8 @@
 /// <reference types="@webgpu/types" />
-import { pipeline, env, type SupportedTasks } from '@huggingface/transformers'
 import {
-  pipeline as pipelineNext8,
-  env as envNext8,
-  type SupportedTasks as SupportedTasksNext8,
+  pipeline,
+  env,
+  type SupportedTasks,
 } from '@huggingface/transformers'
 import {
   extractAudioChunk,
@@ -285,7 +284,7 @@ const GENERATE_TAGS_SYSTEM_PROMPT = (payload: { language: string }): string =>
 
 /** Per-model dtype overrides; all other models default to 'fp16' */
 const MODEL_DTYPE: Record<string, string | Record<string, string>> = {
-  'Xenova/mms-lid-126': 'q4',
+  'Xenova/mms-lid-126': 'fp16',
   'onnx-community/tiny-aya-global-ONNX': 'q4',
   'onnx-community/whisper-large-v3-turbo': 'fp16',
   'Xenova/vit-base-patch16-224': 'fp32',
@@ -296,6 +295,74 @@ const MODEL_DTYPE: Record<string, string | Record<string, string>> = {
   },
   'onnx-community/Phi-4-mini-instruct-ONNX': 'q4f16',
   'LiquidAI/LFM2.5-VL-1.6B-ONNX': { decoder: 'q4', embedImages: 'q4' },
+}
+
+// -------------------------
+// Dev timing side channel
+// -------------------------
+// Real measurements only: stage totals, model loads, device init, disposes and
+// deliberate delays are posted on a BroadcastChannel so a debug page can show
+// where the time goes without touching the pipeline machine or its consumers.
+
+export type AiTimingEvent = {
+  stage: string
+  kind: 'stage' | 'load' | 'device' | 'dispose' | 'delay' | 'chunk' | 'error'
+  ms: number
+  model?: string
+  detail?: string
+}
+
+export const AI_TIMING_CHANNEL = 'stashly-ai-timing'
+
+let timingChannel: BroadcastChannel | null | undefined
+let currentStage = 'none'
+
+function emitTiming(e: Omit<AiTimingEvent, 'stage'>): void {
+  try {
+    if (timingChannel === undefined) {
+      timingChannel =
+        typeof BroadcastChannel === 'undefined'
+          ? null
+          : new BroadcastChannel(AI_TIMING_CHANNEL)
+      ;(timingChannel as unknown as { unref?: () => void } | null)?.unref?.()
+    }
+    const event = { stage: currentStage, ...e, at: Date.now() }
+    timingChannel?.postMessage(event)
+  } catch {
+    /* instrumentation must never break inference */
+  }
+}
+
+async function timed<T>(
+  kind: AiTimingEvent['kind'],
+  fn: () => Promise<T>,
+  extra: { model?: string; detail?: string } = {}
+): Promise<T> {
+  const t0 = performance.now()
+  try {
+    return await fn()
+  } finally {
+    emitTiming({ kind, ms: Math.round(performance.now() - t0), ...extra })
+  }
+}
+
+async function stageTimed<T>(stage: string, fn: () => Promise<T>): Promise<T> {
+  const previous = currentStage
+  currentStage = stage
+  try {
+    return await timed('stage', fn)
+  } catch (e) {
+    // Record what actually threw: ORT-web can throw a bare number or string,
+    // so `e.message` alone can come out empty.
+    const detail =
+      e instanceof Error
+        ? `${e.name}: ${e.message} | ${(e.stack ?? '').split('\n').slice(1, 4).join(' <- ').trim()}`
+        : `non-Error ${typeof e}: ${String(e)}`
+    emitTiming({ kind: 'error', ms: 0, detail: detail.slice(0, 600) })
+    throw e
+  } finally {
+    currentStage = previous
+  }
 }
 
 // -------------------------
@@ -339,8 +406,6 @@ if (DEBUG) {
 env.useBrowserCache = true
 env.allowRemoteModels = true
 
-envNext8.useBrowserCache = true
-envNext8.allowRemoteModels = true
 // -------------------------
 // WebGPU Device Manager (generic fallback chain)
 // -------------------------
@@ -491,7 +556,7 @@ const WebGPUDeviceManager = {
 export class PipelineManager {
   static instances: Record<
     string,
-    SupportedTasksNext8[keyof SupportedTasksNext8]
+    SupportedTasks[keyof SupportedTasks]
   > = {}
 
   static async resetAllPipelines(): Promise<void> {
@@ -508,7 +573,7 @@ export class PipelineManager {
     this.instances = {}
   }
 
-  static async getPipeline<T extends keyof SupportedTasksNext8>(
+  static async getPipeline<T extends keyof SupportedTasks>(
     task: T,
     model: string,
     progressCallback?: ProgressCallback
@@ -519,7 +584,7 @@ export class PipelineManager {
       // Try WebGPU first, fall back to WASM if unavailable
       let device: 'webgpu' | 'wasm' = 'webgpu'
       try {
-        await WebGPUDeviceManager.init()
+        await timed('device', () => WebGPUDeviceManager.init(), { model })
         device = 'webgpu'
       } catch {
         console.warn('WebGPU not available, using WASM')
@@ -565,31 +630,116 @@ export class PipelineManager {
         progress_callback: progressCallback,
       }
       try {
-        this.instances[key] = await pipelineNext8(task, model, opts)
+        this.instances[key] = await timed(
+          'load',
+          () => pipeline(task, model, opts),
+          { model, detail: `${device} ${String(opts.dtype)}` }
+        )
       } catch (e) {
         console.warn(
           `Pipeline load failed for ${model}, resetting and retrying:`,
           e
         )
         await this.resetAllPipelines()
-        this.instances[key] = await pipelineNext8(task, model, opts)
+        this.instances[key] = await timed(
+          'load',
+          () => pipeline(task, model, opts),
+          { model, detail: `${device} ${String(opts.dtype)}` }
+        )
       }
     }
 
     return this.instances[key] as SupportedTasks[T]
   }
 
+  /** Dispose every cached pipeline except `keepKey` (one model on the GPU at a time). */
+  static async disposeAllExcept(keepKey: string): Promise<void> {
+    for (const key of Object.keys(this.instances)) {
+      if (key === keepKey) continue
+      await timed(
+        'dispose',
+        async () => {
+          try {
+            await this.instances[key].dispose?.()
+          } catch (e) {
+            console.warn('Error disposing pipeline', key, e)
+          }
+          delete this.instances[key]
+        },
+        { detail: `disposeAllExcept ${key}` }
+      )
+    }
+  }
+
   static async disposePipeline(task: string, model: string): Promise<void> {
     const key = `${task}-${model}`
     if (this.instances[key]) {
       try {
-        await this.instances[key].dispose?.()
+        await timed(
+          'dispose',
+          async () => {
+            await this.instances[key].dispose?.()
+          },
+          { model, detail: task }
+        )
       } catch (e) {
         console.warn('Error disposing pipeline', key, e)
       }
       delete this.instances[key]
     }
   }
+}
+
+// -------------------------
+// Resident text model
+// -------------------------
+// One instance serves correct, summarize and tags. It is released after
+// TEXT_MODEL_IDLE_MS without use, so the model loads once per burst of work
+// instead of once per stage.
+
+const TEXT_MODEL = 'onnx-community/gemma-3-1b-it-ONNX'
+const textModelKey = () => `text-generation-${TEXT_MODEL}`
+const TEXT_MODEL_IDLE_MS = 60_000
+/** A chunk that takes longer than this is treated as a hung GPU. */
+const CHUNK_WATCHDOG_MS = 120_000
+let textModelIdleTimer: ReturnType<typeof setTimeout> | undefined
+
+async function acquireTextModel(onProgress: ProgressCallback) {
+  if (textModelIdleTimer) {
+    clearTimeout(textModelIdleTimer)
+    textModelIdleTimer = undefined
+  }
+  // Whisper, language ID and embeddings go; only the text model stays on the GPU.
+  await PipelineManager.disposeAllExcept(textModelKey())
+  return PipelineManager.getPipeline('text-generation', TEXT_MODEL, onProgress)
+}
+
+function releaseTextModelSoon(): void {
+  if (textModelIdleTimer) clearTimeout(textModelIdleTimer)
+  textModelIdleTimer = setTimeout(() => {
+    textModelIdleTimer = undefined
+    void PipelineManager.disposePipeline('text-generation', TEXT_MODEL)
+  }, TEXT_MODEL_IDLE_MS)
+}
+
+/** Drop a model that stopped answering without awaiting its (possibly hung) dispose. */
+function abandonTextModel(): void {
+  if (textModelIdleTimer) {
+    clearTimeout(textModelIdleTimer)
+    textModelIdleTimer = undefined
+  }
+  delete PipelineManager.instances[textModelKey()]
+}
+
+function withWatchdog<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    t = setTimeout(
+      () => reject(new Error(`watchdog: ${label} exceeded ${ms} ms`)),
+      ms
+    )
+  })
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t))
 }
 
 // -------------------------
@@ -628,7 +778,7 @@ export function serializeSummaryPayload(payload: unknown): string {
  * @param audio - Full audio buffer sampled at 16 kHz
  * @returns ISO-639-1 language code and detection confidence (0–1)
  */
-export async function detectLanguage(
+async function detectLanguageImpl(
   audio: Float32Array
 ): Promise<{ language: string; confidence: number }> {
   const LID_SAMPLE_RATE = 16000
@@ -720,116 +870,6 @@ function resampleAudio(
  *
  * @returns The complete joined transcript string
  */
-export async function transcribeAudio(
-  params: {
-    audio: Float32Array
-    sampleRate: number
-    duration: number
-    language: string
-    contentHint?: 'music' | 'speech' | 'auto'
-  },
-  onProgress: ProgressCallback,
-  onPartialResult: PartialResultCallback
-): Promise<string> {
-  const resampled = resampleAudio(
-    params.audio,
-    params.sampleRate,
-    TARGET_SAMPLE_RATE
-  )
-  const audio = resampled
-  const sampleRate = TARGET_SAMPLE_RATE
-  const { duration, language } = params
-  const contentHint = params.contentHint ?? 'auto'
-
-  // // Whisper prompt guides transcription style.
-  // // - 'music': optimized for lyrics, ad-libs, slang
-  // // - 'speech': no prompt, cleanest for lectures/greetings/conversations
-  // // - 'auto': neutral prompt that doesn't bias either direction
-  // const WHISPER_PROMPTS: Record<string, string | undefined> = {
-  //   music:
-  //     'The audio contains music with lyrics. Transcribe all sung words, ad-libs, slang, and repetitive phrases exactly as heard.',
-  //   speech: undefined, // no prompt — Whisper is cleanest for speech without one
-  //   auto: undefined, // no prompt by default — less hallucination risk
-  // }
-  // const whisperPrompt = WHISPER_PROMPTS[contentHint]
-
-  // const asrPipe = await PipelineManager.getPipeline(
-  //   'automatic-speech-recognition',
-  //   'onnx-community/whisper-large-v3-turbo',
-  //   onProgress
-  // )
-
-  const partialTexts: string[] = []
-  const res = await transcribe({
-    language: LANGUAGE_NAMES[params.language],
-    audio: params.audio,
-    progressCallback: onProgress,
-  })
-
-  console.log('Res: ', res)
-  partialTexts.push(res)
-  const transcriptionResult = normalizeTranscript(partialTexts)
-  return transcriptionResult
-
-  // const text = res
-  // if (duration > 30) {
-  //   // Use 60s audio chunks — Whisper internally splits each into 30s pieces
-  //   // with 5s overlap (stride_length_s), handling word boundaries correctly.
-  //   // This halves the number of GPU round-trips vs 30.5s chunks:
-  //   // 19 min → ~19 chunks (vs ~38 with 30.5s chunks)
-  //   const chunks = makeChunks(audio, sampleRate, 60, 0)
-
-  //   console.log('Before enter the chunks loop.')
-  //   for (const [index, chunk] of chunks.entries()) {
-  //     // const chunkDuration = chunk.length /
-  //     try {
-
-  //       // if (DEBUG && res.chunks) {
-  //       //   console.log(
-  //       //     res.chunks
-  //       //       .map((c) => `[${c.timestamp[0]} - ${c.timestamp[1]}]:${c.text}`)
-  //       //       .join('\n')
-  //       //   )
-  //       // }
-  //     } catch (err) {
-  //       console.error(err)
-  //     }
-  //   }
-  // } else {
-  //   const res = await transcribe({
-  //     language: LANGUAGE_NAMES[language],
-  //     audio,
-  //     progressCallback: onProgress,
-  //   })
-
-  //   partialTexts.push(res)
-
-  //   // const res: ASRResult = await asrPipe(audio, {
-  //   //   language,
-  //   //   task: 'transcribe',
-  //   //   return_whole_text: false,
-  //   //   return_timestamps: true,
-  //   //   return_language: true,
-  //   //   batch_size: 16,
-  //   //   ...(whisperPrompt ? { prompt: whisperPrompt } : {}),
-  //   // })
-  //   // if (!res.chunks)
-  //   // if (res.chunks) {
-  //   //   for (const { text, timestamp } of res.chunks) {
-  //   //     partialTexts.push(text)
-  //   //     onPartialResult('transcription', { text, timestamp })
-  //   //   }
-  //   // }
-  // }
-
-  // // await PipelineManager.disposePipeline(
-  // //   'automatic-speech-recognition',
-  // //   'onnx-community/whisper-large-v3-turbo'
-  // // )
-
-  // const transcriptionResult = normalizeTranscript(partialTexts)
-  // return transcriptionResult
-}
 // export async function transcribeAudio(
 //   params: {
 //     audio: Float32Array
@@ -841,110 +881,190 @@ export async function transcribeAudio(
 //   onProgress: ProgressCallback,
 //   onPartialResult: PartialResultCallback
 // ): Promise<string> {
-//   const resampled = resampleAudio(params.audio, params.sampleRate, TARGET_SAMPLE_RATE)
+//   const resampled = resampleAudio(
+//     params.audio,
+//     params.sampleRate,
+//     TARGET_SAMPLE_RATE
+//   )
 //   const audio = resampled
 //   const sampleRate = TARGET_SAMPLE_RATE
 //   const { duration, language } = params
 //   const contentHint = params.contentHint ?? 'auto'
 
-//   // Whisper prompt guides transcription style.
-//   // - 'music': optimized for lyrics, ad-libs, slang
-//   // - 'speech': no prompt, cleanest for lectures/greetings/conversations
-//   // - 'auto': neutral prompt that doesn't bias either direction
-//   const WHISPER_PROMPTS: Record<string, string | undefined> = {
-//     music:
-//       'The audio contains music with lyrics. Transcribe all sung words, ad-libs, slang, and repetitive phrases exactly as heard.',
-//     speech: undefined, // no prompt — Whisper is cleanest for speech without one
-//     auto: undefined, // no prompt by default — less hallucination risk
-//   }
-//   const whisperPrompt = WHISPER_PROMPTS[contentHint]
-
-//   const asrPipe = await PipelineManager.getPipeline(
-//     'automatic-speech-recognition',
-//     'onnx-community/whisper-large-v3-turbo',
-//     onProgress
-//   )
-
 //   const partialTexts: string[] = []
+//   // const res = await transcribe({
+//   //   language: LANGUAGE_NAMES[params.language],
+//   //   audio: params.audio,
+//   //   progressCallback: onProgress,
+//   // })
 
-//   if (duration > 30) {
-//     // Use 60s audio chunks — Whisper internally splits each into 30s pieces
-//     // with 5s overlap (stride_length_s), handling word boundaries correctly.
-//     // This halves the number of GPU round-trips vs 30.5s chunks:
-//     // 19 min → ~19 chunks (vs ~38 with 30.5s chunks)
-//     const chunks = makeChunks(audio, sampleRate, 60, 0)
+//   // console.log('Res: ', res)
+//   // partialTexts.push(res)
+//   // const transcriptionResult = normalizeTranscript(partialTexts)
+//   // return transcriptionResult
 
-//     for (const [index, chunk] of chunks.entries()) {
-//       const chunkDuration = chunk.length / sampleRate
-//       const res: ASRResult = await asrPipe(chunk, {
-//         language,
-//         chunk_length_s: 30,
-//         stride_length_s: 5,
-//         return_whole_text: false,
-//         return_timestamps: true,
-//         batch_size: 16,
-//         ...(whisperPrompt ? { prompt: whisperPrompt } : {}),
-//       })
-//       const text = res.text || ''
-//       partialTexts.push(text)
-//       onPartialResult('transcription', {
-//         index,
-//         text,
-//         total: chunks.length,
-//         progress: Math.round(((index + 1) / chunks.length) * 100),
-//       })
-//       if (DEBUG && res.chunks) {
-//         console.log(
-//           res.chunks
-//             .map((c) => `[${c.timestamp[0]} - ${c.timestamp[1]}]:${c.text}`)
-//             .join('\n')
-//         )
-//       }
-//     }
-//   } else {
-//     const res: ASRResult = await asrPipe(audio, {
-//       language,
-//       task: 'transcribe',
-//       return_whole_text: false,
-//       return_timestamps: true,
-//       return_language: true,
-//       batch_size: 16,
-//       ...(whisperPrompt ? { prompt: whisperPrompt } : {}),
-//     })
-//     if (!res.chunks) partialTexts.push(res.text)
-//     if (res.chunks) {
-//       for (const { text, timestamp } of res.chunks) {
-//         partialTexts.push(text)
-//         onPartialResult('transcription', { text, timestamp })
-//       }
-//     }
-//   }
+//   // const text = res
+//   // if (duration > 30) {
+//   //   // Use 60s audio chunks — Whisper internally splits each into 30s pieces
+//   //   // with 5s overlap (stride_length_s), handling word boundaries correctly.
+//   //   // This halves the number of GPU round-trips vs 30.5s chunks:
+//   //   // 19 min → ~19 chunks (vs ~38 with 30.5s chunks)
+//   //   const chunks = makeChunks(audio, sampleRate, 60, 0)
 
-//   const transcriptionResult = normalizeTranscript(partialTexts)
-//   await PipelineManager.disposePipeline(
-//     'automatic-speech-recognition',
-//     'onnx-community/whisper-large-v3-turbo'
-//   )
-//   return transcriptionResult
+//   //   console.log('Before enter the chunks loop.')
+//   //   for (const [index, chunk] of chunks.entries()) {
+//   //     // const chunkDuration = chunk.length /
+//   //     try {
+
+//   //       // if (DEBUG && res.chunks) {
+//   //       //   console.log(
+//   //       //     res.chunks
+//   //       //       .map((c) => `[${c.timestamp[0]} - ${c.timestamp[1]}]:${c.text}`)
+//   //       //       .join('\n')
+//   //       //   )
+//   //       // }
+//   //     } catch (err) {
+//   //       console.error(err)
+//   //     }
+//   //   }
+//   // } else {
+//   //   const res = await transcribe({
+//   //     language: LANGUAGE_NAMES[language],
+//   //     audio,
+//   //     progressCallback: onProgress,
+//   //   })
+
+//   //   partialTexts.push(res)
+
+//   //   // const res: ASRResult = await asrPipe(audio, {
+//   //   //   language,
+//   //   //   task: 'transcribe',
+//   //   //   return_whole_text: false,
+//   //   //   return_timestamps: true,
+//   //   //   return_language: true,
+//   //   //   batch_size: 16,
+//   //   //   ...(whisperPrompt ? { prompt: whisperPrompt } : {}),
+//   //   // })
+//   //   // if (!res.chunks)
+//   //   // if (res.chunks) {
+//   //   //   for (const { text, timestamp } of res.chunks) {
+//   //   //     partialTexts.push(text)
+//   //   //     onPartialResult('transcription', { text, timestamp })
+//   //   //   }
+//   //   // }
+//   // }
+
+//   // // await PipelineManager.disposePipeline(
+//   // //   'automatic-speech-recognition',
+//   // //   'onnx-community/whisper-large-v3-turbo'
+//   // // )
+
+//   // const transcriptionResult = normalizeTranscript(partialTexts)
+//   // return transcriptionResult
 // }
-// ============================================================
-// Optimized inference settings + prompts for tiny-aya-global
-// ============================================================
+async function transcribeAudioImpl(
+  params: {
+    audio: Float32Array
+    sampleRate: number
+    duration: number
+    language: string
+    contentHint?: 'music' | 'speech' | 'auto'
+  },
+  onProgress: ProgressCallback,
+  onPartialResult: PartialResultCallback
+): Promise<string> {
+  const resampled = resampleAudio(params.audio, params.sampleRate, TARGET_SAMPLE_RATE)
+  const audio = resampled
+  const sampleRate = TARGET_SAMPLE_RATE
+  const { duration, language } = params
+  const contentHint = params.contentHint ?? 'auto'
 
-// -------------------------
-// Summarization (Phi-4-mini-instruct)
-// -------------------------
+  // Whisper prompt guides transcription style.
+  // - 'music': optimized for lyrics, ad-libs, slang
+  // - 'speech': no prompt, cleanest for lectures/greetings/conversations
+  // - 'auto': neutral prompt that doesn't bias either direction
+  const WHISPER_PROMPTS: Record<string, string | undefined> = {
+    music:
+      'The audio contains music with lyrics. Transcribe all sung words, ad-libs, slang, and repetitive phrases exactly as heard.',
+    speech: undefined, // no prompt — Whisper is cleanest for speech without one
+    auto: undefined, // no prompt by default — less hallucination risk
+  }
+  const whisperPrompt = WHISPER_PROMPTS[contentHint]
 
-export async function summarizeText(
+  const asrPipe = await PipelineManager.getPipeline(
+    'automatic-speech-recognition',
+    'onnx-community/whisper-large-v3-turbo',
+    onProgress
+  )
+
+  const partialTexts: string[] = []
+
+  if (duration > 30) {
+    // Use 60s audio chunks — Whisper internally splits each into 30s pieces
+    // with 5s overlap (stride_length_s), handling word boundaries correctly.
+    // This halves the number of GPU round-trips vs 30.5s chunks:
+    // 19 min → ~19 chunks (vs ~38 with 30.5s chunks)
+    const chunks = makeChunks(audio, sampleRate, 60, 0)
+
+    for (const [index, chunk] of chunks.entries()) {
+      const chunkDuration = chunk.length / sampleRate
+      const res: ASRResult = await asrPipe(chunk, {
+        language,
+        chunk_length_s: 30,
+        stride_length_s: 5,
+        return_whole_text: false,
+        return_timestamps: true,
+        batch_size: 16,
+        ...(whisperPrompt ? { prompt: whisperPrompt } : {}),
+      })
+      const text = res.text || ''
+      partialTexts.push(text)
+      onPartialResult('transcription', {
+        index,
+        text,
+        total: chunks.length,
+        progress: Math.round(((index + 1) / chunks.length) * 100),
+      })
+      if (DEBUG && res.chunks) {
+        console.log(
+          res.chunks
+            .map((c) => `[${c.timestamp[0]} - ${c.timestamp[1]}]:${c.text}`)
+            .join('\n')
+        )
+      }
+    }
+  } else {
+    const res: ASRResult = await asrPipe(audio, {
+      language,
+      task: 'transcribe',
+      return_whole_text: false,
+      return_timestamps: true,
+      return_language: true,
+      batch_size: 16,
+      ...(whisperPrompt ? { prompt: whisperPrompt } : {}),
+    })
+    if (!res.chunks) partialTexts.push(res.text)
+    if (res.chunks) {
+      for (const { text, timestamp } of res.chunks) {
+        partialTexts.push(text)
+        onPartialResult('transcription', { text, timestamp })
+      }
+    }
+  }
+
+  const transcriptionResult = normalizeTranscript(partialTexts)
+  await PipelineManager.disposePipeline(
+    'automatic-speech-recognition',
+    'onnx-community/whisper-large-v3-turbo'
+  )
+  return transcriptionResult
+}
+
+async function summarizeTextImpl(
   params: { text: string; language: string },
   onProgress: ProgressCallback
 ): Promise<string> {
-  // Replace in summarizeText:
-  const pipe = await PipelineManager.getPipeline(
-    'text-generation',
-    'onnx-community/tiny-aya-global-ONNX',
-    onProgress
-  )
+  const pipe = await acquireTextModel(onProgress)
 
   let messages: ChatMessage[] = []
   const summarizedChunks: string[] = []
@@ -964,6 +1084,7 @@ export async function summarizeText(
         const prompt = pipe.tokenizer.apply_chat_template(messages, {
           tokenize: false,
           add_generation_prompt: true,
+    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
         }) as string
 
         const output = await pipe(prompt, {
@@ -985,6 +1106,7 @@ export async function summarizeText(
       const prompt = pipe.tokenizer.apply_chat_template(messages, {
         tokenize: false,
         add_generation_prompt: true,
+    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
       }) as string
 
       const output = await pipe(prompt, {
@@ -997,7 +1119,7 @@ export async function summarizeText(
     }
     return summarizedChunks.join(' ')
   } finally {
-    await (pipe as unknown as { dispose?: () => Promise<void> }).dispose?.()
+    releaseTextModelSoon()
   }
 }
 
@@ -1005,12 +1127,10 @@ export async function summarizeText(
 // Grammar / typo correction (tiny-aya-global)
 // -------------------------
 
-export async function correctTranscript(
+async function correctTranscriptImpl(
   params: { text: string; language: string },
   onProgress: ProgressCallback
 ): Promise<string> {
-  await PipelineManager.resetAllPipelines()
-
   const systemPrompt = CORRECT_TRANSCRIPT_SYSTEM_PROMPT(params)
   const chunks =
     params.text.length > 600 ? toChunk(params.text, 600) : [params.text]
@@ -1030,108 +1150,87 @@ export async function correctTranscript(
     return pipe.tokenizer.apply_chat_template(msg, {
       tokenize: false,
       add_generation_prompt: true,
+    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
     }) as string
   }
 
-  // ── Route chunk 1 ─────────────────────────────────────────────────────
-  let startIndex = 0
+  // One resident instance for every chunk (no second load, no fixed wait).
+  let pipe = await acquireTextModel(onProgress)
+  let abandonedFrom = -1
+  let hung = false
 
-  if (chunks.length > 0) {
-    // Use secondary GPU for chunk 1 while primary cools
-    try {
-      const secondaryPipe = await pipeline(
-        'text-generation',
-        'onnx-community/tiny-aya-global-ONNX',
-        {
-          device: 'webgpu' as const,
-          dtype: (MODEL_DTYPE['onnx-community/tiny-aya-global-ONNX'] ??
-            'fp16') as 'fp16',
-          progress_callback: onProgress,
-        }
-      )
+  try {
+    for (let i = 0; i < chunks.length; i++) {
       try {
-        const prompt = buildPrompt(secondaryPipe, chunks[0])
-        const tokens = secondaryPipe.tokenizer.tokenize(chunks[0])
-        const output = await secondaryPipe(prompt, inferenceOpts(tokens.length))
-        correctedChunks.push(serializeSummaryPayload(output))
-        startIndex = 1
-      } finally {
-        await secondaryPipe?.dispose?.()
-      }
-    } catch (e) {
-      console.warn('Secondary GPU failed, will use primary with delay:', e)
-    }
-  }
-
-  // If no secondary GPU handled chunk 1, brief delay then use primary
-  if (startIndex === 0 && chunks.length > 0) {
-    await new Promise((r) => setTimeout(r, 3000))
-  }
-
-  // ── All remaining chunks on primary GPU ───────────────────────────────
-  if (startIndex < chunks.length) {
-    WebGPUDeviceManager.currentAdapterIndex = 0
-    WebGPUDeviceManager.device = null
-
-    const primaryPipe = await PipelineManager.getPipeline(
-      'text-generation',
-      'onnx-community/tiny-aya-global-ONNX',
-      onProgress
-    )
-
-    try {
-      for (let i = startIndex; i < chunks.length; i++) {
-        try {
-          const prompt = buildPrompt(primaryPipe, chunks[i])
-          const tokens = primaryPipe.tokenizer.tokenize(chunks[i])
-          const output = await primaryPipe(prompt, inferenceOpts(tokens.length))
-          correctedChunks.push(serializeSummaryPayload(output))
-        } catch (e) {
-          const errMsg = e instanceof Error ? e.message : String(e)
-          if (!errMsg.includes('Device') || !errMsg.includes('lost')) throw e
-
-          // GPU crashed on this chunk — WASM for THIS chunk only
-          console.warn(
-            `GPU crashed on chunk ${i + 1}, WASM for this chunk only`
-          )
-          await PipelineManager.resetAllPipelines()
-
-          const wasmPipe = await pipeline(
-            'text-generation',
-            'onnx-community/tiny-aya-global-ONNX',
+        const prompt = buildPrompt(pipe, chunks[i])
+        const tokens = pipe.tokenizer.tokenize(chunks[i])
+        const output = await withWatchdog(
+          timed(
+            'chunk',
+            () => pipe(prompt, inferenceOpts(tokens.length)),
             {
+            model: TEXT_MODEL,
+            detail: `${i + 1}/${chunks.length} chars=${chunks[i].length} tokens=${tokens.length}`,
+          }
+          ),
+          CHUNK_WATCHDOG_MS,
+          `correct chunk ${i + 1}/${chunks.length}`
+        )
+        correctedChunks.push(serializeSummaryPayload(output))
+      } catch (e) {
+        const errMsg = e instanceof Error ? e.message : String(e)
+
+        if (errMsg.startsWith('watchdog:')) {
+          // The GPU stopped answering: keep the rest of the transcript as it is.
+          emitTiming({ kind: 'error', ms: 0, detail: errMsg })
+          abandonTextModel()
+          hung = true
+          abandonedFrom = i
+          break
+        }
+        if (!errMsg.includes('Device') || !errMsg.includes('lost')) throw e
+
+        // GPU crashed on this chunk — WASM for THIS chunk only
+        console.warn(`GPU crashed on chunk ${i + 1}, WASM for this chunk only`)
+        await PipelineManager.resetAllPipelines()
+
+        const wasmPipe = await timed(
+          'load',
+          () =>
+            pipeline('text-generation', TEXT_MODEL, {
               device: 'wasm' as const,
               dtype: 'q4' as const,
               progress_callback: onProgress,
-            }
-          )
-          try {
-            const prompt = buildPrompt(wasmPipe, chunks[i])
-            const tokens = wasmPipe.tokenizer.tokenize(chunks[i])
-            const output = await wasmPipe(prompt, inferenceOpts(tokens.length))
-            correctedChunks.push(serializeSummaryPayload(output))
-          } finally {
-            await wasmPipe?.dispose?.()
-          }
+            }),
+          { model: TEXT_MODEL, detail: 'wasm q4' }
+        )
+        try {
+          const prompt = buildPrompt(wasmPipe, chunks[i])
+          const tokens = wasmPipe.tokenizer.tokenize(chunks[i])
+          const output = await wasmPipe(prompt, inferenceOpts(tokens.length))
+          correctedChunks.push(serializeSummaryPayload(output))
+        } finally {
+          await wasmPipe?.dispose?.()
+        }
 
-          // Try to recover GPU for next chunk
-          WebGPUDeviceManager.currentAdapterIndex = 0
-          WebGPUDeviceManager.device = null
-          try {
-            await WebGPUDeviceManager.init()
-          } catch {
-            /* GPU may stay dead */
-          }
+        // Try to recover the GPU and the resident model for the next chunk
+        WebGPUDeviceManager.currentAdapterIndex = 0
+        WebGPUDeviceManager.device = null
+        try {
+          await WebGPUDeviceManager.init()
+          pipe = await acquireTextModel(onProgress)
+        } catch {
+          /* GPU may stay dead: the remaining chunks stay uncorrected */
+          abandonedFrom = i + 1
+          break
         }
       }
-    } finally {
-      await PipelineManager.disposePipeline(
-        'text-generation',
-        'onnx-community/tiny-aya-global-ONNX'
-      )
     }
+  } finally {
+    if (!hung) releaseTextModelSoon()
   }
 
+  if (abandonedFrom >= 0) correctedChunks.push(...chunks.slice(abandonedFrom))
   return correctedChunks.join(' ')
 }
 
@@ -1139,17 +1238,11 @@ export async function correctTranscript(
 // Tag generation (tiny-aya-global)
 // -------------------------
 
-export async function generateTagsFromText(
+async function generateTagsFromTextImpl(
   params: { text: string; language: string },
   onProgress: ProgressCallback
 ): Promise<string[]> {
-  await PipelineManager.resetAllPipelines()
-
-  const pipe = await PipelineManager.getPipeline(
-    'text-generation',
-    'onnx-community/tiny-aya-global-ONNX',
-    onProgress
-  )
+  const pipe = await acquireTextModel(onProgress)
 
   const { text } = params
   const inputText =
@@ -1168,6 +1261,7 @@ export async function generateTagsFromText(
   const prompt = pipe.tokenizer.apply_chat_template(messages, {
     tokenize: false,
     add_generation_prompt: true,
+    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
   }) as string
 
   const output = await pipe(prompt, {
@@ -1179,10 +1273,7 @@ export async function generateTagsFromText(
 
   const tags = parseTags(output[0].generated_text)
 
-  await PipelineManager.disposePipeline(
-    'text-generation',
-    'onnx-community/tiny-aya-global-ONNX'
-  )
+  releaseTextModelSoon()
 
   return tags
 }
@@ -1195,7 +1286,7 @@ export async function generateTagsFromText(
  *
  * @returns Array of keyword strings
  */
-export async function extractKeywordsFromText(
+async function extractKeywordsFromTextImpl(
   text: string,
   onProgress: ProgressCallback
 ): Promise<string[]> {
@@ -1208,6 +1299,7 @@ export async function extractKeywordsFromText(
   const docVec = await model(text, { pooling: 'mean', normalize: true })
 
   const freq = new Map<string, number>()
+  // Trick: match Hebrew + Latin letters + accented letters, min 4 chars
   for (const w of text.match(/[\u0590-\u05FFa-zA-Z\u00C0-\u024F]{4,}/g) ?? []) {
     freq.set(w, (freq.get(w) ?? 0) + 1)
   }
@@ -1234,3 +1326,26 @@ export async function extractKeywordsFromText(
 
   return keywords.map((kw) => kw.word)
 }
+
+// -------------------------
+// Timed public API (same names and signatures as before)
+// -------------------------
+
+export const detectLanguage = (...args: Parameters<typeof detectLanguageImpl>) =>
+  stageTimed('detectLanguage', () => detectLanguageImpl(...args))
+
+export const transcribeAudio = (...args: Parameters<typeof transcribeAudioImpl>) =>
+  stageTimed('transcribeAudio', () => transcribeAudioImpl(...args))
+
+export const summarizeText = (...args: Parameters<typeof summarizeTextImpl>) =>
+  stageTimed('summarizeText', () => summarizeTextImpl(...args))
+
+export const correctTranscript = (...args: Parameters<typeof correctTranscriptImpl>) =>
+  stageTimed('correctTranscript', () => correctTranscriptImpl(...args))
+
+export const generateTagsFromText = (...args: Parameters<typeof generateTagsFromTextImpl>) =>
+  stageTimed('generateTagsFromText', () => generateTagsFromTextImpl(...args))
+
+export const extractKeywordsFromText = (...args: Parameters<typeof extractKeywordsFromTextImpl>) =>
+  stageTimed('extractKeywordsFromText', () => extractKeywordsFromTextImpl(...args))
+
