@@ -14,6 +14,18 @@ import { transcribe } from '@/.client/stashly-ai'
 
 // -------------------------
 // Constants
+
+/**
+ * Options for every chat prompt. `enable_thinking: false` stops Qwen3 spending tokens on
+ * <think>; other templates ignore it. transformers.js 4.3 forwards unknown options to the
+ * template (`...kwargs` in `apply_chat_template`) but its `ApplyChatTemplateOptions` type
+ * doesn't list them, so the options live in a variable, which skips the excess-property check.
+ */
+const CHAT_PROMPT_OPTIONS = {
+  tokenize: false,
+  add_generation_prompt: true,
+  enable_thinking: false,
+} as const
 // -------------------------
 
 /** Languages supported by Whisper for transcription */
@@ -1081,11 +1093,7 @@ async function summarizeTextImpl(
           { role: 'user', content: chunk },
         ]
 
-        const prompt = pipe.tokenizer.apply_chat_template(messages, {
-          tokenize: false,
-          add_generation_prompt: true,
-    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
-        }) as string
+        const prompt = pipe.tokenizer.apply_chat_template(messages, CHAT_PROMPT_OPTIONS) as string
 
         const output = await pipe(prompt, {
           max_new_tokens: 256,
@@ -1103,11 +1111,7 @@ async function summarizeTextImpl(
         { role: 'user', content: params.text },
       ]
       const tokens = pipe.tokenizer.tokenize(params.text)
-      const prompt = pipe.tokenizer.apply_chat_template(messages, {
-        tokenize: false,
-        add_generation_prompt: true,
-    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
-      }) as string
+      const prompt = pipe.tokenizer.apply_chat_template(messages, CHAT_PROMPT_OPTIONS) as string
 
       const output = await pipe(prompt, {
         max_new_tokens: 256,
@@ -1147,11 +1151,7 @@ async function correctTranscriptImpl(
       { role: 'system', content: systemPrompt },
       { role: 'user', content: chunk },
     ]
-    return pipe.tokenizer.apply_chat_template(msg, {
-      tokenize: false,
-      add_generation_prompt: true,
-    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
-    }) as string
+    return pipe.tokenizer.apply_chat_template(msg, CHAT_PROMPT_OPTIONS) as string
   }
 
   // One resident instance for every chunk (no second load, no fixed wait).
@@ -1258,11 +1258,7 @@ async function generateTagsFromTextImpl(
     { role: 'user', content: inputText },
   ]
 
-  const prompt = pipe.tokenizer.apply_chat_template(messages, {
-    tokenize: false,
-    add_generation_prompt: true,
-    enable_thinking: false, // Qwen3 would spend tokens on <think>; ignored by other templates
-  }) as string
+  const prompt = pipe.tokenizer.apply_chat_template(messages, CHAT_PROMPT_OPTIONS) as string
 
   const output = await pipe(prompt, {
     max_new_tokens: 100,
