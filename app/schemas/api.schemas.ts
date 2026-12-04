@@ -1072,6 +1072,11 @@ export const thumbnailApiRouteQuery = z.object({
   intent: z.enum(['presign', 'source']),
 })
 
+// GET /api/depth-map/:itemId — the Parallax feature's saved depth map.
+export const depthMapApiRouteQuery = z.object({
+  intent: z.enum(['presign']),
+})
+
 export const thumbnailCreateSchema = z.object({
   itemId: z.string().nonempty(),
   url: z.string().nonempty(), 

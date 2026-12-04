@@ -5,6 +5,8 @@ import {
   DEPTH_INPUT_SIZES,
   DEPTH_MAP_LONG_EDGE,
   DEPTH_MODEL,
+  depthMapItemId,
+  depthMapKey,
   depthMapSize,
   depthModelUrl,
   float16BitsToFloat32,
@@ -37,6 +39,18 @@ describe('depthModelUrl', () => {
 describe('DEPTH_INPUT_SIZE', () => {
   it('is one of the sizes the model accepts', () => {
     expect(DEPTH_INPUT_SIZES).toContain(DEPTH_INPUT_SIZE)
+  })
+})
+
+describe('depthMapKey', () => {
+  it('derives the one key an item may have, and reads it back', () => {
+    expect(depthMapKey('item_abc')).toBe('depth/item_abc.png')
+    expect(depthMapItemId(depthMapKey('item_abc'))).toBe('item_abc')
+  })
+  it('reads no item id from any other key', () => {
+    expect(depthMapItemId('thumbnails/item_abc.webp')).toBeNull()
+    expect(depthMapItemId('fld_1/depth/item_abc.png')).toBeNull()
+    expect(depthMapItemId('depth/item_abc.webp')).toBeNull()
   })
 })
 

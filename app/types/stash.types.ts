@@ -769,3 +769,9 @@ export interface WorkspacesSidebarItem {
   icon?: React.ReactNode
   action?: React.ReactNode
 }
+
+/** A saved depth map (Parallax feature), streamed by the item page's loader. */
+export interface StoredDepthMap {
+  /** Signed GET for `depth/{itemId}.png`, stable for the signing window. */
+  url: string
+}

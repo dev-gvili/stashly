@@ -57,6 +57,8 @@ export default [
       // GET reads discriminate on `?intent=presign|source`; POST/PATCH on method.
       route(':itemId', 'routes/api/thumbnails.ts', { id: 'thumbnail-detail' }),
     ]),
+    // The Parallax feature's saved depth map (`depth/{itemId}.png`).
+    route('depth-map/:itemId', 'routes/api/depth-map.ts'),
     route('invitations', 'routes/api/invitations.ts'),
     route('comments/*', 'routes/api/comments.ts'),
     route('activities', 'routes/api/activities.ts'),

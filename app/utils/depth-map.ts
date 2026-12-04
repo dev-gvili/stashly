@@ -56,6 +56,25 @@ export function depthMapSize(width: number, height: number): { width: number; he
   return fitLongEdge(width, height, DEPTH_MAP_LONG_EDGE)
 }
 
+/** S3 key prefix of saved depth maps: `depth/{itemId}.png`, in the bucket holding the item's file. */
+const DEPTH_KEY = /^depth\/(.+)\.png$/
+
+/**
+ * The one S3 key an item's saved depth map may have. Derived from the item id
+ * and never stored, like `thumbnails/{itemId}.webp`: no table records it.
+ *
+ * @example
+ * depthMapKey('item_abc') // → 'depth/item_abc.png'
+ */
+export function depthMapKey(itemId: string): string {
+  return `depth/${itemId}.png`
+}
+
+/** The item id a depth-map key belongs to, or null for any other key. */
+export function depthMapItemId(key: string): string | null {
+  return DEPTH_KEY.exec(key)?.[1] ?? null
+}
+
 /**
  * Scales the model's relative depth to 0–255, nearest = 255 as the model
  * reports it. The model's numbers have no unit, so the lowest value in this

@@ -7,7 +7,7 @@ import { itemAccessWhere } from '@/services/permission-actions'
 import { requireMembership } from '@/services/workspace-actions'
 import { getPresignedUrl } from '@/services/s3'
 import { StashlyError, StashlyErrorCode, toRouteError } from '@/utils/api.errors'
-import type { Prisma } from '@/prisma/client'
+import type { PermissionRole, Prisma } from '@/prisma/client'
 import { ItemCategory, ItemStatus, ItemType, ThumbnailSize, ViewType } from '@/prisma/enums'
 
 // ===================================================== //
@@ -41,9 +41,9 @@ const THUMBNAIL_SIGNING_WINDOW_MS = 60 * 60 * 1000
  * Validity counted from the *rounded* signing date. It is twice the window, so
  * a URL rendered at the very end of a window still has at least an hour left.
  */
-const THUMBNAIL_URL_EXPIRES_IN_S = 2 * 60 * 60
+export const THUMBNAIL_URL_EXPIRES_IN_S = 2 * 60 * 60
 /** Browser cache lifetime. No longer than the minimum remaining validity. */
-const THUMBNAIL_CACHE_CONTROL = 'private, max-age=3600'
+export const THUMBNAIL_CACHE_CONTROL = 'private, max-age=3600'
 
 // S3 bucket naming rules: 3–63 chars, lowercase letters, digits, dots, hyphens.
 const BUCKET_RE = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/
@@ -101,10 +101,13 @@ export function thumbnailLocation(
  * still draws it. Without the status a grantee kept signing a trashed
  * original (tech-debt item 88).
  */
-function thumbnailAccessWhere(userId: string): Prisma.ItemWhereInput {
+function thumbnailAccessWhere(
+  userId: string,
+  role: PermissionRole = 'read'
+): Prisma.ItemWhereInput {
   return {
     AND: [
-      itemAccessWhere(userId, 'read'),
+      itemAccessWhere(userId, role),
       { OR: [{ status: { not: ItemStatus.trashed } }, { ownerId: userId }] },
     ],
   }
@@ -119,15 +122,20 @@ function thumbnailAccessWhere(userId: string): Prisma.ItemWhereInput {
  * and the bucket come back in one statement, where `hasItemPermission` and
  * then this read took three (measured, tech-debt item 43).
  *
- * @throws `FORBIDDEN` (403) when `userId` can't read the item, or it doesn't exist.
+ * Also used for saved depth maps (`depth-map-actions.ts`), which live in the
+ * same bucket; `role` is `'write'` there, so a viewer can't replace the map.
+ *
+ * @throws `FORBIDDEN` (403) when `userId` lacks `role` on the item (default
+ *   `'read'`), or it doesn't exist.
  * @throws {StashlyError} `ITEM_NOT_FOUND` when the item has no file bucket.
  */
-async function resolveThumbnailBucket(
+export async function resolveThumbnailBucket(
   userId: string,
-  itemId: string
+  itemId: string,
+  role: PermissionRole = 'read'
 ): Promise<string> {
   const item = await prisma.item.findFirst({
-    where: { id: itemId, ...thumbnailAccessWhere(userId) },
+    where: { id: itemId, ...thumbnailAccessWhere(userId, role) },
     select: { file: { select: { bucket: true } } },
   })
   if (!item) {
@@ -150,7 +158,7 @@ async function resolveThumbnailBucket(
  * Rounds `now` down to the start of the current signing window, so every URL
  * signed within the window shares one `X-Amz-Date` and is byte-identical.
  */
-function thumbnailSigningDate(now = Date.now()): Date {
+export function thumbnailSigningDate(now = Date.now()): Date {
   return new Date(
     Math.floor(now / THUMBNAIL_SIGNING_WINDOW_MS) * THUMBNAIL_SIGNING_WINDOW_MS
   )
