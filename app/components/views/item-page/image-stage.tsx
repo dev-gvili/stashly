@@ -7,11 +7,11 @@ import {
   ZoomOutFillIcon,
 } from '@/components/icons'
 import { Button, SidebarTrigger, Tooltip, useSidebar } from '@/components/ui'
-import { useDepthMap } from '@/hooks/useDepthMap'
+import { useDepthMap, useStoredDepthMap } from '@/hooks/useDepthMap'
 import { displayedImage } from '@/hooks/useDisplayedImage'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useZoom } from '@/hooks/useZoom'
-import type { StashItemImage } from '@/types/stash.types'
+import type { StashItemImage, StoredDepthMap } from '@/types/stash.types'
 import { cn } from '@/utils/styles'
 import { ParallaxCanvas } from './parallax-canvas'
 import { useEffect, useRef, useState, ViewTransition, type CSSProperties, type JSX } from 'react'
@@ -76,9 +76,12 @@ function fittedBox(
 export function ImageStage({
   item,
   src,
+  depthMap,
 }: {
   item: StashItemImage
   src: string
+  /** The item's saved depth map, streamed by the loader (null: none, or not an image). */
+  depthMap?: Promise<StoredDepthMap | null> | null
 }): JSX.Element {
   const zoom = useZoom()
   const { open: panelOpen, setOpen: setPanelOpen, toggleSidebar } = useSidebar('item_panel')
@@ -109,7 +112,9 @@ export function ImageStage({
     })
   }
 
-  // Depth parallax: drawn in place of the image once the panel has made a depth map for this item.
+  // Depth parallax: drawn in place of the image once there is a depth map for this item, made by
+  // the panel in this tab or saved on an earlier visit.
+  useStoredDepthMap(item.id, depthMap)
   // Off while zoomed (it would fight panning), under reduced motion, without CORS pixels, and
   // when the canvas reports it can't draw.
   const depth = useDepthMap(item.id)

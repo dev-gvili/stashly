@@ -10,12 +10,13 @@
  * @see app/ai/README.md
  */
 import { aiFeatures, manualFeatures } from '@/ai/registry'
+import { PARALLAX_FEATURE_ID } from '@/ai/features/parallax/run'
 import type { AiFeature } from '@/ai/feature'
 import { manualButtonView } from '@/ai/feature-state'
 import { downloadHint } from '@/ai/model-progress'
 import { AIFillIcon, LoaderIcon } from '@/components/icons'
 import { useAiFeature } from '@/hooks/useAiFeature'
-import { depthMapFromFeatureData, depthMaps } from '@/hooks/useDepthMap'
+import { depthMapFromFeatureData, depthMaps, useDepthMap } from '@/hooks/useDepthMap'
 import { useDisplayedImage } from '@/hooks/useDisplayedImage'
 import { useModelProgress } from '@/hooks/useModelProgress'
 import type { StashItemPanel } from '@/types/stash.types'
@@ -56,7 +57,11 @@ function ManualFeatureButton({
     state.status === 'done' ? (feature.manual?.doneHint?.(state.data) ?? null) : null
   // While the model downloads for the first time, say how far it is.
   const runningHint = state.status === 'running' && progress ? downloadHint(progress) : null
-  const hint = captureError ?? view.hint ?? runningHint ?? doneHint
+  // Before any run here, a map saved on an earlier visit is already showing on the stage.
+  const depth = useDepthMap(item.id)
+  const savedHint =
+    feature.id === PARALLAX_FEATURE_ID && depth?.source === 'saved' ? 'Depth map saved' : null
+  const hint = captureError ?? view.hint ?? runningHint ?? doneHint ?? savedHint
 
   const onClick = async () => {
     setCaptureError(null)

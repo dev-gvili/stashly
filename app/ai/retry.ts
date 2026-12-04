@@ -10,6 +10,8 @@ export interface RetryOptions {
   delayMs: number
   /** Stops waiting and rethrows when aborted. */
   signal?: AbortSignal
+  /** False rethrows at once: for an answer retrying won't change (a 403). Default: retry. */
+  shouldRetry?: (error: unknown) => boolean
 }
 
 /** The default for a server write: twice more, 800 ms apart (the indexing convention). */
@@ -36,13 +38,13 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
  */
 export async function retryAsync<T>(
   fn: () => Promise<T>,
-  { retries, delayMs, signal }: RetryOptions
+  { retries, delayMs, signal, shouldRetry }: RetryOptions
 ): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await fn()
     } catch (error) {
-      if (attempt >= retries || signal?.aborted) throw error
+      if (attempt >= retries || signal?.aborted || shouldRetry?.(error) === false) throw error
       await sleep(delayMs, signal)
       if (signal?.aborted) throw error
     }

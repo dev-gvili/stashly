@@ -50,6 +50,12 @@ The contract (`app/ai/feature.ts`): `id`, an optional `gate` (an `AiGates` key),
 
 Retry server writes inside `run` with `retryAsync` (`app/ai/retry.ts`). A model that failed once won't succeed on a second try. Note: `feature.ts` points at an `app/ai/README.md` that doesn't exist.
 
+## Parallax (depth map)
+
+`app/ai/features/parallax/`, manual button only ("Depth map", never queued after an upload). Depth Anything V3 Mono Large q4f16 (`DEPTH_MODEL`, pinned commit) in `app/workers/depth.worker.ts`, WebGPU only, input 252 px (`DEPTH_INPUT_SIZE`), map 256 px long edge (`DEPTH_MAP_LONG_EDGE`), 8-bit grey PNG with nearest = white. The image stage draws it as a forward-warped mesh (`parallax-canvas.tsx`, `PARALLAX_MAX_SHIFT` 0.015).
+
+**Saved since 4 Dec 2026, no table.** After a run, `saveDepthMap` (`run.ts`) gets a 5-minute PUT from `GET /api/depth-map/:itemId?intent=presign` (`presignDepthMapUpload`, **write** access, so a viewer can't replace the owner's map; a 403 is reported as `view-only` and the map stays in that tab) and PUTs the PNG to `depth/{itemId}.png` beside the file, with no ACL header. Plain `fetch`, retried with `retryAsync` (a 403 isn't, via `shouldRetry`). The hint says `saved`, `view only` or `not saved`. On a later visit the item page's loader streams `getStoredDepthMap` (one item read + one `HeadObject`, unawaited) and `useStoredDepthMap` publishes it to the `depthMaps` store unless this tab already made one; the signed file name carries the object's last-modified time, so a map made again isn't served from the browser cache. Delete and orphan-sweep handling: `stashly-item-lifecycle` skill.
+
 ## PDF OCR
 
 Recovers text from PDFs that have **no text layer**. Entry: `streamOcrPdf` (in `@/utils/thumbnail-ocr`) runs after `pdfText` compute comes back empty — `ocr.machine.ts` in `app/machines/indexing/` (actor `transcribeScannedPdf` in `indexing.actors.ts`), in the indexing queue's deferred lane, which is paused while uploads are in flight and resumes after 2 s idle. It saves each page and hands the page's chunks to `embed.machine.ts` for vectors; OCR embeds nothing itself (tech-debt item 53).

@@ -12,6 +12,7 @@ import { SiblingNav } from '@/components/views/item-page/sibling-nav'
 import { TextStage } from '@/components/views/item-page/text-stage'
 import { VideoStage } from '@/components/views/item-page/video-stage'
 import { breadcrumbs } from '@/services/breadcrumbs'
+import { getStoredDepthMap } from '@/services/depth-map-actions'
 import {
   getChildIdByName,
   getFileItem,
@@ -196,7 +197,12 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       ? loadTextDocument(item.file.bucket, item.file.key)
       : null
 
-  return { item, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc }
+  // A saved depth map (Parallax) streams the same way: one HeadObject the
+  // shell never waits for. `getFileItem` above already checked read access.
+  const depthMap =
+    kind === 'image' ? getStoredDepthMap(session.user.id, item.id).catch(() => null) : null
+
+  return { item, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap }
 }
 
 export default function FilePage({ loaderData, params }: Route.ComponentProps) {

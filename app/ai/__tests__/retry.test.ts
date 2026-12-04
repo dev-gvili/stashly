@@ -20,6 +20,15 @@ describe('retryAsync', () => {
     expect(fn).toHaveBeenCalledTimes(3)
   })
 
+  it('rethrows at once when shouldRetry says no', async () => {
+    const refused = new Error('403')
+    const fn = vi.fn().mockRejectedValue(refused)
+    await expect(
+      retryAsync(fn, { retries: 2, delayMs: 0, shouldRetry: (e) => e !== refused })
+    ).rejects.toBe(refused)
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
   it('waits delayMs between attempts', async () => {
     vi.useFakeTimers()
     try {
