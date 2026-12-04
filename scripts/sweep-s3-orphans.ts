@@ -52,6 +52,7 @@ async function main() {
           'too-young': s.tooYoung,
           'orphan-file': s.orphans.filter((o) => o.kind === 'orphan-file').length,
           'orphan-thumbnail': s.orphans.filter((o) => o.kind === 'orphan-thumbnail').length,
+          'orphan-depth-map': s.orphans.filter((o) => o.kind === 'orphan-depth-map').length,
           orphanBytes: s.orphanBytes,
           staleMultipartUploads: s.staleUploads.length,
           youngMultipartUploads: s.youngUploads,

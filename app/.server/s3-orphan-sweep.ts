@@ -6,13 +6,14 @@ import {
 import { prisma } from '@/services/db'
 import { log } from '@/services/log'
 import { deleteObjects, s3, type FailedDelete } from '@/services/s3'
-import { classifyObject, thumbnailItemId, type StoredObject } from '@/utils/s3-orphans'
+import { classifyObject, itemScopedId, type StoredObject } from '@/utils/s3-orphans'
 
 // ---------------------------------------------------------------------------
 // The orphan sweep: removes S3 objects nothing in the database references and
 // aborts multipart uploads that were started and never finished. The rules
 // are in app/utils/s3-orphans.ts: a file is referenced while a `File` row has
-// its key, a `thumbnails/{itemId}.webp` while its item exists, and nothing
+// its key, a `thumbnails/{itemId}.webp` or `depth/{itemId}.png` while its item
+// exists, and nothing
 // younger than the age floor is touched (an upload writes its bytes before
 // its rows exist).
 //
@@ -44,7 +45,7 @@ export interface OrphanSweepOptions {
 export interface SweptObject {
   key: string
   size: number
-  kind: 'orphan-file' | 'orphan-thumbnail'
+  kind: 'orphan-file' | 'orphan-thumbnail' | 'orphan-depth-map'
   ageMs: number
 }
 
@@ -93,8 +94,8 @@ export async function sweepBucket(bucket: string, options: OrphanSweepOptions): 
   const fileKeys = new Set(
     (await prisma.file.findMany({ where: { bucket }, select: { key: true } })).map((f) => f.key)
   )
-  const thumbnailIds = objects.map((o) => thumbnailItemId(o.key)).filter((id): id is string => id !== null)
-  const liveItemIds = await liveItemIdsAmong(thumbnailIds)
+  const itemScopedIds = objects.map((o) => itemScopedId(o.key)).filter((id): id is string => id !== null)
+  const liveItemIds = await liveItemIdsAmong(itemScopedIds)
 
   let referenced = 0
   let tooYoung = 0

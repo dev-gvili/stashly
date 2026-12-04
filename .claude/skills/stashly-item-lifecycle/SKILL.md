@@ -51,6 +51,7 @@ The DB session time zone is Asia/Jerusalem and the timestamp columns have no zon
 
 ## Stored objects
 
+- **Saved depth maps have no row.** The Parallax feature's map is `depth/{itemId}.png` in the bucket of the item's file (`depthMapKey`, `app/utils/depth-map.ts`). `deleteFromTrash` adds that key for every `category = 'image'` file in the subtree (a missing key deletes as a no-op), and the orphan sweep keeps it while its item exists (`itemScopedId` in `app/utils/s3-orphans.ts`, verdict `orphan-depth-map` once the item is gone). A copy gets no map, like thumbnails. Test: `item-delete-objects.test.ts` ("saved depth map").
 - `deleteFromTrash` reads the subtree's S3 keys (files and thumbnails) **in the same statement** that deletes the rows. Every part of a statement sees the rows as they were before it ran, so the keys are read before the cascade removes `File`/`Thumbnail`.
 - **An object goes with the last row that names it.** A copy points at its original's object (`copyItem` copies the `File` row, key included) and is charged its size, so the delete leaves out any key a `File` row outside the deleted subtree still uses. Until 2026-11-01 it deleted every key in the subtree, and permanently deleting an original left its copies pointing at nothing. Test: `item-delete-objects.test.ts` ("bytes shared by a copy").
 - A refused upload's object is removed by `discardUploadedObject`, only when no `File` row uses it and only in the uploader's own bucket (read from their user row; the schema default `'default-bucket'` counts as no bucket).

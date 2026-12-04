@@ -26,11 +26,12 @@ async function makeItem(
   type: 'file' | 'folder',
   parentId: string | null,
   name: string,
-  status: 'trashed' | 'normal' = 'trashed'
+  status: 'trashed' | 'normal' = 'trashed',
+  category: 'document' | 'image' = 'document'
 ) {
   const id = uid('Item')
   await prisma.item.create({
-    data: { id, name, type, category: type === 'file' ? 'document' : 'unknown', status, ownerId, driveId, parentId, size: 0 },
+    data: { id, name, type, category: type === 'file' ? category : 'unknown', status, ownerId, driveId, parentId, size: 0 },
   })
   if (type === 'file') {
     const key = `${parentId ?? 'root'}/${name}`
@@ -210,6 +211,27 @@ describe('permanent delete removes stored objects', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0].bucket).toBe(BUCKET)
     expect(calls[0].keys.sort()).toEqual(['root/single.txt', `thumbnails/${file}.webp`].sort())
+  })
+
+  it('deleteItem removes an image’s saved depth map with it, from the bucket of its file', async () => {
+    const folder = await makeItem('folder', null, 'photos')
+    const photo = await makeItem('file', folder, 'beach.jpg', 'trashed', 'image')
+    const doc = await makeItem('file', folder, 'notes.pdf')
+    const calls = interceptDeletes()
+
+    await deleteItem(folder, ownerId)
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].bucket).toBe(BUCKET)
+    expect(calls[0].keys.sort()).toEqual(
+      [
+        `${folder}/beach.jpg`,
+        `${folder}/notes.pdf`,
+        `thumbnails/${photo}.webp`,
+        `thumbnails/${doc}.webp`,
+        `depth/${photo}.png`,
+      ].sort()
+    )
   })
 
   it('deleteItem on a folder also removes what was inside it', async () => {
