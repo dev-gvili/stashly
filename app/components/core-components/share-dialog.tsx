@@ -719,7 +719,9 @@ export function ShareDialog({
       <DialogContent
         showCloseButton={false}
         onOpenAutoFocus={focusAddEmails}
-        className="gap-6 rounded-3xl font-stashly bg-card border-input p-6 shadow-stashly sm:max-w-xl sm:p-8"
+        // `minmax(0,1fr)`: the dialog is a one-column grid, and an auto column grew to its
+        // widest row's min-content (345px against 306px at a 390px viewport), past the box.
+        className="grid-cols-[minmax(0,1fr)] gap-6 rounded-3xl font-stashly bg-card border-input p-6 shadow-stashly sm:max-w-xl sm:p-8"
         onPointerDownOutside={(e) => {
           e.preventDefault()
           e.stopPropagation()
@@ -751,7 +753,9 @@ export function ShareDialog({
           <>
         <ScrollArea
           type="hidden"
-          className="-mx-1 max-h-[min(calc(100svh-10rem),32rem)]"
+          // Radix wraps the viewport's content in a `display: table` div that grows to its
+          // content's width; a block lets the rows truncate inside the dialog instead.
+          className="-mx-1 max-h-[min(calc(100svh-10rem),32rem)] [&_[data-slot=scroll-area-viewport]>div]:block!"
         >
           <div className="flex flex-col gap-5 p-1">
             {/* ── Invite people ──────────────────────────────────── */}
