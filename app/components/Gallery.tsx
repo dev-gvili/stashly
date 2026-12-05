@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useSearchParams, Link } from 'react-router'
 import { RiverView } from './views/river-view'
 import { WaterfallLayout } from './views/waterfall-view'
-import type { GalleryImage, GalleryPageImage } from '@/types/stash.types'
+import type { GalleryDepthMaps, GalleryImage, GalleryPageImage } from '@/types/stash.types'
 import { GridLayout } from './views/grid-view'
 import { itemVariants } from './views/variants'
 import { useFileHref } from '../hooks/useFileHref'
@@ -22,6 +22,7 @@ import { GallerySection } from '@/components/gallery/gallery-section'
 import { SelectionProvider } from '@/components/stash/selection'
 import { useSelection } from '@/hooks/useSelection'
 import { useGalleryPrefs } from '@/hooks/useGalleryPrefs'
+import { usePublishGalleryDepthMaps } from '@/hooks/useGalleryDepthMaps'
 import { useItemSearch } from '@/hooks/useItemSearch'
 import { RANK_DEPTH } from '@/utils/search-query'
 import { useFilters } from '@/hooks/useFilters'
@@ -358,12 +359,16 @@ export const Gallery = ({
   images,
   prefs,
   now,
+  depthMaps,
 }: {
   images: GalleryImage[]
   prefs?: GalleryPrefs
   /** The loader's clock (ms), which the Images page groups dates against. */
   now?: number
+  /** Saved depth maps of the images, streamed: those tiles sway. */
+  depthMaps?: Promise<GalleryDepthMaps> | null
 }) => {
+  usePublishGalleryDepthMaps(depthMaps)
   const location = useLocation()
   const showVideo = location.pathname.includes('videos')
   const isImagesPage = location.pathname.endsWith('/images') && !!prefs

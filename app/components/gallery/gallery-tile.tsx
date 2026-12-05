@@ -5,6 +5,7 @@ import { itemCheckboxClassName } from '@/components/stash/item-card'
 import { fileCardCheckboxClassName } from '@/components/core-components/file-card-variants/file-card-detail'
 import { Button } from '@/ui/button'
 import { Checkbox } from '@/ui/checkbox'
+import { GallerySwayCanvas } from '@/components/gallery/gallery-sway-canvas'
 import { useFileHref } from '@/hooks/useFileHref'
 import { usePinItem } from '@/hooks/usePinItem'
 import type { GalleryPageImage } from '@/types/stash.types'
@@ -85,6 +86,8 @@ export const GalleryTile = memo(function GalleryTile({
               !selected && 'group-hover:scale-103'
             )}
           />
+          {/* Images with a saved depth map sway in place, drawn over the thumbnail. */}
+          <GallerySwayCanvas itemId={image.id} className={cn(!selected && 'group-hover:scale-103')} />
         </div>
       </ViewTransition>
 

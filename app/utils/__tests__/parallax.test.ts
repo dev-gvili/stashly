@@ -10,6 +10,12 @@ import {
   parallaxUvScale,
   pointerToOffset,
   smoothOffset,
+  SWAY_GRID_SEGMENTS,
+  SWAY_PERIOD_MS,
+  SWAY_VERTEX,
+  coverCrop,
+  swayOffset,
+  swayPhase,
 } from '../parallax'
 
 const box = { left: 100, top: 50, width: 200, height: 100 }
@@ -158,5 +164,63 @@ describe('shaders', () => {
       expect(PARALLAX_VERTEX).toContain(name)
     }
     expect(PARALLAX_FRAGMENT).toContain('uImage')
+  })
+})
+
+describe('coverCrop', () => {
+  it('keeps a centred band of a wider picture', () => {
+    expect(coverCrop(2, 1)).toEqual({ x: 0.25, y: 0, width: 0.5, height: 1 })
+  })
+  it('keeps a centred band of a taller picture', () => {
+    expect(coverCrop(0.5, 1)).toEqual({ x: 0, y: 0.25, width: 1, height: 0.5 })
+  })
+  it('keeps everything when the shapes match, or an aspect is missing', () => {
+    expect(coverCrop(1.5, 1.5)).toEqual({ x: 0, y: 0, width: 1, height: 1 })
+    expect(coverCrop(0, 1)).toEqual({ x: 0, y: 0, width: 1, height: 1 })
+    expect(coverCrop(1, Number.NaN)).toEqual({ x: 0, y: 0, width: 1, height: 1 })
+  })
+  it('matches CSS object-cover: the kept part has the box’s aspect', () => {
+    const source = 1376 / 768
+    const box = 0.8
+    const crop = coverCrop(source, box)
+    expect((crop.width * source) / crop.height).toBeCloseTo(box)
+  })
+})
+
+describe('swayOffset', () => {
+  it('goes once round the unit circle per period, from its phase', () => {
+    const start = swayOffset(0, 0)
+    expect(start.x).toBeCloseTo(1)
+    expect(start.y).toBeCloseTo(0)
+    const quarter = swayOffset(SWAY_PERIOD_MS / 4, 0)
+    expect(quarter.x).toBeCloseTo(0)
+    expect(quarter.y).toBeCloseTo(1)
+    const full = swayOffset(SWAY_PERIOD_MS, 0)
+    expect(full.x).toBeCloseTo(1)
+    expect(Math.hypot(swayOffset(1234, 2).x, swayOffset(1234, 2).y)).toBeCloseTo(1)
+  })
+  it('starts elsewhere for another phase', () => {
+    expect(swayOffset(0, Math.PI).x).toBeCloseTo(-1)
+  })
+})
+
+describe('swayPhase', () => {
+  it('is stable per id, within 0..2π, and differs between ids', () => {
+    const a = swayPhase('item_abc')
+    expect(swayPhase('item_abc')).toBe(a)
+    expect(a).toBeGreaterThanOrEqual(0)
+    expect(a).toBeLessThan(Math.PI * 2)
+    expect(swayPhase('item_abd')).not.toBe(a)
+  })
+})
+
+describe('sway shader', () => {
+  it('reads the crop and every uniform the parallax shader reads', () => {
+    for (const name of ['uDepth', 'uOffset', 'uMaxShift', 'uScale', 'uCrop']) {
+      expect(SWAY_VERTEX).toContain(name)
+    }
+  })
+  it('fits a 16-bit index', () => {
+    expect(() => buildGrid(SWAY_GRID_SEGMENTS)).not.toThrow()
   })
 })

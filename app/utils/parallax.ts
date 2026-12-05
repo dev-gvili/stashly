@@ -163,3 +163,81 @@ void main() {
   gl_FragColor = texture2D(uImage, vUv);
 }
 `
+
+// ---------------------------------------------------------------------------
+// Gallery sway: the same mesh, moved by a slow orbit instead of the pointer,
+// and cropped like `object-cover` to the tile's shape.
+// ---------------------------------------------------------------------------
+
+/** One full orbit of a gallery tile's sway, in ms. */
+export const SWAY_PERIOD_MS = 6000
+
+/** Grid cells per side for a gallery tile: a thumbnail needs far fewer than the full page. */
+export const SWAY_GRID_SEGMENTS = 64
+
+/** The part of the photo (0..1 per axis) a box shows under `object-fit: cover`, centred. */
+export interface UvRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * What `object-fit: cover` keeps of a picture of aspect `sourceAspect`
+ * (width / height) in a box of aspect `boxAspect`: the full extent on one axis,
+ * a centred band on the other. A non-positive aspect keeps the whole picture.
+ *
+ * @example
+ * coverCrop(2, 1) // → { x: 0.25, y: 0, width: 0.5, height: 1 }
+ */
+export function coverCrop(sourceAspect: number, boxAspect: number): UvRect {
+  if (!(sourceAspect > 0) || !(boxAspect > 0)) return { x: 0, y: 0, width: 1, height: 1 }
+  if (sourceAspect > boxAspect) {
+    const width = boxAspect / sourceAspect
+    return { x: (1 - width) / 2, y: 0, width, height: 1 }
+  }
+  const height = sourceAspect / boxAspect
+  return { x: 0, y: (1 - height) / 2, width: 1, height }
+}
+
+/**
+ * A tile's sway offset at `timeMs`: once round the unit circle every
+ * `periodMs`, starting at `phase` (radians), so neighbouring tiles don't move
+ * in step.
+ */
+export function swayOffset(timeMs: number, phase: number, periodMs: number = SWAY_PERIOD_MS): ParallaxOffset {
+  const angle = (timeMs / periodMs) * Math.PI * 2 + phase
+  return { x: Math.cos(angle), y: Math.sin(angle) }
+}
+
+/** A stable starting angle (0..2π) for an item, from its id. */
+export function swayPhase(id: string): number {
+  let hash = 2166136261
+  for (let i = 0; i < id.length; i++) {
+    hash ^= id.charCodeAt(i)
+    hash = Math.imul(hash, 16777619)
+  }
+  return ((hash >>> 0) / 0x100000000) * Math.PI * 2
+}
+
+/**
+ * The parallax vertex shader with a crop: the grid spans the tile, and the
+ * photo and depth map are read from `uCrop` (x, y, width, height in 0..1).
+ */
+export const SWAY_VERTEX = `
+attribute vec2 aUv;
+uniform sampler2D uDepth;
+uniform vec2 uOffset;
+uniform float uMaxShift;
+uniform float uScale;
+uniform vec4 uCrop;
+varying vec2 vUv;
+void main() {
+  vec2 tex = uCrop.xy + aUv * uCrop.zw;
+  float depth = texture2D(uDepth, tex).r;
+  vec2 screen = (aUv - 0.5) / uScale + 0.5 - uOffset * (depth - 0.5) * 2.0 * uMaxShift;
+  vUv = tex;
+  gl_Position = vec4(screen.x * 2.0 - 1.0, 1.0 - screen.y * 2.0, 0.0, 1.0);
+}
+`

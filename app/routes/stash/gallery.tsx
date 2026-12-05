@@ -5,6 +5,7 @@ import { parseSearchParams } from '@/utils/parsers'
 import { parseOrRespond } from '@/utils/api.errors'
 import { toSearchSchema } from '@/utils'
 import type { Prisma } from '@/prisma/client'
+import { getGalleryDepthMaps } from '@/services/depth-map-actions'
 import { getGalleryMedia } from '@/services/thumbnail-actions'
 import {
   buildItemFilters,
@@ -118,7 +119,15 @@ export async function loader({ request, params: routeParams, context }: Route.Lo
     : undefined
   // The clock the date groups are built against: the server render and the
   // browser both use this one, so they build the same groups.
-  return { data: images, prefs, crumbs, now: Date.now() }
+  // Images with a saved depth map sway in place (`useGalleryDepthMaps`). One
+  // `depth/` listing per bucket, streamed: the tiles paint without waiting.
+  const depthMaps = isImagesPage
+    ? getGalleryDepthMaps(
+        session.user.id,
+        images.map((image) => image.id)
+      ).catch(() => ({}))
+    : null
+  return { data: images, prefs, crumbs, now: Date.now(), depthMaps }
 }
 
 /**
@@ -160,6 +169,11 @@ export function shouldRevalidate({
 
 export default function Index({ loaderData }: Route.ComponentProps) {
   return (
-    <Gallery images={loaderData.data!} prefs={loaderData.prefs} now={loaderData.now} />
+    <Gallery
+      images={loaderData.data!}
+      prefs={loaderData.prefs}
+      now={loaderData.now}
+      depthMaps={loaderData.depthMaps}
+    />
   )
 }

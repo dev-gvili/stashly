@@ -29,6 +29,15 @@ The browser lays tiles out. No per-frame JavaScript position engine exists; the 
 
 **Measured parity.** Sidebar expand/collapse at 60 Hz, 4 cycles, 39 images: old code 57–59 fps (waterfall), 59 fps (river), 59 fps (grid); new code 58–59 fps across the same set. Before the fix, River dropped to 37–39 fps. Keep this check when touching layout CSS. Script: `window.__measure({cycles:4, settle:900})`. Check every zoom size, not only a large one (the smallest slider size is the risky one).
 
+## Depth sway (Images page)
+
+An image with a saved depth map (Parallax feature) **sways in place, always on**: its thumbnail slowly orbits through the parallax mesh. No setting turns it off (owner, 5 Dec 2026); reduced motion does.
+
+- **Data.** The loader streams `getGalleryDepthMaps(userId, ids)` (`depth-map-actions.ts`): one item read, then one `ListObjectsV2` of `depth/` per bucket (at most `DEPTH_LIST_MAX_PAGES` pages), signed GETs for items that have **both** `depth/{id}.png` and its colour copy `depth/{id}.webp`. `usePublishGalleryDepthMaps` puts them in a module store; a tile reads only its own entry (`useGalleryDepthMap`), so the memoised tiles don't re-render for the list.
+- **Why a colour copy.** Thumbnails are 512×512 squares or stage-3 salient crops whose position isn't recorded, so a depth map can't be laid over them. The colour copy (512 px long edge, saved with the map) covers the same frame as the map, and the shader crops both like `object-cover` (`coverCrop`).
+- **Rendering.** `GallerySwayCanvas` (inside the `content-auto` box, over the `<img>`, same hover zoom) → `useDepthSway` → `addSwayTile` in `app/utils/depth-sway-renderer.ts`. **One WebGL context for every tile** (Chrome keeps about 16 per page): each frame draws each registered tile into the shared canvas (`SWAY_VERTEX`, `SWAY_GRID_SEGMENTS` 64) and copies it into the tile's 2D canvas. 30 frames per second (`SWAY_FRAME_MS`), one orbit per `SWAY_PERIOD_MS` (6 s), phase from the item id (`swayPhase`). A tile downloads its two files once, the first time its box comes within 200 px of the viewport, and holds GPU textures only while on screen. The canvas fades in after its first frame; WebGL failure, a lost context or a failed download hides it for good and leaves the thumbnail.
+- Checked headless (SwiftShader, 5 Dec 2026): 40 tiles, 1 WebGL context, all drawn and moving. Frame rate must be measured on a real GPU (the sidebar `__measure` check below).
+
 ## Date groups
 
 `groupByDate` builds the sections from the **UTC calendar day** of `createdAt` (a `timestamptz`, the stored instant), against `now` from the Images loader, with an `en-US` default locale. It reads nothing from the runtime's timezone or locale, so the server render and hydration build identical groups (the dev server runs `he-IL` / `Asia/Jerusalem`; a runtime-locale month label failed hydration and fetched every image twice). Don't reintroduce local-time grouping without a way for the server to match it. `GallerySection` renders a group header with a native tri-state checkbox (`SelectAllCheckbox`) that selects the whole group. Tiles use the ItemCard checkbox styling (`itemCheckboxClassName`).
