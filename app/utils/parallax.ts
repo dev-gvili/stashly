@@ -211,6 +211,53 @@ export function swayOffset(timeMs: number, phase: number, periodMs: number = SWA
   return { x: Math.cos(angle), y: Math.sin(angle) }
 }
 
+/**
+ * Time between sway frames: 15 per second. The orbit is slow, and the Phase 0
+ * spike (5 Dec 2026, 9 tiles, GTX 1650) measured 15 per second at no-sway main
+ * thread cost and 47.9 fps against 48.1 with no sway; 30 per second cost the GPU
+ * process 962 ms against 554 in the same 7.2 s window.
+ */
+export const SWAY_TICK_MS = 1000 / 15
+
+/** Largest edge of a tile's drawing buffer: the colour copy is 512 px, so more adds nothing. */
+export const SWAY_MAX_BUFFER_EDGE = 768
+
+/** Buffer edges a tile is rounded up to, so a box that changes by a pixel doesn't resize it. */
+const SWAY_BUFFER_EDGES = [256, 384, 512, 640, SWAY_MAX_BUFFER_EDGE]
+
+/**
+ * The square drawing-buffer edge for a tile whose long side is `longEdgeDevicePx`
+ * device pixels: the next size up from `SWAY_BUFFER_EDGES`, at most
+ * `SWAY_MAX_BUFFER_EDGE`. 0 for a box with no size.
+ *
+ * @example
+ * swayBufferEdge(300) // → 384
+ */
+export function swayBufferEdge(longEdgeDevicePx: number): number {
+  if (!(longEdgeDevicePx > 0)) return 0
+  return SWAY_BUFFER_EDGES.find((edge) => edge >= longEdgeDevicePx) ?? SWAY_MAX_BUFFER_EDGE
+}
+
+/**
+ * Whether a sway frame is due at `nowMs`, and when the last one counts as drawn.
+ * An accumulator: the next frame is due one period after the last one was due,
+ * not after it ran, so frames that land a little late on the display's refresh
+ * don't pile up into a slower rate (a "now - last >= period" check ran at 22
+ * frames per second for a 30 target on a 60 Hz display). After a stall of more
+ * than two periods it starts again from now instead of catching up.
+ * `lastMs` is null before the first frame.
+ */
+export function swayTickDue(
+  lastMs: number | null,
+  nowMs: number,
+  periodMs: number = SWAY_TICK_MS,
+): { due: boolean; nextLast: number } {
+  if (lastMs === null || nowMs - lastMs > 2 * periodMs) return { due: true, nextLast: nowMs }
+  // Half a millisecond of slack: refresh timestamps jitter around the period.
+  if (nowMs - lastMs >= periodMs - 0.5) return { due: true, nextLast: lastMs + periodMs }
+  return { due: false, nextLast: lastMs }
+}
+
 /** A stable starting angle (0..2π) for an item, from its id. */
 export function swayPhase(id: string): number {
   let hash = 2166136261

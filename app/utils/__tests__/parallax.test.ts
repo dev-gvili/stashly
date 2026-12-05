@@ -13,6 +13,10 @@ import {
   SWAY_GRID_SEGMENTS,
   SWAY_PERIOD_MS,
   SWAY_VERTEX,
+  SWAY_TICK_MS,
+  SWAY_MAX_BUFFER_EDGE,
+  swayBufferEdge,
+  swayTickDue,
   coverCrop,
   swayOffset,
   swayPhase,
@@ -201,6 +205,63 @@ describe('swayOffset', () => {
   })
   it('starts elsewhere for another phase', () => {
     expect(swayOffset(0, Math.PI).x).toBeCloseTo(-1)
+  })
+})
+
+/** Frames a rAF loop at `hz` draws in `seconds` with swayTickDue gating it. */
+function framesAt(hz: number, seconds: number, periodMs = SWAY_TICK_MS): number {
+  let last: number | null = null
+  let frames = 0
+  for (let i = 0; i < hz * seconds; i++) {
+    const tick = swayTickDue(last, (i * 1000) / hz, periodMs)
+    if (tick.due) frames++
+    last = tick.nextLast
+  }
+  return frames
+}
+
+describe('swayTickDue', () => {
+  it('holds the exact rate on a 60 Hz and a 144 Hz display over 10 s', () => {
+    expect(framesAt(60, 10)).toBe(150)
+    expect(Math.abs(framesAt(144, 10) - 150)).toBeLessThanOrEqual(1)
+    expect(framesAt(60, 10, 1000 / 30)).toBe(300)
+  })
+  it('keeps the rate when refresh timestamps jitter', () => {
+    let last: number | null = null
+    let frames = 0
+    for (let i = 0; i < 600; i++) {
+      const tick = swayTickDue(last, (i * 1000) / 60 + (i % 2 ? 0.3 : -0.3))
+      if (tick.due) frames++
+      last = tick.nextLast
+    }
+    expect(frames).toBe(150)
+  })
+  it('draws the first frame at once and restarts from now after a stall', () => {
+    expect(swayTickDue(null, 500)).toEqual({ due: true, nextLast: 500 })
+    expect(swayTickDue(0, 1000)).toEqual({ due: true, nextLast: 1000 })
+    expect(swayTickDue(0, 10)).toEqual({ due: false, nextLast: 0 })
+    // A negative timestamp is a real time, not "no frame yet".
+    expect(swayTickDue(-0.3, 16.9)).toEqual({ due: false, nextLast: -0.3 })
+  })
+})
+
+describe('swayBufferEdge', () => {
+  it('rounds up to the next bucket and stops at the cap', () => {
+    expect(swayBufferEdge(1)).toBe(256)
+    expect(swayBufferEdge(256)).toBe(256)
+    expect(swayBufferEdge(257)).toBe(384)
+    expect(swayBufferEdge(640)).toBe(640)
+    expect(swayBufferEdge(2000)).toBe(SWAY_MAX_BUFFER_EDGE)
+  })
+  it('covers the gallery zoom sizes at a 1.7 pixel ratio', () => {
+    // Zoom 1 waterfall column 150 px with a 2.5:1 tile; zoom 5 column 380 px.
+    expect(swayBufferEdge(Math.round(375 * 1.7))).toBe(640)
+    expect(swayBufferEdge(Math.round(150 * 1.7))).toBe(256)
+    expect(swayBufferEdge(Math.round(475 * 1.7))).toBe(SWAY_MAX_BUFFER_EDGE)
+  })
+  it('is 0 for a box with no size', () => {
+    expect(swayBufferEdge(0)).toBe(0)
+    expect(swayBufferEdge(Number.NaN)).toBe(0)
   })
 })
 

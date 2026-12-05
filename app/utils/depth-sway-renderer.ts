@@ -15,17 +15,14 @@ import {
   PARALLAX_FRAGMENT,
   PARALLAX_MAX_SHIFT,
   SWAY_GRID_SEGMENTS,
+  SWAY_MAX_BUFFER_EDGE,
+  SWAY_TICK_MS,
   SWAY_VERTEX,
   buildGrid,
   coverCrop,
   parallaxUvScale,
   swayOffset,
 } from '@/utils/parallax'
-
-/** Frames are drawn at most this often: the orbit is slow, so 30 per second looks the same and costs half. */
-export const SWAY_FRAME_MS = 1000 / 30
-/** Long side of a tile's drawing buffer, whatever the screen's pixel ratio: the colour copy is 512 px. */
-export const SWAY_MAX_BUFFER_EDGE = 768
 
 export interface SwayTileInput {
   /** The tile's own canvas, sized by CSS; its buffer follows its box. */
@@ -223,7 +220,7 @@ function drawAll(now: number) {
 function loop(now: number) {
   frame = 0
   if (tiles.size === 0) return
-  if (now - lastDraw >= SWAY_FRAME_MS) {
+  if (now - lastDraw >= SWAY_TICK_MS) {
     lastDraw = now
     try {
       drawAll(now)
