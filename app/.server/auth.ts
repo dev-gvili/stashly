@@ -85,6 +85,7 @@ export const auth = betterAuth({
     'http://localhost',  
     'http://localhost:80',
     'https://conjoined-superelegantly-ebony.ngrok-free.dev',
+    'https://powerful-current-satyr.ngrok-free.app',
   ],
   session: {
     // A cached session skips the database for 5 minutes, so a sign-out or

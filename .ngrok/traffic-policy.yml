@@ -1,0 +1,12 @@
+# Dev tunnel: Google login, only the owner gets through.
+on_http_request:
+  - actions:
+      - type: oauth
+        config:
+          provider: google
+  - expressions:
+      - "actions.ngrok.oauth.identity.email != 'asingvili@gmail.com'"
+    actions:
+      - type: deny
+        config:
+          status_code: 403

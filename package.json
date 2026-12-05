@@ -7,6 +7,7 @@
     "build": "prisma generate && react-router build",
     "dev": "cross-env NODE_ENV=development node server.js",
     "start": "node server.js",
+    "tunnel": "ngrok http 80 --url https://powerful-current-satyr.ngrok-free.app --traffic-policy-file .ngrok/traffic-policy.yml",
     "typecheck": "react-router typegen && tsc -b",
     "lint": "eslint .",
     "format": "prettier --write .",
