@@ -1,7 +1,7 @@
 /**
  * The swaying layer of a gallery tile whose image has a saved depth map: a
- * canvas over the thumbnail that the shared renderer draws while the tile is
- * on screen. It fades in after its first frame, so the thumbnail shows until
+ * canvas over the thumbnail that the sway worker draws while the tile is on
+ * screen. It fades in after its first frame, so the thumbnail shows until
  * then, and stays hidden for good when the sway can't run (no WebGL, a failed
  * download), under reduced motion, or for an image without a map.
  */
@@ -26,6 +26,8 @@ export function GallerySwayCanvas({
   if (!sources || reducedMotion) return null
   return (
     <canvas
+      // A canvas is handed to the sway worker for good, so another item needs a new one.
+      key={itemId}
       ref={canvasRef}
       aria-hidden
       data-slot="gallery-sway"
