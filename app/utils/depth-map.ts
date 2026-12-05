@@ -56,12 +56,22 @@ export function depthMapSize(width: number, height: number): { width: number; he
   return fitLongEdge(width, height, DEPTH_MAP_LONG_EDGE)
 }
 
-/** S3 key prefix of saved depth maps: `depth/{itemId}.png`, in the bucket holding the item's file. */
-const DEPTH_KEY = /^depth\/(.+)\.png$/
+/**
+ * Saved depth maps live beside the item's file as two objects, both derived
+ * from the item id and recorded in no table:
+ * - `depth/{itemId}.png`: the depth map (8-bit grey, nearest = white);
+ * - `depth/{itemId}.webp`: a colour copy of the whole photo, `DEPTH_COLOR_LONG_EDGE`
+ *   px on its long side. Gallery thumbnails are square or salient crops whose
+ *   position isn't recorded, so the gallery's sway draws from this copy, which
+ *   covers the same frame as the map.
+ */
+const DEPTH_KEY = /^depth\/(.+)\.(png|webp)$/
+
+/** Long side of the colour copy saved with a depth map, in px. */
+export const DEPTH_COLOR_LONG_EDGE = 512
 
 /**
- * The one S3 key an item's saved depth map may have. Derived from the item id
- * and never stored, like `thumbnails/{itemId}.webp`: no table records it.
+ * The one S3 key an item's saved depth map may have.
  *
  * @example
  * depthMapKey('item_abc') // → 'depth/item_abc.png'
@@ -70,9 +80,26 @@ export function depthMapKey(itemId: string): string {
   return `depth/${itemId}.png`
 }
 
-/** The item id a depth-map key belongs to, or null for any other key. */
+/**
+ * The S3 key of the colour copy saved with an item's depth map.
+ *
+ * @example
+ * depthColorKey('item_abc') // → 'depth/item_abc.webp'
+ */
+export function depthColorKey(itemId: string): string {
+  return `depth/${itemId}.webp`
+}
+
+/** Which item a `depth/` key belongs to, and whether it is the map or its colour copy. Null for any other key. */
+export function parseDepthKey(key: string): { itemId: string; kind: 'map' | 'color' } | null {
+  const match = DEPTH_KEY.exec(key)
+  if (!match) return null
+  return { itemId: match[1], kind: match[2] === 'png' ? 'map' : 'color' }
+}
+
+/** The item id a depth-map or colour-copy key belongs to, or null for any other key. */
 export function depthMapItemId(key: string): string | null {
-  return DEPTH_KEY.exec(key)?.[1] ?? null
+  return parseDepthKey(key)?.itemId ?? null
 }
 
 /**

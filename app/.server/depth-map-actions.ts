@@ -1,5 +1,7 @@
-import { HeadObjectCommand } from '@aws-sdk/client-s3'
+import { HeadObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
+import { prisma } from '@/services/db'
 import { log } from '@/services/log'
+import { itemAccessWhere } from '@/services/permission-actions'
 import { getPresignedUrl, s3 } from '@/services/s3'
 import {
   THUMBNAIL_CACHE_CONTROL,
@@ -7,23 +9,25 @@ import {
   resolveThumbnailBucket,
   thumbnailSigningDate,
 } from '@/services/thumbnail-actions'
-import type { StoredDepthMap } from '@/types/stash.types'
-import { depthMapKey } from '@/utils/depth-map'
+import type { GalleryDepthMaps, StoredDepthMap } from '@/types/stash.types'
+import { depthColorKey, depthMapKey, parseDepthKey } from '@/utils/depth-map'
 
 // ===================================================== //
 // ================= Saved depth maps ================== //
 // ===================================================== //
 //
 // The Parallax feature's depth map (an 8-bit grey PNG, nearest = white) is
-// saved as `depth/{itemId}.png` in the bucket holding the item's file. No
-// table records it: the key is derived from the item id, and whether a map
-// exists is one `HeadObject`. Permanent delete removes it with the item
+// saved as `depth/{itemId}.png` in the bucket holding the item's file, with a
+// colour copy of the whole photo as `depth/{itemId}.webp` for the gallery's
+// sway. No table records them: the keys are derived from the item id, whether
+// one item has a map is one `HeadObject`, and the gallery lists the `depth/`
+// prefix once per bucket. Permanent delete removes it with the item
 // (`deleteFromTrash`), and the orphan sweep keeps it while the item exists
 // (`classifyObject`).
 
 /**
- * A 5-minute PUT for `itemId`'s depth map. Needs write access: a viewer's map
- * stays in their tab, so it can't replace the owner's.
+ * 5-minute PUTs for `itemId`'s depth map and its colour copy. Needs write
+ * access: a viewer's map stays in their tab, so it can't replace the owner's.
  *
  * Sent with no ACL, like thumbnails: Tigris would honour an `x-amz-acl` header
  * and publish the object.
@@ -32,14 +36,18 @@ import { depthMapKey } from '@/utils/depth-map'
  * @throws {StashlyError} `ITEM_NOT_FOUND` when the item has no file bucket.
  *
  * @example
- * const { uploadUrl } = await presignDepthMapUpload(session.user.id, itemId)
+ * const { uploadUrl, colorUploadUrl } = await presignDepthMapUpload(session.user.id, itemId)
  */
 export async function presignDepthMapUpload(
   userId: string,
   itemId: string
-): Promise<{ uploadUrl: string }> {
+): Promise<{ uploadUrl: string; colorUploadUrl: string }> {
   const bucket = await resolveThumbnailBucket(userId, itemId, 'write')
-  return { uploadUrl: await getPresignedUrl(bucket, 'put', depthMapKey(itemId), 300) }
+  const [uploadUrl, colorUploadUrl] = await Promise.all([
+    getPresignedUrl(bucket, 'put', depthMapKey(itemId), 300),
+    getPresignedUrl(bucket, 'put', depthColorKey(itemId), 300),
+  ])
+  return { uploadUrl, colorUploadUrl }
 }
 
 /**
@@ -89,4 +97,94 @@ export function isNotFound(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false
   const { name, $metadata } = error as { name?: unknown; $metadata?: { httpStatusCode?: unknown } }
   return name === 'NotFound' || name === 'NoSuchKey' || $metadata?.httpStatusCode === 404
+}
+
+/** A `depth/` listing stops after this many pages (1,000 keys each), so one bucket can't stall a page load. */
+export const DEPTH_LIST_MAX_PAGES = 10
+
+/**
+ * The saved depth maps of `itemIds`, for the gallery's sway: a signed GET for
+ * each map and its colour copy, keyed by item id. Items without both objects
+ * are left out.
+ *
+ * One item read (read access, through `itemAccessWhere`, and the file's
+ * bucket) plus one `ListObjectsV2` walk of the `depth/` prefix per bucket,
+ * at most `DEPTH_LIST_MAX_PAGES` pages. Each object's last-modified time goes
+ * into its signed file name, so a map made again isn't served from the cache.
+ *
+ * An S3 failure for a bucket is logged and leaves that bucket's items out:
+ * their tiles then show the plain thumbnail.
+ *
+ * @example
+ * const depthMaps = getGalleryDepthMaps(session.user.id, ids) // unawaited, streamed
+ */
+export async function getGalleryDepthMaps(
+  userId: string,
+  itemIds: string[]
+): Promise<GalleryDepthMaps> {
+  if (itemIds.length === 0) return {}
+  const items = await prisma.item.findMany({
+    where: { id: { in: itemIds }, ...itemAccessWhere(userId, 'read') },
+    select: { id: true, file: { select: { bucket: true } } },
+  })
+  const byBucket = new Map<string, Set<string>>()
+  for (const item of items) {
+    const bucket = item.file?.bucket
+    if (!bucket) continue
+    byBucket.set(bucket, (byBucket.get(bucket) ?? new Set()).add(item.id))
+  }
+
+  const signingDate = thumbnailSigningDate()
+  const sign = (bucket: string, key: string, name: string) =>
+    getPresignedUrl(bucket, 'get', key, THUMBNAIL_URL_EXPIRES_IN_S, {
+      responseContentDisposition: `inline; filename="${name}"`,
+      responseCacheControl: THUMBNAIL_CACHE_CONTROL,
+      signingDate,
+    })
+
+  const result: GalleryDepthMaps = {}
+  await Promise.all(
+    [...byBucket].map(async ([bucket, wanted]) => {
+      let found: Map<string, { map?: number; color?: number }>
+      try {
+        found = await listDepthObjects(bucket, wanted)
+      } catch (error) {
+        log.warn('depth map listing failed', { error, items: wanted.size })
+        return
+      }
+      for (const [itemId, versions] of found) {
+        if (versions.map === undefined || versions.color === undefined) continue
+        const [depth, color] = await Promise.all([
+          sign(bucket, depthMapKey(itemId), `${itemId}-depth-${versions.map}.png`),
+          sign(bucket, depthColorKey(itemId), `${itemId}-depth-${versions.color}.webp`),
+        ])
+        result[itemId] = { depth, color }
+      }
+    })
+  )
+  return result
+}
+
+/** The `depth/` objects of `wanted` items in one bucket, with each one's last-modified time (ms). */
+async function listDepthObjects(
+  bucket: string,
+  wanted: ReadonlySet<string>
+): Promise<Map<string, { map?: number; color?: number }>> {
+  const found = new Map<string, { map?: number; color?: number }>()
+  let token: string | undefined
+  for (let page = 0; page < DEPTH_LIST_MAX_PAGES; page++) {
+    const res = await s3.send(
+      new ListObjectsV2Command({ Bucket: bucket, Prefix: 'depth/', ContinuationToken: token })
+    )
+    for (const object of res.Contents ?? []) {
+      const parsed = object.Key ? parseDepthKey(object.Key) : null
+      if (!parsed || !wanted.has(parsed.itemId)) continue
+      const entry = found.get(parsed.itemId) ?? {}
+      entry[parsed.kind] = object.LastModified?.getTime() ?? 0
+      found.set(parsed.itemId, entry)
+    }
+    if (!res.IsTruncated || !res.NextContinuationToken) break
+    token = res.NextContinuationToken
+  }
+  return found
 }

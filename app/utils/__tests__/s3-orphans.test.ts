@@ -23,6 +23,7 @@ describe('itemScopedId', () => {
   it('reads the item id from a thumbnail or a depth-map key', () => {
     expect(itemScopedId('thumbnails/item_abc.webp')).toBe('item_abc')
     expect(itemScopedId('depth/item_abc.png')).toBe('item_abc')
+    expect(itemScopedId('depth/item_abc.webp')).toBe('item_abc')
   })
   it('returns null for a file key, even one under a depth folder', () => {
     expect(itemScopedId('fld_1/depth/item_abc.png')).toBeNull()
@@ -33,10 +34,12 @@ describe('itemScopedId', () => {
 describe('classifyObject', () => {
   it('keeps the depth map of an item that still exists, however old', () => {
     expect(classifyObject({ key: 'depth/item_live.png', lastModified: daysAgo(30) }, refs, now, DAY)).toBe('referenced')
+    expect(classifyObject({ key: 'depth/item_live.webp', lastModified: daysAgo(30) }, refs, now, DAY)).toBe('referenced')
   })
 
   it('flags an old depth map whose item is gone', () => {
     expect(classifyObject({ key: 'depth/item_gone.png', lastModified: daysAgo(3) }, refs, now, DAY)).toBe('orphan-depth-map')
+    expect(classifyObject({ key: 'depth/item_gone.webp', lastModified: daysAgo(3) }, refs, now, DAY)).toBe('orphan-depth-map')
   })
 
   it('keeps a file a File row points at', () => {

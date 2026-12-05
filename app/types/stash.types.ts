@@ -775,3 +775,10 @@ export interface StoredDepthMap {
   /** Signed GET for `depth/{itemId}.png`, stable for the signing window. */
   url: string
 }
+
+/**
+ * Saved depth maps of the gallery's images, keyed by item id: signed GETs for
+ * the map (`depth`) and the colour copy of the whole photo it was made from
+ * (`color`). Streamed by the Images loader; drives the thumbnails' sway.
+ */
+export type GalleryDepthMaps = Record<string, { depth: string; color: string }>

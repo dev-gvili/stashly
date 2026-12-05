@@ -5,8 +5,10 @@ import {
   DEPTH_INPUT_SIZES,
   DEPTH_MAP_LONG_EDGE,
   DEPTH_MODEL,
+  depthColorKey,
   depthMapItemId,
   depthMapKey,
+  parseDepthKey,
   depthMapSize,
   depthModelUrl,
   float16BitsToFloat32,
@@ -50,7 +52,15 @@ describe('depthMapKey', () => {
   it('reads no item id from any other key', () => {
     expect(depthMapItemId('thumbnails/item_abc.webp')).toBeNull()
     expect(depthMapItemId('fld_1/depth/item_abc.png')).toBeNull()
-    expect(depthMapItemId('depth/item_abc.webp')).toBeNull()
+    expect(depthMapItemId('fld_1/depth/item_abc.webp')).toBeNull()
+    expect(depthMapItemId('depth/item_abc.jpg')).toBeNull()
+  })
+  it('names the colour copy beside the map, and tells the two apart', () => {
+    expect(depthColorKey('item_abc')).toBe('depth/item_abc.webp')
+    expect(parseDepthKey('depth/item_abc.png')).toEqual({ itemId: 'item_abc', kind: 'map' })
+    expect(parseDepthKey('depth/item_abc.webp')).toEqual({ itemId: 'item_abc', kind: 'color' })
+    expect(depthMapItemId('depth/item_abc.webp')).toBe('item_abc')
+    expect(parseDepthKey('thumbnails/item_abc.webp')).toBeNull()
   })
 })
 

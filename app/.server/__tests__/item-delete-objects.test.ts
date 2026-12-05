@@ -230,6 +230,7 @@ describe('permanent delete removes stored objects', () => {
         `thumbnails/${photo}.webp`,
         `thumbnails/${doc}.webp`,
         `depth/${photo}.png`,
+        `depth/${photo}.webp`,
       ].sort()
     )
   })

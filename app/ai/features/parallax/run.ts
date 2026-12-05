@@ -3,12 +3,15 @@ import type { DepthResult } from '@/workers/depth.ai'
 import type { AiFeatureResult, AiFeatureRun } from '../../feature'
 import { modelProgress, parseDownloadProgress } from '../../model-progress'
 import { SERVER_WRITE_RETRY, retryAsync } from '../../retry'
+import { fitLongEdge } from '@/utils/caption-text'
+import { DEPTH_COLOR_LONG_EDGE } from '@/utils/depth-map'
 
 /** The feature's id, which its button reads the model progress under. */
 export const PARALLAX_FEATURE_ID = 'parallax'
 
 /**
- * Whether the map was saved as the item's `depth/{itemId}.png`:
+ * Whether the map was saved as the item's `depth/{itemId}.png` (with its
+ * colour copy `depth/{itemId}.webp`, when one could be made):
  * `saved`; `view-only` (the server refused, 403: no write access, so the map
  * stays in this tab); `failed` (anything else, after retries).
  */
@@ -20,13 +23,42 @@ export interface ParallaxDeps {
     file: File,
     options?: { priority?: AiPriority; onProgress?: (progress: unknown) => void }
   ) => Promise<DepthResult>
-  save: (itemId: string, png: Blob, signal: AbortSignal) => Promise<DepthSaveOutcome>
+  /** A small colour copy of the whole photo, saved with the map for the gallery's sway. */
+  colorCopy: (file: File) => Promise<Blob>
+  save: (
+    itemId: string,
+    files: { png: Blob; color: Blob | null },
+    signal: AbortSignal
+  ) => Promise<DepthSaveOutcome>
 }
 
 export const defaultDeps: ParallaxDeps = {
   // Loaded on first use, so the model client stays out of the page until a button is pressed.
   estimate: async (file, options) => (await import('@/workers/depth.ai')).estimateDepth(file, options),
+  colorCopy: makeColorCopy,
   save: saveDepthMap,
+}
+
+/**
+ * The photo scaled to `DEPTH_COLOR_LONG_EDGE` px on its long side (never up),
+ * as WebP. It covers the same frame as the depth map, which the gallery's
+ * square or cropped thumbnails don't.
+ */
+export async function makeColorCopy(file: File): Promise<Blob> {
+  const full = await createImageBitmap(file)
+  const size = fitLongEdge(full.width, full.height, DEPTH_COLOR_LONG_EDGE)
+  full.close()
+  const bitmap = await createImageBitmap(file, {
+    resizeWidth: size.width,
+    resizeHeight: size.height,
+    resizeQuality: 'high',
+  })
+  const canvas = new OffscreenCanvas(size.width, size.height)
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('no 2d context')
+  context.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  return canvas.convertToBlob({ type: 'image/webp', quality: 0.85 })
 }
 
 /** A refusal from the server that retrying won't change. */
@@ -42,7 +74,7 @@ class RefusedError extends Error {}
  */
 export async function saveDepthMap(
   itemId: string,
-  png: Blob,
+  { png, color }: { png: Blob; color: Blob | null },
   signal: AbortSignal
 ): Promise<DepthSaveOutcome> {
   try {
@@ -54,15 +86,21 @@ export async function saveDepthMap(
         )
         if (presign.status === 403) throw new RefusedError('no write access')
         if (!presign.ok) throw new Error(`depth map presign answered ${presign.status}`)
-        const { uploadUrl } = (await presign.json()) as { uploadUrl: string }
-        // No `x-amz-acl`: Tigris would honour it and publish the map.
-        const put = await fetch(uploadUrl, {
-          method: 'PUT',
-          body: png,
-          headers: { 'Content-Type': 'image/png' },
-          signal,
-        })
-        if (!put.ok) throw new Error(`depth map upload answered ${put.status}`)
+        const { uploadUrl, colorUploadUrl } = (await presign.json()) as {
+          uploadUrl: string
+          colorUploadUrl: string
+        }
+        // No `x-amz-acl`: Tigris would honour it and publish the map. The
+        // colour copy goes first, so a newly saved map always has its copy
+        // beside it when the gallery lists them.
+        const put = (url: string, body: Blob, type: string) =>
+          fetch(url, { method: 'PUT', body, headers: { 'Content-Type': type }, signal })
+        if (color) {
+          const colorPut = await put(colorUploadUrl, color, 'image/webp')
+          if (!colorPut.ok) throw new Error(`depth colour copy upload answered ${colorPut.status}`)
+        }
+        const mapPut = await put(uploadUrl, png, 'image/png')
+        if (!mapPut.ok) throw new Error(`depth map upload answered ${mapPut.status}`)
       },
       { ...SERVER_WRITE_RETRY, signal, shouldRetry: (error) => !(error instanceof RefusedError) }
     )
@@ -119,7 +157,13 @@ export async function runParallax(
     .finally(() => modelProgress.clear(PARALLAX_FEATURE_ID))
   if (result.status === 'unavailable') return { outcome: 'skipped', data: { reason: result.reason } }
   if (result.flat) return { outcome: 'flat', data: { flat: true } satisfies ParallaxData }
-  const saved = await deps.save(itemId, result.png, signal)
+  // Without a colour copy the map still works on the item page; the gallery
+  // just won't sway this image.
+  const color = await deps.colorCopy(file).catch((error) => {
+    console.warn('Depth colour copy not made', error)
+    return null
+  })
+  const saved = await deps.save(itemId, { png: result.png, color }, signal)
   return {
     outcome: 'estimated',
     data: {

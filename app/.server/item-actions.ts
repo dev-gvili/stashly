@@ -28,7 +28,7 @@ import {
   type WithSignedThumbnails,
 } from '@/services/thumbnail-actions'
 import { track } from '@/services/vinktar'
-import { depthMapKey } from '@/utils/depth-map'
+import { depthColorKey, depthMapKey } from '@/utils/depth-map'
 import { log } from '@/services/log'
 import {
   requireAtLeastRole,
@@ -1113,8 +1113,9 @@ async function deleteFromTrash(ids: string[], userId: string) {
       FROM "Thumbnail" t JOIN "Subtree" s ON t."itemId" = s."id"
       WHERE t."bucket" IS NOT NULL
       UNION
-      -- A saved depth map (depth/{itemId}.png) has no row, so every image gets
-      -- its key, beside its file. Deleting a key that isn't there is a no-op.
+      -- A saved depth map (depth/{itemId}.png, plus its colour copy .webp) has
+      -- no row, so every image gets its keys, beside its file. Deleting a key
+      -- that isn't there is a no-op.
       SELECT f."bucket", NULL::text, f."itemId", true
       FROM "File" f JOIN "Subtree" s ON f."itemId" = s."id"
       JOIN "Item" i ON i."id" = f."itemId"
@@ -1145,8 +1146,12 @@ async function deleteFromTrash(ids: string[], userId: string) {
 
   const objects = new Map<string, string[]>()
   for (const o of result.objects ?? []) {
-    const key = o.key ?? (o.depth ? depthMapKey(o.itemId!) : thumbnailKey(o.itemId!))
-    objects.set(o.bucket, [...(objects.get(o.bucket) ?? []), key])
+    const keys = o.key
+      ? [o.key]
+      : o.depth
+        ? [depthMapKey(o.itemId!), depthColorKey(o.itemId!)]
+        : [thumbnailKey(o.itemId!)]
+    objects.set(o.bucket, [...(objects.get(o.bucket) ?? []), ...keys])
   }
   await removeStoredObjects(objects)
 
