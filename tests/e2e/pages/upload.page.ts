@@ -192,6 +192,36 @@ export class UploadPage {
   }
 
   /**
+   * Drops files read from disk, byte for byte, in one `drop`: a real photo the
+   * upload, thumbnail and gallery paths decode as they would a user's.
+   */
+  async dropFilesFromDisk(
+    files: { path: string; name: string; type: string }[]
+  ): Promise<void> {
+    const { readFile } = await import('node:fs/promises')
+    const payload = await Promise.all(
+      files.map(async ({ path, name, type }) => ({
+        name,
+        type,
+        base64: (await readFile(path)).toString('base64'),
+      }))
+    )
+    await this.openPanel()
+    await this.page.evaluate((items) => {
+      const dropArea = document.querySelector('[data-testid="upload-drop-area"]')
+      if (!dropArea) throw new Error('DropArea not found')
+      const dataTransfer = new DataTransfer()
+      for (const { name, type, base64 } of items) {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+        dataTransfer.items.add(new File([bytes], name, { type }))
+      }
+      dropArea.dispatchEvent(
+        new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true })
+      )
+    }, payload)
+  }
+
+  /**
    * Waits for the upload item row to appear.
    * The row is identified by the visible file name text.
    */

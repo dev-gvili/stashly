@@ -1,8 +1,12 @@
 import '@dotenvx/dotenvx/config'
+import path from 'node:path'
+import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { TEST_USER_ID, E2E_GALLERY_IMAGES } from './constants'
 import type { PrismaClient } from '../../app/prisma/client'
+import { UploadPage } from './pages/upload.page'
+import { createEmptyFolder } from './helpers/thumbnail-machine'
 
 /**
  * The Images page's depth sway: a seeded image with a saved depth map and
@@ -183,5 +187,88 @@ test.describe('Images gallery depth sway', () => {
       0
     )
     expect(swayWorkers(page)).toHaveLength(0)
+  })
+})
+
+/**
+ * The whole path with a real picture: `alpine-dusk.jpg` (a layered vector
+ * scene drawn for this test, `tests/e2e/assets/parallax/`) is dropped byte for
+ * byte into the upload panel, and its depth map is saved through the route the
+ * Parallax feature uses (`/api/depth-map/:itemId?intent=presign`, then the two
+ * PUTs). The map and colour copy are what Depth Anything V3 made from that
+ * picture on a WebGPU machine: CI's headless Chromium has no WebGPU to run it.
+ */
+test.describe('Images gallery depth sway — a real uploaded picture', () => {
+  test.describe.configure({ timeout: 120_000 })
+
+  const assets = path.join(process.cwd(), 'tests/e2e/assets/parallax')
+
+  test('an uploaded photo whose depth map is saved sways in the gallery', async ({
+    page,
+  }, testInfo) => {
+    const name = `parallax-alpine-dusk-${Date.now().toString(36)}.jpg`
+    const upload = new UploadPage(page)
+    const folderId = await createEmptyFolder(
+      page,
+      `e2e-parallax-${Date.now().toString(36)}`
+    )
+    await upload.gotoFolder(TEST_USER_ID, folderId)
+    await upload.dropFilesFromDisk([
+      { path: path.join(assets, 'alpine-dusk.jpg'), name, type: 'image/jpeg' },
+    ])
+    await upload.waitForItemCreated(name)
+
+    const { prisma } = await app()
+    const item = await prisma.item.findFirst({
+      where: { name, ownerId: TEST_USER_ID },
+      select: { id: true },
+    })
+    expect(item, 'the uploaded picture has no item row').toBeTruthy()
+
+    const presign = await page.request.get(
+      `/api/depth-map/${encodeURIComponent(item!.id)}?intent=presign`
+    )
+    expect(presign.ok(), `presign answered ${presign.status()}`).toBe(true)
+    const { uploadUrl, colorUploadUrl } = (await presign.json()) as {
+      uploadUrl: string
+      colorUploadUrl: string
+    }
+    const put = async (url: string, file: string, type: string) => {
+      const res = await fetch(url, {
+        method: 'PUT',
+        body: await readFile(path.join(assets, file)),
+        headers: { 'Content-Type': type },
+      })
+      expect(res.ok, `PUT ${file} answered ${res.status}`).toBe(true)
+    }
+    await put(colorUploadUrl, 'alpine-dusk.color.webp', 'image/webp')
+    await put(uploadUrl, 'alpine-dusk.depth.png', 'image/png')
+
+    await page.context().clearCookies({ name: 'stashly-gallery' })
+    await openGallery(page)
+    const canvas = tile(page, name).locator('canvas[data-slot="gallery-sway"]')
+    await expect(canvas).toHaveCount(1, { timeout: 20000 })
+    await expect(canvas).toHaveCSS('opacity', '1', { timeout: 20000 })
+    await expect(canvas).not.toHaveClass(/\bhidden\b/)
+
+    const first = await canvas.screenshot()
+    await testInfo.attach('sway-frame-1', {
+      body: first,
+      contentType: 'image/png',
+    })
+    let later = first
+    await expect
+      .poll(
+        async () => {
+          later = await canvas.screenshot()
+          return Buffer.compare(first, later) !== 0
+        },
+        { timeout: 5000 }
+      )
+      .toBe(true)
+    await testInfo.attach('sway-frame-2', {
+      body: later,
+      contentType: 'image/png',
+    })
   })
 })
