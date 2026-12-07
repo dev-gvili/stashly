@@ -18,7 +18,7 @@ import {
   type EchoSpan,
 } from '@/utils/echo-text'
 import { enqueue, type AiPriority } from './ai-queue'
-import type { EchoRequest, EchoResponse } from './echo.worker'
+import type { EchoProgress, EchoRequest, EchoResponse } from './echo.worker'
 
 export const ECHO_IDLE_RELEASE_MS = 60_000
 
@@ -29,6 +29,7 @@ let worker: Worker | null = null
 let nextId = 1
 const pending = new Map<number, { resolve: (r: EchoResponse) => void; reject: (e: Error) => void }>()
 let idleTimer: ReturnType<typeof setTimeout> | null = null
+let downloadListener: ((progress: { loaded: number; total: number }) => void) | null = null
 
 function discardWorker(ending: Worker, reason: string) {
   if (worker !== ending) return
@@ -42,8 +43,9 @@ function discardWorker(ending: Worker, reason: string) {
 function getWorker(): Worker {
   if (worker) return worker
   const started = new Worker(new URL('./echo.worker.ts', import.meta.url), { type: 'module' })
-  started.onmessage = (event: MessageEvent<EchoResponse>) => {
+  started.onmessage = (event: MessageEvent<EchoResponse | EchoProgress>) => {
     const message = event.data
+    if (message.type === 'progress') return downloadListener?.({ loaded: message.loaded, total: message.total })
     const request = pending.get(message.id)
     if (!request) return
     pending.delete(message.id)
@@ -96,8 +98,10 @@ export interface ReadAloudOptions {
   voice: EchoVoice
   signal?: AbortSignal
   priority?: AiPriority
-  /** Called after each sentence with how many are done. */
+  /** Called before the first sentence (0) and after each one with how many are done. */
   onProgress?: (done: number, total: number) => void
+  /** Called while model files download for the first time, with bytes so far and in all. */
+  onDownload?: (progress: { loaded: number; total: number }) => void
 }
 
 /**
@@ -107,7 +111,7 @@ export interface ReadAloudOptions {
  * @returns null when Echo doesn't read the text's language.
  * @throws When a model fails, or `signal` aborts (an `AbortError`).
  */
-export async function readAloud(text: string, { voice, signal, priority = 'background', onProgress }: ReadAloudOptions): Promise<Narration | null> {
+export async function readAloud(text: string, { voice, signal, priority = 'background', onProgress, onDownload }: ReadAloudOptions): Promise<Narration | null> {
   const lang = detectEchoLanguage(text)
   if (!lang) return null
   const started = performance.now()
@@ -117,6 +121,8 @@ export async function readAloud(text: string, { voice, signal, priority = 'backg
   const parts: Float32Array[] = []
   const segments: EchoSegment[] = []
   let cursor = 0
+  downloadListener = onDownload ?? null
+  onProgress?.(0, sentences.length)
   try {
     for (const [index, sentence] of sentences.entries()) {
       signal?.throwIfAborted()
@@ -135,6 +141,7 @@ export async function readAloud(text: string, { voice, signal, priority = 'backg
       onProgress?.(index + 1, sentences.length)
     }
   } finally {
+    downloadListener = null
     scheduleRelease()
   }
   const samples = new Float32Array(Math.max(0, cursor - silence))

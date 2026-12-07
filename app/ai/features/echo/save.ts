@@ -109,9 +109,15 @@ class RefusedError extends Error {}
  *
  * Never throws: the narration plays in this tab whether or not it was saved.
  */
-export async function saveNarration(itemId: string, narration: Narration, signal?: AbortSignal): Promise<NarrationSaveOutcome> {
+export async function saveNarration(
+  itemId: string,
+  narration: Narration,
+  signal?: AbortSignal,
+  /** The encoded audio, when the caller already has it. */
+  encoded?: Blob
+): Promise<NarrationSaveOutcome> {
   try {
-    const audio = await encodeNarration(narration)
+    const audio = encoded ?? (await encodeNarration(narration))
     const meta = new Blob([JSON.stringify(narrationMeta(narration))], { type: 'application/json' })
     await retryAsync(
       async () => {

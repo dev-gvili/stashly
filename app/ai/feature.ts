@@ -105,6 +105,12 @@ export interface AiFeature {
     idleHint?: string
     /** The line beside the button after a run, from the run's `data`. Null shows `idleHint`. */
     doneHint?: (data: unknown) => string | null
+    /**
+     * What the button hands `run`: the image the stage is showing (the
+     * default), or nothing for a feature that reads what the server stored
+     * (`run` then gets an empty `File` carrying only the name and type).
+     */
+    input?: 'displayed-image' | 'none'
   }
   /**
    * Never queued after an upload: the feature runs only when someone presses

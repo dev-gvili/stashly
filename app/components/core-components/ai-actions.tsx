@@ -11,6 +11,8 @@
  */
 import { aiFeatures, manualFeatures } from '@/ai/registry'
 import { PARALLAX_FEATURE_ID } from '@/ai/features/parallax/run'
+import { ECHO_FEATURE_ID } from '@/ai/features/echo/run'
+import { ECHO_VOICES, type EchoVoice } from '@/ai/features/echo/models'
 import type { AiFeature } from '@/ai/feature'
 import { manualButtonView } from '@/ai/feature-state'
 import { downloadHint } from '@/ai/model-progress'
@@ -18,7 +20,9 @@ import { AIFillIcon, LoaderIcon } from '@/components/icons'
 import { useAiFeature } from '@/hooks/useAiFeature'
 import { depthMapFromFeatureData, depthMaps, useDepthMap } from '@/hooks/useDepthMap'
 import { useDisplayedImage } from '@/hooks/useDisplayedImage'
-import { useModelProgress } from '@/hooks/useModelProgress'
+import { useModelProgress, useRunHint } from '@/hooks/useModelProgress'
+import { useEchoVoice } from '@/hooks/useEcho'
+import { SegmentedControl, SegmentedControlItem } from '@/ui/segmented-control'
 import type { StashItemPanel } from '@/types/stash.types'
 import { Button } from '@/ui/button'
 import { cn } from '@/utils/styles'
@@ -52,11 +56,14 @@ function ManualFeatureButton({
     if (map) depthMaps.publish(map)
   }, [state])
 
-  const view = manualButtonView({ label: feature.manual?.label ?? feature.id, state, pixels })
+  // A feature that reads what the server stored needs no pixels from the stage.
+  const needsImage = (feature.manual?.input ?? 'displayed-image') === 'displayed-image'
+  const view = manualButtonView({ label: feature.manual?.label ?? feature.id, state, pixels: needsImage ? pixels : 'readable' })
   const doneHint =
     state.status === 'done' ? (feature.manual?.doneHint?.(state.data) ?? null) : null
   // While the model downloads for the first time, say how far it is.
-  const runningHint = state.status === 'running' && progress ? downloadHint(progress) : null
+  const runHint = useRunHint(feature.id)
+  const runningHint = state.status === 'running' ? (progress ? downloadHint(progress) : runHint) : null
   // Before any run here, a map saved on an earlier visit is already showing on the stage.
   const depth = useDepthMap(item.id)
   const savedHint =
@@ -65,6 +72,10 @@ function ManualFeatureButton({
 
   const onClick = async () => {
     setCaptureError(null)
+    if (!needsImage) {
+      await run(new File([], item.name, { type: item.file?.mimeType ?? '' }))
+      return
+    }
     const file = await capture(item.name)
     if (!file) {
       setCaptureError('Could not read the image. Try again once it has finished loading.')
@@ -74,8 +85,9 @@ function ManualFeatureButton({
   }
 
   return (
-    <div className="flex flex-1 min-w-0 bg-sidebar items-center justify-between gap-2 rounded-md  p-2">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="flex flex-1 min-w-0 flex-wrap bg-sidebar items-center justify-between gap-2 rounded-md  p-2">
+      {/* basis-32: in a narrow panel the controls wrap under the hint instead of squeezing it. */}
+      <div className="flex min-w-0 flex-1 basis-32 items-center gap-3">
         <AIFillIcon className="size-5 shrink-0" />
         <p
           className={cn(
@@ -86,19 +98,38 @@ function ManualFeatureButton({
           {hint ?? feature.manual?.idleHint ?? 'No caption yet'}
         </p>
       </div>
-      <Button
-        className="shrink-0 rounded-sm "
-        variant="default"
-        size="sm"
-        disabled={view.disabled}
-        onClick={onClick}
-      >
-        {state.status === 'running' && (
-          <LoaderIcon className="size-5 animate-spin" />
-        )}
-        {view.label}
-      </Button>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {feature.id === ECHO_FEATURE_ID && <EchoVoiceToggle disabled={state.status === 'running'} />}
+        <Button
+          className="shrink-0 rounded-sm "
+          variant="default"
+          size="sm"
+          disabled={view.disabled}
+          onClick={onClick}
+        >
+          {state.status === 'running' && (
+            <LoaderIcon className="size-5 animate-spin" />
+          )}
+          {view.label}
+        </Button>
+      </div>
     </div>
+  )
+}
+
+const VOICE_LABELS: Record<EchoVoice, string> = { noa: 'Noa', adam: 'Adam' }
+
+/** Echo's voice, remembered for the next narration. */
+function EchoVoiceToggle({ disabled }: { disabled: boolean }): JSX.Element {
+  const [voice, setVoice] = useEchoVoice()
+  return (
+    <SegmentedControl size="sm" value={voice} onValueChange={(v) => setVoice(v as EchoVoice)} disabled={disabled} aria-label="Voice">
+      {ECHO_VOICES.map((v) => (
+        <SegmentedControlItem key={v} value={v}>
+          {VOICE_LABELS[v]}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
   )
 }
 

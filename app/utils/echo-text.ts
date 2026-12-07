@@ -36,15 +36,39 @@ export function detectEchoLanguage(text: string): EchoLanguage | null {
   return common / words.length >= 0.08 ? 'en' : null
 }
 
-const SENTENCE_END = /(?<=[.!?…׃]["'”’)\]]*)\s+|\n+/
+const SENTENCE_END = /(?<=[.!?…׃]["'”’)\]]*)\s+/
+const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/
 
-/** Cuts text into sentences on terminal marks and line breaks, never inside "3.5". */
+/** A table row read as its cells: "| a | b |" → "a, b." */
+function tableRow(line: string): string | null {
+  if (TABLE_RULE.test(line)) return null
+  const cells = line.split('|').map((c) => c.trim()).filter(Boolean)
+  if (cells.length === 0) return null
+  const row = cells.join(', ')
+  return /[.!?…]$/.test(row) ? row : `${row}.`
+}
+
+/**
+ * Cuts text into the sentences Echo reads, one per chunk. A blank line ends a
+ * paragraph; a single line break inside one is a space (indexed text keeps the
+ * source's hard wraps); each Markdown table row is read as its cells. Never
+ * cuts inside "3.5".
+ */
 export function splitSentences(text: string): string[] {
-  return text
-    .replace(/\r/g, '')
-    .split(SENTENCE_END)
-    .map((s) => s.replace(/[ \t]+/g, ' ').trim())
-    .filter((s) => /[\p{L}\p{N}]/u.test(s))
+  const units: string[] = []
+  for (const block of text.replace(/\r/g, '').split(/\n[ \t]*\n/)) {
+    const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
+    if (lines.length === 0) continue
+    if (lines.every((l) => l.startsWith('|'))) {
+      for (const line of lines) {
+        const row = tableRow(line)
+        if (row) units.push(row)
+      }
+      continue
+    }
+    units.push(...lines.join(' ').split(SENTENCE_END))
+  }
+  return units.map((s) => s.replace(/\s+/g, ' ').trim()).filter((s) => /[\p{L}\p{N}]/u.test(s))
 }
 
 /**
@@ -183,4 +207,37 @@ export function limitPeak(audio: Float32Array, limit = 0.95): Float32Array {
     for (let i = 0; i < audio.length; i++) audio[i] *= gain
   }
   return audio
+}
+
+/** One stored search passage: `charStart` counts from the start of its page (or the document when `pageNum` is null). */
+export interface IndexedChunk {
+  content: string
+  pageNum: number | null
+  charStart: number
+}
+
+/**
+ * The document's text rebuilt from its search passages, which overlap (by
+ * 250 characters today): each passage contributes only what lies past the
+ * previous one's end. Pages are joined with a line break, so a sentence never
+ * runs across a page boundary.
+ */
+export function textFromChunks(chunks: readonly IndexedChunk[]): string {
+  const pages = new Map<number, IndexedChunk[]>()
+  for (const chunk of chunks) {
+    const page = chunk.pageNum ?? 0
+    pages.set(page, [...(pages.get(page) ?? []), chunk])
+  }
+  const out: string[] = []
+  for (const page of [...pages.keys()].sort((a, b) => a - b)) {
+    let text = ''
+    let end = 0
+    for (const chunk of pages.get(page)!.sort((a, b) => a.charStart - b.charStart)) {
+      const skip = Math.max(0, end - chunk.charStart)
+      if (skip < chunk.content.length) text += chunk.content.slice(skip)
+      end = Math.max(end, chunk.charStart + chunk.content.length)
+    }
+    if (text.trim()) out.push(text)
+  }
+  return out.join('\n')
 }

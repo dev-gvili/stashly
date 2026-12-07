@@ -67,3 +67,33 @@ export type ModelProgressStore = ReturnType<typeof createModelProgressStore>
 
 /** The tab's one store, written by features' `run` and read by their buttons. */
 export const modelProgress = createModelProgressStore()
+
+/**
+ * A short line a running feature publishes for its button ("Reading sentence
+ * 3 of 12"), one per feature id. Shown when no download is in progress.
+ */
+export function createRunHintStore() {
+  const values = new Map<string, string>()
+  const listeners = new Set<() => void>()
+  const emit = () => listeners.forEach((listener) => listener())
+  return {
+    publish(featureId: string, hint: string) {
+      if (values.get(featureId) === hint) return
+      values.set(featureId, hint)
+      emit()
+    },
+    clear(featureId: string) {
+      if (values.delete(featureId)) emit()
+    },
+    get(featureId: string): string | null {
+      return values.get(featureId) ?? null
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  }
+}
+
+/** The tab's one run-hint store, written by features' `run` and read by their buttons. */
+export const runHints = createRunHintStore()

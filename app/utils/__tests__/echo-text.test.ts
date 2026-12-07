@@ -8,6 +8,7 @@ import {
   splitLatinRuns,
   splitSentences,
   taggedLength,
+  textFromChunks,
 } from '../echo-text'
 
 // Expected values come from blue_onnx's ipa_text.py (BlueTTS main, 7 Dec 2026)
@@ -69,9 +70,23 @@ describe('detectEchoLanguage', () => {
 })
 
 describe('splitSentences', () => {
-  it('cuts on terminal marks and line breaks, not inside numbers', () => {
+  it('cuts on terminal marks, not inside numbers', () => {
     expect(splitSentences('הגרסה 3.5 יצאה. מה חדש?\nשורה חדשה')).toEqual(['הגרסה 3.5 יצאה.', 'מה חדש?', 'שורה חדשה'])
     expect(splitSentences('He said "stop." Then left…  ---  ')).toEqual(['He said "stop."', 'Then left…'])
+  })
+  // The indexed text of the repo's docs/README.md, as /api/items returns it (7 Dec 2026).
+  const README = 'Stashly docs\r\n\r\nHow the code works, one page per subsystem. Day-to-day conventions are in\r\nCLAUDE.md and the skills in .claude/skills/. Pages were\r\nlast checked against main on 2026-11-12.\r\n\r\nStart here\r\n\r\n| Page | What it covers |\r\n|---|---|\r\n| project-overview.md | The stack, how a request flows |\r\n'
+  it('joins hard-wrapped lines and ends a paragraph at a blank line', () => {
+    expect(splitSentences(README).slice(0, 5)).toEqual([
+      'Stashly docs',
+      'How the code works, one page per subsystem.',
+      'Day-to-day conventions are in CLAUDE.md and the skills in .claude/skills/.',
+      'Pages were last checked against main on 2026-11-12.',
+      'Start here',
+    ])
+  })
+  it('reads a Markdown table row by row as its cells, skipping the rule', () => {
+    expect(splitSentences(README).slice(5)).toEqual(['Page, What it covers.', 'project-overview.md, The stack, how a request flows.'])
   })
 })
 
@@ -94,5 +109,23 @@ describe('limitPeak', () => {
   it('scales loud audio down to the limit and leaves quiet audio alone', () => {
     expect(Array.from(limitPeak(Float32Array.from([0.5, -1.9]))).map((v) => +v.toFixed(3))).toEqual([0.25, -0.95])
     expect(Array.from(limitPeak(Float32Array.from([0.1, -0.2])))).toEqual([Float32Array.from([0.1])[0], Float32Array.from([-0.2])[0]])
+  })
+})
+
+describe('textFromChunks', () => {
+  it('drops the overlap between passages and keeps pages apart', () => {
+    const doc = 'First sentence here. Second sentence follows. Third one ends.'
+    const chunks = [
+      { content: doc.slice(0, 30), pageNum: null, charStart: 0 },
+      { content: doc.slice(20, 50), pageNum: null, charStart: 20 },
+      { content: doc.slice(40), pageNum: null, charStart: 40 },
+    ]
+    expect(textFromChunks([chunks[2], chunks[0], chunks[1]])).toBe(doc)
+    expect(
+      textFromChunks([
+        { content: 'Page two.', pageNum: 2, charStart: 0 },
+        { content: 'Page one.', pageNum: 1, charStart: 0 },
+      ])
+    ).toBe('Page one.\nPage two.')
   })
 })

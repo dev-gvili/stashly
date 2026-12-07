@@ -575,16 +575,15 @@ export function ItemPanel({
                 </section>
               )}
 
-              {/* On-demand AI buttons for an image (Caption only while it has no description) */}
-              {isImage && (
-                <section>
-                  <AiActions
-                    item={item}
-                    hasDescription={Boolean(description)}
-                    onGenerated={(text) => setGenerated({ itemId: item.id, text })}
-                  />
-                </section>
-              )}
+              {/* On-demand AI buttons: Caption and Depth map for an image (Caption
+                  only while it has no description), Listen for a document. */}
+              <section>
+                <AiActions
+                  item={item}
+                  hasDescription={Boolean(description)}
+                  onGenerated={(text) => setGenerated({ itemId: item.id, text })}
+                />
+              </section>
 
               {/* Details */}
               <section className="py-4">

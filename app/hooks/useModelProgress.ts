@@ -6,7 +6,7 @@
  * const progress = useModelProgress(feature.id)
  * const hint = progress ? downloadHint(progress) : null
  */
-import { modelProgress, type DownloadProgress } from '@/ai/model-progress'
+import { modelProgress, runHints, type DownloadProgress } from '@/ai/model-progress'
 import { useSyncExternalStore } from 'react'
 
 export function useModelProgress(featureId: string): DownloadProgress | null {
@@ -15,4 +15,9 @@ export function useModelProgress(featureId: string): DownloadProgress | null {
     () => modelProgress.get(featureId),
     () => null
   )
+}
+
+/** The line a running feature has published for its button, or null. */
+export function useRunHint(featureId: string): string | null {
+  return useSyncExternalStore(runHints.subscribe, () => runHints.get(featureId), () => null)
 }

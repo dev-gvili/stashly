@@ -57,6 +57,31 @@ export type EchoResponse =
     }
   | { id: number; type: 'error'; message: string }
 
+/** Sent without an id while a load step downloads model files for the first time. */
+export type EchoProgress = { type: 'progress'; loaded: number; total: number }
+
+/** Download progress across the files one load step still has to fetch, posted to the client. */
+let progress: { loaded: number; total: number } | null = null
+
+async function isCached(spec: AiModelSpec): Promise<boolean> {
+  try {
+    return (await (await caches.open(MODEL_CACHE)).match(modelUrl(spec))) !== undefined
+  } catch {
+    return false
+  }
+}
+
+/** Starts counting a load step's downloads: the bytes of the files not cached yet. */
+async function beginDownloads(specs: AiModelSpec[]) {
+  let total = 0
+  for (const spec of specs) if (!(await isCached(spec))) total += spec.bytes
+  progress = total > 0 ? { loaded: 0, total } : null
+}
+
+function reportProgress() {
+  if (progress) self.postMessage({ type: 'progress', loaded: progress.loaded, total: progress.total } satisfies EchoProgress)
+}
+
 async function fetchBytes(spec: AiModelSpec): Promise<Uint8Array> {
   const url = modelUrl(spec)
   let cache: Cache | null = null
@@ -68,9 +93,27 @@ async function fetchBytes(spec: AiModelSpec): Promise<Uint8Array> {
     // No Cache Storage: download each time.
   }
   const response = await fetch(url)
-  if (!response.ok) throw new Error(`${spec.file} answered ${response.status}`)
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  if (bytes.byteLength !== spec.bytes) throw new Error(`${spec.file} is ${bytes.byteLength} bytes, expected ${spec.bytes}`)
+  if (!response.ok || !response.body) throw new Error(`${spec.file} answered ${response.status}`)
+  const bytes = new Uint8Array(spec.bytes)
+  let offset = 0
+  let lastReport = 0
+  const reader = response.body.getReader()
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (offset + value.length > bytes.length) throw new Error(`${spec.file} is larger than ${spec.bytes} bytes`)
+    bytes.set(value, offset)
+    offset += value.length
+    if (progress) {
+      progress.loaded += value.length
+      if (performance.now() - lastReport > 250) {
+        lastReport = performance.now()
+        reportProgress()
+      }
+    }
+  }
+  if (offset !== spec.bytes) throw new Error(`${spec.file} is ${offset} bytes, expected ${spec.bytes}`)
+  reportProgress()
   if (cache) await cache.put(url, new Response(bytes)).catch(() => {})
   return bytes
 }
@@ -99,6 +142,7 @@ const voices = new Map<EchoVoice, Promise<Voice>>()
 function loadBlue(): Promise<Blue> {
   bluePromise ??= (async () => {
     ort.env.logLevel = 'error'
+    await beginDownloads([ECHO_BLUE.durationPredictor, ECHO_BLUE.textEncoder, ECHO_BLUE.vectorEstimator, ECHO_BLUE.vocoder, ECHO_BLUE.vocab])
     const options: ort.InferenceSession.SessionOptions = { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' }
     // One after the other: ORT's WebGPU backend rejects a second session while one is being created.
     const dp = await ort.InferenceSession.create(await fetchBytes(ECHO_BLUE.durationPredictor), options)
@@ -129,6 +173,7 @@ function loadVoice(voice: EchoVoice): Promise<Voice> {
 
 function loadRenikud() {
   renikudPromise ??= (async () => {
+    await beginDownloads([ECHO_RENIKUD])
     const bytes = await fetchBytes(ECHO_RENIKUD)
     const meta = parseRenikudMeta(readOnnxMetadata(bytes))
     const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' })
