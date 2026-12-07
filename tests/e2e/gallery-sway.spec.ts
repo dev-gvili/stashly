@@ -126,6 +126,10 @@ const swayWorkers = (page: Page) =>
   page.workers().filter((w) => w.url().includes('depth-sway'))
 
 test.describe('Images gallery depth sway', () => {
+  // A page load, two S3 PUTs and the gallery: 13-23 s on the dev server, and a
+  // cold first load ran past the default 30 s in the Stop hook (7 Dec).
+  test.describe.configure({ timeout: 60_000 })
+
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies({ name: 'stashly-gallery' })
     await page.goto('/auth/sign-in')
