@@ -7,9 +7,13 @@
  *
  * It publishes the sentence it is on (`echoStore.setPlaying`), which the
  * stage reads to highlight that sentence in the document.
+ *
+ * It floats over the document, so it can be minimized to one button (the audio
+ * plays on), keeps one height whatever the sentence, and carries
+ * `data-echo-card` so the page gives the stage room to scroll past it.
  */
 import { echoStore, type PlayableNarration } from '@/ai/features/echo/store'
-import { DownloadIcon, PauseFillIcon, ResumeFillIcon } from '@/components/icons'
+import { DownloadIcon, MinusFillIcon, PauseFillIcon, ResumeFillIcon, VolumeFillIcon } from '@/components/icons'
 import { useNarration, useStoredNarration } from '@/hooks/useEcho'
 import type { StoredNarration } from '@/types/stash.types'
 import { Badge } from '@/ui/badge'
@@ -84,6 +88,7 @@ export function NarrationPlayer({
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [downloading, setDownloading] = useState(false)
+  const [minimized, setMinimized] = useState(false)
 
   const segments = narration?.meta.segments ?? []
   const current = segmentAt(segments, time)
@@ -99,6 +104,8 @@ export function NarrationPlayer({
     setPlaying(false)
     setTime(0)
     setDuration(narration?.meta.duration ?? 0)
+    // One just made with Listen is shown even if the last one was put away.
+    if (narration?.source === 'made') setMinimized(false)
   }, [narration?.audioUrl])
 
   if (!narration) return null
@@ -135,7 +142,8 @@ export function NarrationPlayer({
   const total = duration || narration.meta.duration
 
   return (
-    <section aria-label="Narration" className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 font-stashly shadow-stashly">
+    <>
+      {/* Outside the card, so minimizing it doesn't stop the audio. */}
       <audio
         ref={audio}
         src={narration.audioUrl}
@@ -147,45 +155,79 @@ export function NarrationPlayer({
         onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
         className="hidden"
       />
-      <header className="flex min-w-0 items-center justify-between gap-2">
-        <h2 className="min-w-0 truncate text-sm font-medium text-foreground">{name}</h2>
-        <Badge>
-          Echo · {VOICE_NAMES[narration.meta.voice] ?? narration.meta.voice} · {narration.meta.lang}
-        </Badge>
-      </header>
-      <p
-        dir="auto"
-        aria-live="polite"
-        className={cn('rounded-sm bg-muted px-3 py-2 text-xs text-foreground', current === null && 'text-muted-foreground')}
-      >
-        {sentence ?? ' '}
-      </p>
-      <div className="flex flex-col gap-2 rounded-sm bg-muted px-3 py-2">
-        <div className="flex min-w-0 items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7 rounded-sm"
-              onClick={toggle}
-              aria-label={playing ? 'Pause' : 'Play'}
-            >
-              {playing ? <PauseFillIcon className="size-4" /> : <ResumeFillIcon className="size-4" />}
-            </Button>
-            <span className="text-xs tabular-nums text-foreground">
-              {formatClock(time)} / {formatClock(total)}
-            </span>
-          </div>
-          <span className="min-w-0 truncate text-xs text-muted-foreground">{provenance(narration)}</span>
-        </div>
-        <Scrubber value={time} max={total} onSeek={seek} />
-      </div>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" className="rounded-sm" onClick={download} disabled={downloading}>
-          <DownloadIcon className="size-4" />
-          Download for offline
+      {minimized ? (
+        <Button
+          size="icon"
+          variant="outline"
+          className="pointer-events-auto size-10 rounded-sm bg-card! shadow-stashly"
+          onClick={() => setMinimized(false)}
+          aria-label="Show narration player"
+          autoFocus
+        >
+          <VolumeFillIcon className="size-5" />
         </Button>
-      </div>
-    </section>
+      ) : (
+        <section
+          aria-label="Narration"
+          data-echo-card
+          className="pointer-events-auto flex w-full max-w-md flex-col gap-2 rounded-md border border-border bg-card p-3 font-stashly shadow-stashly"
+        >
+          <header className="flex min-w-0 items-center justify-between gap-2">
+            <h2 className="min-w-0 truncate text-sm font-medium text-foreground">{name}</h2>
+            <div className="flex shrink-0 items-center gap-1">
+              <Badge>
+                Echo · {VOICE_NAMES[narration.meta.voice] ?? narration.meta.voice} · {narration.meta.lang}
+              </Badge>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7 rounded-sm"
+                onClick={() => setMinimized(true)}
+                aria-label="Minimize player"
+              >
+                <MinusFillIcon className="size-4" />
+              </Button>
+            </div>
+          </header>
+          <div className="rounded-sm bg-muted px-3 py-2">
+            {/* Two lines whatever the sentence, so the card never changes height. */}
+            <p
+              dir="auto"
+              aria-live="polite"
+              title={sentence}
+              className={cn('line-clamp-2 h-8 text-xs leading-4 text-foreground', current === null && 'text-muted-foreground')}
+            >
+              {sentence ?? ' '}
+            </p>
+          </div>
+          <div className="flex flex-col gap-2 rounded-sm bg-muted px-3 py-2">
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="size-7 rounded-sm"
+                  onClick={toggle}
+                  aria-label={playing ? 'Pause' : 'Play'}
+                >
+                  {playing ? <PauseFillIcon className="size-4" /> : <ResumeFillIcon className="size-4" />}
+                </Button>
+                <span className="text-xs tabular-nums text-foreground">
+                  {formatClock(time)} / {formatClock(total)}
+                </span>
+              </div>
+              <span className="min-w-0 truncate text-xs text-muted-foreground">{provenance(narration)}</span>
+            </div>
+            <Scrubber value={time} max={total} onSeek={seek} />
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" className="rounded-sm" onClick={download} disabled={downloading}>
+              <DownloadIcon className="size-4" />
+              Download for offline
+            </Button>
+          </div>
+        </section>
+      )}
+    </>
   )
 }

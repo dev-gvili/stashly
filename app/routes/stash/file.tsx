@@ -244,13 +244,20 @@ export default function FilePage({ loaderData, params }: Route.ComponentProps) {
         // A document gets Echo's player floating over its bottom-right corner once
         // there is a narration to play. Floating, not stacked: the stages size
         // themselves to the viewport, so a card above one pushed its last lines
-        // out of reach.
-        <div className="relative h-full min-h-0 min-w-0">
+        // out of reach. It sits above the stage's own toolbar (higher on a PDF),
+        // and while the card is open the stage gets room to scroll past it.
+        <div className="relative h-full min-h-0 min-w-0 group/echo">
           <Stage kind={kind} loaderData={loaderData} params={params} />
-          <div className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex justify-end">
-            <div className="pointer-events-auto w-full max-w-md">
-              <NarrationPlayer itemId={item.id} name={item.name} stored={loaderData.narration} />
-            </div>
+          <div
+            className={cn(
+              'pointer-events-none absolute inset-x-4 z-10 flex justify-end',
+              // Capped by the screen height, so the card's header stays reachable.
+              kind === 'pdf'
+                ? 'bottom-[min(9rem,calc(100vh-16.5rem))]'
+                : 'bottom-[min(5.5rem,calc(100vh-16.5rem))]'
+            )}
+          >
+            <NarrationPlayer key={item.id} itemId={item.id} name={item.name} stored={loaderData.narration} />
           </div>
         </div>
       ) : (

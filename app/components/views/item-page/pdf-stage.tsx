@@ -392,7 +392,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
               clip the left side past the scroll origin). */}
           {/* pb-24: the floating toolbar overlays the bottom — extra padding so
               the last page can scroll fully above it */}
-          <div className="relative flex w-full flex-col items-center gap-y-4 pt-0 pb-24">
+          <div className="relative flex w-full flex-col items-center gap-y-4 pt-0 pb-24 group-has-[[data-echo-card]]/echo:pb-96">
             {Array.from({ length: doc.numPages }, (_, i) => (
               <PdfPageView
                 key={i + 1}

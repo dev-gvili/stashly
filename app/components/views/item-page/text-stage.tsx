@@ -233,7 +233,7 @@ function ProseReader({ text, itemId }: { text: string; itemId?: string }) {
   return (
     <div className="relative h-full min-h-0 w-full min-w-0 overflow-hidden rounded-md border-2 border-input bg-card! shadow-stashly">
       <ScrollArea key="text" type="hover" className="h-[calc(100vh-4rem)]">
-        <pre ref={proseRef} className="mx-auto w-full max-w-3xl whitespace-pre-wrap wrap-break-word px-4 py-8 font-stashly text-sm leading-7">
+        <pre ref={proseRef} className="mx-auto w-full max-w-3xl whitespace-pre-wrap wrap-break-word px-4 pt-8 pb-8 group-has-[[data-echo-card]]/echo:pb-80 font-stashly text-sm leading-7">
           {landing == null ? (
             shown.join('\n')
           ) : (

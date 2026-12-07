@@ -373,7 +373,7 @@ function MarkdownReader({ text, headings, itemId }: MarkdownDoc & { itemId: stri
         <ScrollArea key="markdown" type="hover" className="h-full">
           {/* pb-24: the floating toolbar overlays the bottom — extra padding so
               the last block can scroll fully above it. */}
-          <article className="markdown-stage mx-auto w-full px-4 pb-8 font-stashly">
+          <article className="markdown-stage mx-auto w-full px-4 pb-8 group-has-[[data-echo-card]]/echo:pb-80 font-stashly">
             <ReactMarkdown
               remarkPlugins={REMARK_PLUGINS}
               rehypePlugins={REHYPE_PLUGINS}
