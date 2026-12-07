@@ -21,6 +21,7 @@ import {
 import { Button, SidebarTrigger, useSidebar } from '@/components/ui'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useMarkdownLanding } from '@/hooks/useMarkdownLanding'
+import { useNarrationHighlight } from '@/hooks/useNarrationHighlight'
 import type { MarkdownDoc, StashItemMarkdown } from '@/types/stash.types'
 import type { MarkdownHeading } from '@/utils/markdown'
 import { cn } from '@/utils/styles'
@@ -291,13 +292,12 @@ export function MarkdownStage({
   item: StashItemMarkdown
   markdownDoc: Promise<MarkdownDoc> | null
 }) {
-  void item // received via loaderData spread; the reader needs no item fields
   if (!markdownDoc) return <MarkdownError message="No file URL" />
   return (
     <Suspense fallback={<StageSkeletonLoader variant="document" />}>
       <Await resolve={markdownDoc} errorElement={<MarkdownError />}>
         {(doc: MarkdownDoc) => (
-          <MarkdownReader headings={doc.headings} text={doc.text} />
+          <MarkdownReader headings={doc.headings} text={doc.text} itemId={item.id} />
         )}
       </Await>
     </Suspense>
@@ -321,7 +321,7 @@ function MarkdownError({
 // MarkdownReader — renders the resolved document + outline
 // ---------------------------------------------------------------------------
 
-function MarkdownReader({ text, headings }: MarkdownDoc) {
+function MarkdownReader({ text, headings, itemId }: MarkdownDoc & { itemId: string }) {
   // The outline rail's open state lives in the app's shared sidebar provider
   // (keyed by id) so the SidebarTrigger toggle and cookie persistence integrate
   // with the rest of the app — same pattern as the PDF page rail.
@@ -333,6 +333,8 @@ function MarkdownReader({ text, headings }: MarkdownDoc) {
   const actId = useMemo(() => activeId, [activeId])
 
   useMarkdownLanding(scrollRef, text)
+  // The sentence Echo's player is reading, painted in place.
+  useNarrationHighlight(scrollRef, itemId)
 
   // Index rendered heading elements by id once the HTML mounts.
   useEffect(() => {

@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useNarrationHighlight } from '@/hooks/useNarrationHighlight'
 import type { ReactNode } from 'react'
 import {
   Await,
@@ -107,7 +108,7 @@ function TextReader({
   if (mono) {
     return <CodeReader fileName={fileName} itemId={itemId} text={text} />
   }
-  return <ProseReader text={text} />
+  return <ProseReader text={text} itemId={itemId} />
 }
 
 /**
@@ -210,7 +211,7 @@ function CodeReader({
   )
 }
 
-function ProseReader({ text }: { text: string }) {
+function ProseReader({ text, itemId }: { text: string; itemId?: string }) {
   const lines = useMemo(() => splitLines(text), [text])
   const truncated = lines.length > MAX_RENDER_LINES
   const shown = truncated ? lines.slice(0, MAX_RENDER_LINES) : lines
@@ -222,6 +223,9 @@ function ProseReader({ text }: { text: string }) {
   const landing = line != null && line >= 1 && line <= shown.length ? line : undefined
   const landingRef = useRef<HTMLSpanElement>(null)
   useLandingScroll(landingRef, landing)
+  // The sentence Echo's player is reading, painted in place.
+  const proseRef = useRef<HTMLPreElement>(null)
+  useNarrationHighlight(proseRef, itemId ?? '')
   const label = truncated
     ? `${MAX_RENDER_LINES.toLocaleString()} / ${lines.length.toLocaleString()} lines`
     : `${lines.length.toLocaleString()} ${lines.length === 1 ? 'line' : 'lines'}`
@@ -229,7 +233,7 @@ function ProseReader({ text }: { text: string }) {
   return (
     <div className="relative h-full min-h-0 w-full min-w-0 overflow-hidden rounded-md border-2 border-input bg-card! shadow-stashly">
       <ScrollArea key="text" type="hover" className="h-[calc(100vh-4rem)]">
-        <pre className="mx-auto w-full max-w-3xl whitespace-pre-wrap wrap-break-word px-4 py-8 font-stashly text-sm leading-7">
+        <pre ref={proseRef} className="mx-auto w-full max-w-3xl whitespace-pre-wrap wrap-break-word px-4 py-8 font-stashly text-sm leading-7">
           {landing == null ? (
             shown.join('\n')
           ) : (

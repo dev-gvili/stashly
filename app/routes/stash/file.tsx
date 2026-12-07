@@ -13,6 +13,8 @@ import { TextStage } from '@/components/views/item-page/text-stage'
 import { VideoStage } from '@/components/views/item-page/video-stage'
 import { breadcrumbs } from '@/services/breadcrumbs'
 import { getStoredDepthMap } from '@/services/depth-map-actions'
+import { getStoredNarration } from '@/services/narration-actions'
+import { NarrationPlayer } from '@/components/core-components/narration-player'
 import {
   getChildIdByName,
   getFileItem,
@@ -202,7 +204,14 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const depthMap =
     kind === 'image' ? getStoredDepthMap(session.user.id, item.id).catch(() => null) : null
 
-  return { item, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap }
+  // An Echo narration saved on an earlier visit streams the same way, for the
+  // kinds the item page shows text for.
+  const narration =
+    kind === 'pdf' || kind === 'markdown' || kind === 'text'
+      ? getStoredNarration(session.user.id, item.id).catch(() => null)
+      : null
+
+  return { item, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap, narration }
 }
 
 export default function FilePage({ loaderData, params }: Route.ComponentProps) {
@@ -231,7 +240,22 @@ export default function FilePage({ loaderData, params }: Route.ComponentProps) {
         'absolute inset-0 grid h-screen min-h-0 w-full grid-cols-[minmax(0,1fr)_auto] gap-2 pb-10'
       )}
     >
-      <Stage kind={kind} loaderData={loaderData} params={params} />
+      {kind === 'pdf' || kind === 'markdown' || kind === 'text' ? (
+        // A document gets Echo's player floating over its bottom-right corner once
+        // there is a narration to play. Floating, not stacked: the stages size
+        // themselves to the viewport, so a card above one pushed its last lines
+        // out of reach.
+        <div className="relative h-full min-h-0 min-w-0">
+          <Stage kind={kind} loaderData={loaderData} params={params} />
+          <div className="pointer-events-none absolute inset-x-4 bottom-4 z-10 flex justify-end">
+            <div className="pointer-events-auto w-full max-w-md">
+              <NarrationPlayer itemId={item.id} name={item.name} stored={loaderData.narration} />
+            </div>
+          </div>
+        </div>
+      ) : (
+        <Stage kind={kind} loaderData={loaderData} params={params} />
+      )}
       <ItemPanel item={buildPanelItem(loaderData)} />
     </div>
   )

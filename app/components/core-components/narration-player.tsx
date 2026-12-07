@@ -1,0 +1,191 @@
+/**
+ * Echo's player for a document (`docs/images/local-ai-features/proto-02-echo.png`):
+ * the sentence being read, play/pause with time and a scrubber, where the
+ * narration came from, and a download for offline listening. Shows a
+ * narration made in this tab or one saved on an earlier visit; nothing when
+ * there is neither.
+ *
+ * It publishes the sentence it is on (`echoStore.setPlaying`), which the
+ * stage reads to highlight that sentence in the document.
+ */
+import { echoStore, type PlayableNarration } from '@/ai/features/echo/store'
+import { DownloadIcon, PauseFillIcon, ResumeFillIcon } from '@/components/icons'
+import { useNarration, useStoredNarration } from '@/hooks/useEcho'
+import type { StoredNarration } from '@/types/stash.types'
+import { Badge } from '@/ui/badge'
+import { Button } from '@/ui/button'
+import { formatClock, segmentAt } from '@/utils/narration-playback'
+import { cn } from '@/utils/styles'
+import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent } from 'react'
+
+const VOICE_NAMES: Record<string, string> = { noa: 'Noa', adam: 'Adam' }
+
+function provenance(n: PlayableNarration): string {
+  if (n.source === 'saved') return `made on ${new Date(n.meta.createdAt).toLocaleDateString()} · saved`
+  if (n.saved === 'saved') return 'made on this device · saved'
+  if (n.saved === 'view-only') return 'made on this device · this tab only'
+  return 'made on this device · not saved'
+}
+
+/** A seek bar: click or drag to move, arrow keys step 5 s. Square-ish, per the UI rules. */
+function Scrubber({ value, max, onSeek }: { value: number; max: number; onSeek: (seconds: number) => void }): JSX.Element {
+  const track = useRef<HTMLDivElement>(null)
+  const seekAt = (event: PointerEvent<HTMLDivElement>) => {
+    const rect = track.current?.getBoundingClientRect()
+    if (!rect || rect.width === 0 || max <= 0) return
+    onSeek(Math.min(max, Math.max(0, ((event.clientX - rect.left) / rect.width) * max)))
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowRight') onSeek(Math.min(max, value + 5))
+    else if (event.key === 'ArrowLeft') onSeek(Math.max(0, value - 5))
+    else return
+    event.preventDefault()
+  }
+  const percent = max > 0 ? (value / max) * 100 : 0
+  return (
+    <div
+      ref={track}
+      role="slider"
+      tabIndex={0}
+      aria-label="Position"
+      aria-valuemin={0}
+      aria-valuemax={Math.round(max)}
+      aria-valuenow={Math.round(value)}
+      aria-valuetext={`${formatClock(value)} of ${formatClock(max)}`}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        seekAt(event)
+      }}
+      onPointerMove={(event) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) seekAt(event)
+      }}
+      onKeyDown={onKeyDown}
+      className="relative h-2 w-full cursor-pointer rounded-[4px] bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+    >
+      <div className="absolute inset-y-0 left-0 rounded-[4px] bg-primary" style={{ width: `${percent}%` }} />
+    </div>
+  )
+}
+
+export function NarrationPlayer({
+  itemId,
+  name,
+  stored,
+}: {
+  itemId: string
+  name: string
+  /** The loader's streamed `getStoredNarration`, or null when the item has none to look for. */
+  stored: Promise<StoredNarration | null> | null
+}): JSX.Element | null {
+  useStoredNarration(itemId, stored)
+  const narration = useNarration(itemId)
+  const audio = useRef<HTMLAudioElement>(null)
+  const [playing, setPlaying] = useState(false)
+  const [time, setTime] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [downloading, setDownloading] = useState(false)
+
+  const segments = narration?.meta.segments ?? []
+  const current = segmentAt(segments, time)
+
+  // The stage highlights the sentence the player is on, while it plays or is paused mid-way.
+  useEffect(() => {
+    echoStore.setPlaying(itemId, playing || time > 0 ? current : null)
+  }, [itemId, current, playing, time])
+  useEffect(() => () => echoStore.setPlaying(itemId, null), [itemId])
+
+  // A new narration (made again, or another voice) starts from the beginning.
+  useEffect(() => {
+    setPlaying(false)
+    setTime(0)
+    setDuration(narration?.meta.duration ?? 0)
+  }, [narration?.audioUrl])
+
+  if (!narration) return null
+
+  const toggle = () => {
+    const el = audio.current
+    if (!el) return
+    if (el.paused) void el.play()
+    else el.pause()
+  }
+  const seek = (seconds: number) => {
+    if (audio.current) audio.current.currentTime = seconds
+    setTime(seconds)
+  }
+  // A signed GET from another origin ignores `download`, so the bytes come through a blob.
+  const download = async () => {
+    setDownloading(true)
+    try {
+      const blob = await (await fetch(narration.audioUrl)).blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${name.replace(/\.[^.]+$/, '')} (narration).ogg`
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch (error) {
+      console.warn('[echo] narration download failed', error)
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  const sentence = current !== null ? segments[current]?.text : segments[0]?.text
+  const total = duration || narration.meta.duration
+
+  return (
+    <section aria-label="Narration" className="flex flex-col gap-2 rounded-md border border-border bg-card p-3 font-stashly shadow-stashly">
+      <audio
+        ref={audio}
+        src={narration.audioUrl}
+        preload="metadata"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
+        className="hidden"
+      />
+      <header className="flex min-w-0 items-center justify-between gap-2">
+        <h2 className="min-w-0 truncate text-sm font-medium text-foreground">{name}</h2>
+        <Badge>
+          Echo · {VOICE_NAMES[narration.meta.voice] ?? narration.meta.voice} · {narration.meta.lang}
+        </Badge>
+      </header>
+      <p
+        dir="auto"
+        aria-live="polite"
+        className={cn('rounded-sm bg-muted px-3 py-2 text-xs text-foreground', current === null && 'text-muted-foreground')}
+      >
+        {sentence ?? ' '}
+      </p>
+      <div className="flex flex-col gap-2 rounded-sm bg-muted px-3 py-2">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7 rounded-sm"
+              onClick={toggle}
+              aria-label={playing ? 'Pause' : 'Play'}
+            >
+              {playing ? <PauseFillIcon className="size-4" /> : <ResumeFillIcon className="size-4" />}
+            </Button>
+            <span className="text-xs tabular-nums text-foreground">
+              {formatClock(time)} / {formatClock(total)}
+            </span>
+          </div>
+          <span className="min-w-0 truncate text-xs text-muted-foreground">{provenance(narration)}</span>
+        </div>
+        <Scrubber value={time} max={total} onSeek={seek} />
+      </div>
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" className="rounded-sm" onClick={download} disabled={downloading}>
+          <DownloadIcon className="size-4" />
+          Download for offline
+        </Button>
+      </div>
+    </section>
+  )
+}

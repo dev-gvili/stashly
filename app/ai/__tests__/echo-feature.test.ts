@@ -19,6 +19,8 @@ describe('echoFeature', () => {
     expect(isEchoReadable({ type: '', name: 'README.md' })).toBe(true)
     expect(isEchoReadable({ type: 'image/png', name: 'a.png' })).toBe(false)
     expect(isEchoReadable({ type: 'audio/mpeg', name: 'a.mp3' })).toBe(false)
+    expect(isEchoReadable({ type: 'text/javascript', name: 'app.js' })).toBe(false)
+    expect(isEchoReadable({ type: 'text/plain', name: 'notes.txt' })).toBe(true)
   })
 })
 

@@ -436,6 +436,12 @@
     color: var(--color-foreground);
   }
 
+  /* The sentence Echo's player is reading (useNarrationHighlight). */
+  ::highlight(stashly-echo) {
+    background-color: color-mix(in oklch, var(--color-primary) 25%, transparent);
+    color: var(--color-foreground);
+  }
+
   /* Monaco (code viewer) manages fonts itself: it stamps font-family inline
      on .view-lines etc., but the universal font-stashly rule above re-stamps
      every descendant span — silently swapping JetBrains Mono for Share Tech,

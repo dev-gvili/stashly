@@ -31,6 +31,8 @@ function readVoice(): EchoVoice {
 
 export function createEchoStore() {
   const narrations = new Map<string, PlayableNarration>()
+  /** The sentence the player is on, per item, for the document's highlight. */
+  const playing = new Map<string, number>()
   let voice: EchoVoice | null = null
   const listeners = new Set<() => void>()
   const emit = () => listeners.forEach((listener) => listener())
@@ -46,6 +48,16 @@ export function createEchoStore() {
     },
     get(itemId: string): PlayableNarration | null {
       return narrations.get(itemId) ?? null
+    },
+    /** Which sentence (index into `meta.segments`) is playing; null when stopped. */
+    setPlaying(itemId: string, segment: number | null) {
+      if ((playing.get(itemId) ?? null) === segment) return
+      if (segment === null) playing.delete(itemId)
+      else playing.set(itemId, segment)
+      emit()
+    },
+    playingSegment(itemId: string): number | null {
+      return playing.get(itemId) ?? null
     },
     voice(): EchoVoice {
       voice ??= readVoice()
