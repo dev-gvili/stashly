@@ -24,6 +24,8 @@ describe('itemScopedId', () => {
     expect(itemScopedId('thumbnails/item_abc.webp')).toBe('item_abc')
     expect(itemScopedId('depth/item_abc.png')).toBe('item_abc')
     expect(itemScopedId('depth/item_abc.webp')).toBe('item_abc')
+    expect(itemScopedId('narration/item_abc.ogg')).toBe('item_abc')
+    expect(itemScopedId('narration/item_abc.json')).toBe('item_abc')
   })
   it('returns null for a file key, even one under a depth folder', () => {
     expect(itemScopedId('fld_1/depth/item_abc.png')).toBeNull()
@@ -40,6 +42,13 @@ describe('classifyObject', () => {
   it('flags an old depth map whose item is gone', () => {
     expect(classifyObject({ key: 'depth/item_gone.png', lastModified: daysAgo(3) }, refs, now, DAY)).toBe('orphan-depth-map')
     expect(classifyObject({ key: 'depth/item_gone.webp', lastModified: daysAgo(3) }, refs, now, DAY)).toBe('orphan-depth-map')
+  })
+
+  it('keeps the narration of an item that still exists, and flags it once the item is gone', () => {
+    expect(classifyObject({ key: 'narration/item_live.ogg', lastModified: daysAgo(30) }, refs, now, DAY)).toBe('referenced')
+    expect(classifyObject({ key: 'narration/item_live.json', lastModified: daysAgo(30) }, refs, now, DAY)).toBe('referenced')
+    expect(classifyObject({ key: 'narration/item_gone.ogg', lastModified: daysAgo(3) }, refs, now, DAY)).toBe('orphan-narration')
+    expect(classifyObject({ key: 'narration/item_gone.json', lastModified: daysAgo(3) }, refs, now, DAY)).toBe('orphan-narration')
   })
 
   it('keeps a file a File row points at', () => {

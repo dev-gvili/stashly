@@ -27,7 +27,9 @@ async function makeItem(
   parentId: string | null,
   name: string,
   status: 'trashed' | 'normal' = 'trashed',
-  category: 'document' | 'image' = 'document'
+  // A category with no derived objects, so a test lists only bytes and
+  // thumbnails unless it asks for an image (depth map) or a document (narration).
+  category: 'archive' | 'image' | 'pdf' = 'archive'
 ) {
   const id = uid('Item')
   await prisma.item.create({
@@ -231,6 +233,28 @@ describe('permanent delete removes stored objects', () => {
         `thumbnails/${doc}.webp`,
         `depth/${photo}.png`,
         `depth/${photo}.webp`,
+      ].sort()
+    )
+  })
+
+  it('deleteItem removes a document’s saved narration with it, from the bucket of its file', async () => {
+    const folder = await makeItem('folder', null, 'reading')
+    const doc = await makeItem('file', folder, 'contract.pdf', 'trashed', 'pdf')
+    const zip = await makeItem('file', folder, 'backup.zip')
+    const calls = interceptDeletes()
+
+    await deleteItem(folder, ownerId)
+
+    expect(calls).toHaveLength(1)
+    expect(calls[0].bucket).toBe(BUCKET)
+    expect(calls[0].keys.sort()).toEqual(
+      [
+        `${folder}/contract.pdf`,
+        `${folder}/backup.zip`,
+        `thumbnails/${doc}.webp`,
+        `thumbnails/${zip}.webp`,
+        `narration/${doc}.ogg`,
+        `narration/${doc}.json`,
       ].sort()
     )
   })

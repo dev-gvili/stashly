@@ -771,6 +771,14 @@ export interface WorkspacesSidebarItem {
 }
 
 /** A saved depth map (Parallax feature), streamed by the item page's loader. */
+/** Echo's saved narration of a document: signed GETs, stable for the signing window. */
+export interface StoredNarration {
+  /** `narration/{itemId}.ogg`, Ogg Opus. */
+  audioUrl: string
+  /** `narration/{itemId}.json`, a `NarrationMeta`. */
+  metaUrl: string
+}
+
 export interface StoredDepthMap {
   /** Signed GET for `depth/{itemId}.png`, stable for the signing window. */
   url: string

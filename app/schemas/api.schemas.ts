@@ -1077,6 +1077,10 @@ export const depthMapApiRouteQuery = z.object({
   intent: z.enum(['presign']),
 })
 
+export const narrationApiRouteQuery = z.object({
+  intent: z.enum(['presign', 'stored']),
+})
+
 export const thumbnailCreateSchema = z.object({
   itemId: z.string().nonempty(),
   url: z.string().nonempty(), 

@@ -29,6 +29,7 @@ import {
 } from '@/services/thumbnail-actions'
 import { track } from '@/services/vinktar'
 import { depthColorKey, depthMapKey } from '@/utils/depth-map'
+import { ECHO_CATEGORIES, narrationAudioKey, narrationMetaKey } from '@/utils/narration'
 import { log } from '@/services/log'
 import {
   requireAtLeastRole,
@@ -1085,7 +1086,7 @@ async function deleteFromTrash(ids: string[], userId: string) {
           bucket: string
           key: string | null
           itemId: string | null
-          depth: boolean
+          kind: 'file' | 'thumbnail' | 'depth' | 'narration'
         }> | null
       }
     >
@@ -1101,7 +1102,7 @@ async function deleteFromTrash(ids: string[], userId: string) {
     ), "Objects" AS (
       -- A copy points at its original's object instead of duplicating it, so
       -- an object goes only with the last row that names it.
-      SELECT f."bucket", f."key", NULL::text AS "itemId", false AS "depth"
+      SELECT f."bucket", f."key", NULL::text AS "itemId", 'file' AS "kind"
       FROM "File" f JOIN "Subtree" s ON f."itemId" = s."id"
       WHERE NOT EXISTS (
         SELECT 1 FROM "File" o
@@ -1109,17 +1110,24 @@ async function deleteFromTrash(ids: string[], userId: string) {
           AND o."itemId" NOT IN (SELECT "id" FROM "Subtree")
       )
       UNION
-      SELECT t."bucket", NULL::text, t."itemId", false
+      SELECT t."bucket", NULL::text, t."itemId", 'thumbnail'
       FROM "Thumbnail" t JOIN "Subtree" s ON t."itemId" = s."id"
       WHERE t."bucket" IS NOT NULL
       UNION
       -- A saved depth map (depth/{itemId}.png, plus its colour copy .webp) has
       -- no row, so every image gets its keys, beside its file. Deleting a key
       -- that isn't there is a no-op.
-      SELECT f."bucket", NULL::text, f."itemId", true
+      SELECT f."bucket", NULL::text, f."itemId", 'depth'
       FROM "File" f JOIN "Subtree" s ON f."itemId" = s."id"
       JOIN "Item" i ON i."id" = f."itemId"
       WHERE i."category" = 'image'
+      UNION
+      -- Echo's saved narration (narration/{itemId}.ogg + .json) has no row
+      -- either: every document Echo can read gets its keys, beside its file.
+      SELECT f."bucket", NULL::text, f."itemId", 'narration'
+      FROM "File" f JOIN "Subtree" s ON f."itemId" = s."id"
+      JOIN "Item" i ON i."id" = f."itemId"
+      WHERE i."category"::text = ANY(${[...ECHO_CATEGORIES]}::text[])
     ), "Deleted" AS (
       DELETE FROM "Item" i USING "Subtree" s
       WHERE i."id" = s."id" AND NOT EXISTS (SELECT 1 FROM "Blocked")
@@ -1133,7 +1141,7 @@ async function deleteFromTrash(ids: string[], userId: string) {
          FROM "Deleted") AS "bytes",
       (SELECT json_agg(json_build_object('id', "id", 'name', "name", 'type', "type"))
          FROM "Deleted" WHERE "id" = ANY(${ids}::text[])) AS "roots",
-      (SELECT json_agg(json_build_object('bucket', "bucket", 'key', "key", 'itemId', "itemId", 'depth', "depth"))
+      (SELECT json_agg(json_build_object('bucket', "bucket", 'key', "key", 'itemId', "itemId", 'kind', "kind"))
          FROM "Objects" WHERE NOT EXISTS (SELECT 1 FROM "Blocked")) AS "objects"
   `
 
@@ -1146,11 +1154,14 @@ async function deleteFromTrash(ids: string[], userId: string) {
 
   const objects = new Map<string, string[]>()
   for (const o of result.objects ?? []) {
-    const keys = o.key
-      ? [o.key]
-      : o.depth
-        ? [depthMapKey(o.itemId!), depthColorKey(o.itemId!)]
-        : [thumbnailKey(o.itemId!)]
+    const keys =
+      o.kind === 'file'
+        ? [o.key!]
+        : o.kind === 'depth'
+          ? [depthMapKey(o.itemId!), depthColorKey(o.itemId!)]
+          : o.kind === 'narration'
+            ? [narrationAudioKey(o.itemId!), narrationMetaKey(o.itemId!)]
+            : [thumbnailKey(o.itemId!)]
     objects.set(o.bucket, [...(objects.get(o.bucket) ?? []), ...keys])
   }
   await removeStoredObjects(objects)

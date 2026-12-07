@@ -59,6 +59,7 @@ export default [
     ]),
     // The Parallax feature's saved depth map (`depth/{itemId}.png`).
     route('depth-map/:itemId', 'routes/api/depth-map.ts'),
+    route('narration/:itemId', 'routes/api/narration.ts'),
     route('invitations', 'routes/api/invitations.ts'),
     route('comments/*', 'routes/api/comments.ts'),
     route('activities', 'routes/api/activities.ts'),

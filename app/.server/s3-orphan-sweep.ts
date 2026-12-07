@@ -12,8 +12,8 @@ import { classifyObject, itemScopedId, type StoredObject } from '@/utils/s3-orph
 // The orphan sweep: removes S3 objects nothing in the database references and
 // aborts multipart uploads that were started and never finished. The rules
 // are in app/utils/s3-orphans.ts: a file is referenced while a `File` row has
-// its key, a `thumbnails/{itemId}.webp` or `depth/{itemId}.png` while its item
-// exists, and nothing
+// its key, a `thumbnails/{itemId}.webp`, `depth/{itemId}.png` or
+// `narration/{itemId}.ogg` while its item exists, and nothing
 // younger than the age floor is touched (an upload writes its bytes before
 // its rows exist).
 //
@@ -45,7 +45,7 @@ export interface OrphanSweepOptions {
 export interface SweptObject {
   key: string
   size: number
-  kind: 'orphan-file' | 'orphan-thumbnail' | 'orphan-depth-map'
+  kind: 'orphan-file' | 'orphan-thumbnail' | 'orphan-depth-map' | 'orphan-narration'
   ageMs: number
 }
 
