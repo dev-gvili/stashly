@@ -41,7 +41,15 @@ export interface PdfSentenceMatch {
 export function pdfSentenceRects(items: readonly PdfTextItem[], sentence: string, from = 0, occurrence = 0): PdfSentenceMatch | null {
   // A line's last item has no trailing space in pdf.js, so lines would glue together.
   const texts = items.map((item) => (item.hasEOL && !/\s$/.test(item.str) ? `${item.str} ` : item.str))
-  const match = findSentence(texts, sentence, from, occurrence)
+  // Some PDFs have no space items between words: then every item reads as a word of its own.
+  const match =
+    findSentence(texts, sentence, from, occurrence) ??
+    findSentence(
+      texts.map((t) => (/\s$/.test(t) ? t : `${t} `)),
+      sentence,
+      from,
+      occurrence
+    )
   if (!match) return null
 
   const pieces: PdfBox[] = []
@@ -74,4 +82,14 @@ export function pdfSentenceRects(items: readonly PdfTextItem[], sentence: string
     }
   }
   return rects.length > 0 ? { rects, next: match.next } : null
+}
+
+/** A box in PDF units as CSS pixels on the rendered page (`scale` px per PDF unit), a fifth of its height taller for descenders. */
+export function pdfBoxToPixels(box: PdfBox, pageHeight: number, scale: number): { left: number; top: number; width: number; height: number } {
+  return {
+    left: box.x * scale,
+    top: (pageHeight - (box.y + box.height)) * scale,
+    width: box.width * scale,
+    height: box.height * 1.2 * scale,
+  }
 }

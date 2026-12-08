@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pdfSentenceRects, type PdfTextItem } from '../pdf-highlight'
+import { pdfBoxToPixels, pdfSentenceRects, type PdfTextItem } from '../pdf-highlight'
 
 const item = (str: string, x: number, y: number, width: number, hasEOL = false): PdfTextItem => ({ str, x, y, width, height: 10, hasEOL })
 
@@ -37,5 +37,16 @@ describe('pdfSentenceRects', () => {
   })
   it('is null when the page does not contain the sentence', () => {
     expect(pdfSentenceRects(page, 'Nothing like this on the page.')).toBeNull()
+  })
+  it('still finds a sentence when the page has no space items between words', () => {
+    const tight = [item('Hello', 0, 100, 50), item('wide', 50, 100, 40, true)]
+    expect(pdfSentenceRects(tight, 'Hello wide')?.rects).toEqual([{ x: 0, y: 100, width: 90, height: 10 }])
+  })
+})
+
+describe('pdfBoxToPixels', () => {
+  it('flips the origin to the top of the page, scales, and leaves room for descenders', () => {
+    // 800 pt page at 2×: the box's top edge is 800 - (700 + 10) = 90 pt down; 20 % of the height is added below.
+    expect(pdfBoxToPixels({ x: 40, y: 700, width: 55, height: 10 }, 800, 2)).toEqual({ left: 80, top: 180, width: 110, height: 24 })
   })
 })

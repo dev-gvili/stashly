@@ -36,7 +36,7 @@ function scrollParent(element: Element): Element | null {
  * nothing when no ancestor scrolls (the app page is never scrolled for it), or
  * for a few seconds after the reader scrolled by hand.
  */
-function keepInView(element: Element, rect: DOMRect, lastInputAt: number | null) {
+export function keepInView(element: Element, rect: DOMRect, lastInputAt: number | null) {
   const scroller = scrollParent(element)
   if (!scroller || autoScrollPaused(Date.now(), lastInputAt)) return
   const view = scroller.getBoundingClientRect()
@@ -46,12 +46,9 @@ function keepInView(element: Element, rect: DOMRect, lastInputAt: number | null)
   if (delta !== null) scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: 'smooth' })
 }
 
-export function useNarrationHighlight(root: RefObject<HTMLElement | null>, itemId: string) {
-  const segment = usePlayingSegment(itemId)
-  const resume = useRef<{ segment: number; next: number } | null>(null)
+/** When the reader last scrolled or pressed a key in `root`: a wheel, touch or key press pauses auto-scroll; the player's own smooth scroll fires none of them. */
+export function useReaderInput(root: RefObject<HTMLElement | null>) {
   const lastInputAt = useRef<number | null>(null)
-
-  // A wheel, touch or key press by the reader pauses auto-scroll; the player's own smooth scroll fires none of them.
   useEffect(() => {
     const container = root.current
     if (!container) return
@@ -60,6 +57,13 @@ export function useNarrationHighlight(root: RefObject<HTMLElement | null>, itemI
     events.forEach((name) => container.addEventListener(name, note, { passive: true }))
     return () => events.forEach((name) => container.removeEventListener(name, note))
   }, [root])
+  return lastInputAt
+}
+
+export function useNarrationHighlight(root: RefObject<HTMLElement | null>, itemId: string) {
+  const segment = usePlayingSegment(itemId)
+  const resume = useRef<{ segment: number; next: number } | null>(null)
+  const lastInputAt = useReaderInput(root)
 
   useEffect(() => {
     const highlights = typeof CSS !== 'undefined' && 'highlights' in CSS ? CSS.highlights : null
