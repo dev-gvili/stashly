@@ -25,6 +25,8 @@ export interface AiModelSpec {
   file: string
   /** Size of `file` in bytes, shown before the first download. */
   bytes: number
+  /** Checked after a download, before the file is stored or run. */
+  sha256: string
   backend: AiBackend
   /** Null for a file without weights (a config, a vocabulary, a voice). */
   dtype: AiDtype | null
@@ -55,6 +57,7 @@ export type AiUnavailableReason = 'no-webgpu' | 'no-shader-f16'
 
 const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/
+const SHA256_PATTERN = /^[0-9a-f]{64}$/
 
 /**
  * Checks one model declaration.
@@ -75,6 +78,8 @@ export function assertModelSpec(spec: AiModelSpec): void {
     throw new Error(`${where}: file must be a path inside the repo`)
   if (!Number.isInteger(spec.bytes) || spec.bytes <= 0)
     throw new Error(`${where}: bytes must be a positive integer`)
+  if (!SHA256_PATTERN.test(spec.sha256))
+    throw new Error(`${where}: sha256 must be 64 lower-case hex characters`)
 }
 
 /**
@@ -130,5 +135,6 @@ export function pickModel(
 
 /** The download URL of a pinned model file. */
 export function modelUrl(spec: AiModelSpec): string {
-  return `https://huggingface.co/${spec.repo}/resolve/${spec.revision}/${spec.file}`
+  const path = spec.file.split('/').map(encodeURIComponent).join('/')
+  return `https://huggingface.co/${spec.repo}/resolve/${spec.revision}/${path}`
 }

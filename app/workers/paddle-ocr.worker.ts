@@ -19,7 +19,7 @@
  */
 import * as ort from 'onnxruntime-web/webgpu'
 import { PADDLE_FILES } from '@/ai/features/ocr/models'
-import { modelUrl } from '@/ai/models'
+import { loadModelFile } from '@/ai/model-cache'
 import {
   cropRgba,
   ctcGreedyDecode,
@@ -34,9 +34,6 @@ import {
   type RecognizedLine,
   type RgbaImage,
 } from '@/utils/paddle-ocr'
-
-/** Cache Storage bucket; rename it when the pinned commits change. */
-const MODEL_CACHE = 'stashly-paddle-ocr-v6'
 
 /** What one page produced. */
 export interface PaddlePage {
@@ -84,25 +81,6 @@ interface Models {
 
 let modelsPromise: Promise<Models> | null = null
 
-/**
- * A model file from Cache Storage, downloading it on first use. `resolve`
- * redirects to short-lived signed URLs, so the HTTP cache rarely keeps them.
- */
-async function fetchCached(url: string): Promise<Response> {
-  let cache: Cache | null = null
-  try {
-    cache = await caches.open(MODEL_CACHE)
-    const hit = await cache.match(url)
-    if (hit) return hit
-  } catch {
-    // No Cache Storage (insecure context, blocked storage): download each time.
-  }
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-  if (cache) await cache.put(url, response.clone()).catch(() => {})
-  return response
-}
-
 /** Loads both models on first use; `loadMs` says whether this call did. */
 async function getModels(): Promise<{ models: Models; loadMs?: number }> {
   if (modelsPromise) return { models: await modelsPromise }
@@ -116,14 +94,14 @@ async function getModels(): Promise<{ models: Models; loadMs?: number }> {
   }
   modelsPromise = (async () => {
     const [detBytes, recBytes, yaml] = await Promise.all([
-      fetchCached(modelUrl(PADDLE_FILES.det)).then((r) => r.arrayBuffer()),
-      fetchCached(modelUrl(PADDLE_FILES.rec)).then((r) => r.arrayBuffer()),
-      fetchCached(modelUrl(PADDLE_FILES.recConfig)).then((r) => r.text()),
+      loadModelFile(PADDLE_FILES.det),
+      loadModelFile(PADDLE_FILES.rec),
+      loadModelFile(PADDLE_FILES.recConfig).then((bytes) => new TextDecoder().decode(bytes)),
     ])
     // One after the other: ORT's WebGPU backend rejects a second session while
     // one is being created.
-    const det = await ort.InferenceSession.create(new Uint8Array(detBytes), options)
-    const rec = await ort.InferenceSession.create(new Uint8Array(recBytes), options)
+    const det = await ort.InferenceSession.create(detBytes, options)
+    const rec = await ort.InferenceSession.create(recBytes, options)
     return { det, rec, dictionary: parseCharacterDict(yaml) }
   })()
   return { models: await modelsPromise, loadMs: Math.round(performance.now() - startedAt) }

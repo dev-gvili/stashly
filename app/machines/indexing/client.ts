@@ -4,6 +4,7 @@
  * Module scope, like the thumbnail manager, so a file keeps indexing after the
  * component that queued it unmounts or the route changes.
  */
+import { keepModelsStored } from '@/ai/model-cache'
 import { createActor } from 'xstate'
 import type { AiFeature } from '@/ai/feature'
 import type { FeatureOutput } from '@/ai/feature.machine'
@@ -100,6 +101,8 @@ export function runFeatureNow(
   const key = `${featureJobKey(feature, input.itemId)}-manual`
   const running = runsNow.get(key)
   if (running) return running
+  // Someone just asked for a model: the moment to ask the browser to keep it.
+  if (feature.models) void keepModelsStored()
   const promise = new Promise<FeatureOutput>((resolve) => {
     indexingQueue.send({
       type: 'deferred.runNow',

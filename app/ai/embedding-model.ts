@@ -18,10 +18,10 @@ export const EMBEDDING_MODEL: AiModel = {
   name: 'MPNet base v2',
   variants: [
     [
-      { ...EMBEDDING, file: 'onnx/model_q4.onnx', bytes: 149_216_276, dtype: 'q4', backend: 'webgpu' },
-      { ...text, file: 'config.json', bytes: 591 },
-      { ...text, file: 'tokenizer.json', bytes: 710_944 },
-      { ...text, file: 'tokenizer_config.json', bytes: 357 },
+      { ...EMBEDDING, file: 'onnx/model_q4.onnx', bytes: 149_216_276, sha256: 'eed15117b44ed111659c234f2b2f8215b1064fb3f660420335bd59564041c161', dtype: 'q4', backend: 'webgpu' },
+      { ...text, file: 'config.json', bytes: 591, sha256: 'a783505a4e839b61700aa61d249d381d00addfb9cf3221359e2d30a6da6c6499' },
+      { ...text, file: 'tokenizer.json', bytes: 710_944, sha256: 'd00dad6f80b7eab804479a58634a58a50966366627f847e47848bac52873995d' },
+      { ...text, file: 'tokenizer_config.json', bytes: 357, sha256: '3ea32220c2e21af4f0be95e2a43bdc8ac693f8c35c2255127ef680689b469461' },
     ],
   ],
 }

@@ -9,11 +9,11 @@ import { assertModel, type AiModel, type AiModelSpec } from '@/ai/models'
 const BLUE = { repo: 'notmax123/BlueV3-onnx', revision: 'e9fbcd90b01e0f265c176ce00533bb14fc329944' } as const
 
 export const ECHO_BLUE = {
-  durationPredictor: { ...BLUE, file: 'onnx/duration_predictor_style.onnx', bytes: 1_524_267, backend: 'webgpu', dtype: 'fp32' },
-  textEncoder: { ...BLUE, file: 'onnx/text_encoder.onnx', bytes: 27_951_369, backend: 'webgpu', dtype: 'fp32' },
-  vectorEstimator: { ...BLUE, file: 'onnx/vector_estimator.onnx', bytes: 256_556_761, backend: 'webgpu', dtype: 'fp32' },
-  vocoder: { ...BLUE, file: 'onnx/vocoder.onnx', bytes: 101_428_551, backend: 'webgpu', dtype: 'fp32' },
-  vocab: { ...BLUE, file: 'onnx/vocab.json', bytes: 3_382, backend: 'webgpu', dtype: null },
+  durationPredictor: { ...BLUE, file: 'onnx/duration_predictor_style.onnx', bytes: 1_524_267, sha256: '46197a2c10f06e151adc6dd109082889e6aaf903c46ce25d798eebaa7b07e313', backend: 'webgpu', dtype: 'fp32' },
+  textEncoder: { ...BLUE, file: 'onnx/text_encoder.onnx', bytes: 27_951_369, sha256: '9dd84651a48048dce980d9d54c11fd3c04170602fb4f9e66957c08eeee2e55ba', backend: 'webgpu', dtype: 'fp32' },
+  vectorEstimator: { ...BLUE, file: 'onnx/vector_estimator.onnx', bytes: 256_556_761, sha256: '2f0e4af007f166afdc020331b863b1ea6b93c29258ae3b649f81234c1d7ad7c1', backend: 'webgpu', dtype: 'fp32' },
+  vocoder: { ...BLUE, file: 'onnx/vocoder.onnx', bytes: 101_428_551, sha256: '054a700e9ef17d43de203212dca335fa2cd000cd9ca7701df49fcc544b49ccbe', backend: 'webgpu', dtype: 'fp32' },
+  vocab: { ...BLUE, file: 'onnx/vocab.json', bytes: 3_382, sha256: '9cf96e595f62ea8a36d3be6724b06fb821614c2938d0724852d1a25feff5bad5', backend: 'webgpu', dtype: null },
 } satisfies Record<string, AiModelSpec>
 
 export const ECHO_RENIKUD: AiModelSpec = {
@@ -21,6 +21,7 @@ export const ECHO_RENIKUD: AiModelSpec = {
   revision: '679c56ca449d41873fb8ff7711ddf7563d28198f',
   file: 'model_int8.onnx',
   bytes: 311_605_741,
+  sha256: '0337468fad56eadf5ecc7becfdf21648a4d668de41de5bc27e860141b5afcadd',
   backend: 'wasm',
   dtype: 'q8',
 }
@@ -31,9 +32,12 @@ export type EchoVoice = (typeof ECHO_VOICES)[number]
 export const ECHO_DEFAULT_VOICE: EchoVoice = 'noa'
 
 export function voiceSpec(voice: EchoVoice): AiModelSpec {
-  return { ...BLUE, file: `voices/${voice}.json`, bytes: VOICE_BYTES[voice], backend: 'webgpu', dtype: null }
+  return { ...BLUE, file: `voices/${voice}.json`, ...VOICE_FILES[voice], backend: 'webgpu', dtype: null }
 }
-const VOICE_BYTES: Record<EchoVoice, number> = { noa: 287_992, adam: 288_306 }
+const VOICE_FILES: Record<EchoVoice, Pick<AiModelSpec, 'bytes' | 'sha256'>> = {
+  noa: { bytes: 287_992, sha256: '34fea6e7746dc16399640604c8de87564bd759659ee91c536c1d30a3e9bab49d' },
+  adam: { bytes: 288_306, sha256: '6b296fe8cb515aca19c5e6accdfc755fe9450867cdd2c4a223414b8e7a734d03' },
+}
 
 /** BlueV3's operating point (`tts.json` blue_release.inference). */
 export const ECHO_FLOW_STEPS = 8

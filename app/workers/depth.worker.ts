@@ -19,11 +19,11 @@
  * `error` with the same `id`.
  */
 import * as ort from 'onnxruntime-web/webgpu'
+import { loadModelFile, trackDownload } from '@/ai/model-cache'
 import {
   DEPTH_INPUT_SIZE,
   DEPTH_MODEL,
   depthMapSize,
-  depthModelUrl,
   float32ToFloat16Bits,
   normalizeDepth,
   readDepthOutput,
@@ -71,58 +71,6 @@ interface DepthEstimator {
   outputName: string
 }
 
-/** Cache Storage bucket; rename it when the pinned commit changes. */
-const MODEL_CACHE = 'stashly-depth-da3-mono-v1'
-
-/** At most one progress message per this many ms: a 352 MB download has thousands of chunks. */
-const PROGRESS_INTERVAL_MS = 100
-
-/**
- * The model file's bytes, from Cache Storage or downloaded (and then stored).
- * `resolve` redirects to short-lived signed URLs, so the HTTP cache rarely
- * keeps them. A file of the wrong length (an interrupted download, a changed
- * upload) is refused rather than handed to the runtime.
- */
-async function fetchModel(onProgress?: (loaded: number, total: number) => void): Promise<Uint8Array> {
-  const url = depthModelUrl()
-  const expected = DEPTH_MODEL.bytes
-  let cache: Cache | null = null
-  try {
-    cache = await caches.open(MODEL_CACHE)
-    const hit = await cache.match(url)
-    if (hit) {
-      const bytes = new Uint8Array(await hit.arrayBuffer())
-      if (bytes.length === expected) return bytes
-      await cache.delete(url)
-    }
-  } catch {
-    // No Cache Storage (insecure context, blocked storage): download each time.
-  }
-
-  const response = await fetch(url)
-  if (!response.ok || !response.body) throw new Error(`${url} answered ${response.status}`)
-  const bytes = new Uint8Array(expected)
-  let loaded = 0
-  const reader = response.body.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (loaded + value.length > expected) throw new Error('The depth model download is longer than expected')
-    bytes.set(value, loaded)
-    loaded += value.length
-    onProgress?.(loaded, expected)
-  }
-  if (loaded !== expected) {
-    throw new Error(`The depth model download is ${loaded} bytes, expected ${expected}`)
-  }
-  if (cache) {
-    await cache
-      .put(url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } }))
-      .catch(() => {})
-  }
-  return bytes
-}
-
 /**
  * Downloads (once) and loads the model on first use, at the pinned commit. A
  * failed load is forgotten, so the next request retries it. `depth.ai.ts`
@@ -131,26 +79,13 @@ async function fetchModel(onProgress?: (loaded: number, total: number) => void):
  */
 const estimator = createModelCache(
   async (requestId: number, wantsProgress: boolean): Promise<DepthEstimator> => {
-    let lastPost = 0
-    const onProgress = wantsProgress
-      ? (loaded: number, total: number) => {
-          const now = performance.now()
-          if (loaded < total && now - lastPost < PROGRESS_INTERVAL_MS) return
-          lastPost = now
-          post({
-            type: 'progress',
-            id: requestId,
-            progress: {
-              status: 'progress',
-              file: DEPTH_MODEL.file,
-              loaded,
-              total,
-              progress: (loaded / total) * 100,
-            },
-          })
-        }
-      : undefined
-    const bytes = await fetchModel(onProgress)
+    const onChunk = await trackDownload(
+      [DEPTH_MODEL],
+      wantsProgress
+        ? (progress) => post({ type: 'progress', id: requestId, progress: { status: 'progress', ...progress } })
+        : undefined
+    )
+    const bytes = await loadModelFile(DEPTH_MODEL, onChunk)
     // ORT prints routine warnings (shape ops placed on the CPU) through
     // console.error, which reads as a failure.
     ort.env.logLevel = 'error'

@@ -24,6 +24,7 @@ export const DEPTH_MODEL: AiModelSpec = {
   revision: '2a8856d55304cba605b6d381a95cdcc9424caa84',
   file: 'da-v3-mono-large_q4f16_opset21_optimized.onnx',
   bytes: 352_473_291,
+  sha256: 'a910dddbae9572da268efba6cf3d3c0cca83cffcfabfa6b31d13debf4cab268d',
   backend: 'webgpu',
   dtype: 'q4f16',
 }
@@ -33,12 +34,6 @@ export const PARALLAX_MODEL: AiModel = {
   id: 'depth-anything-3-mono',
   name: 'Depth Anything V3 Mono Large',
   variants: [[DEPTH_MODEL]],
-}
-
-/** Where `DEPTH_MODEL.file` is downloaded from: the pinned commit, not a branch. */
-export function depthModelUrl(spec: AiModelSpec = DEPTH_MODEL): string {
-  const path = spec.file.split('/').map(encodeURIComponent).join('/')
-  return `https://huggingface.co/${spec.repo}/resolve/${spec.revision}/${path}`
 }
 
 /**

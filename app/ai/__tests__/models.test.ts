@@ -16,6 +16,7 @@ const spec = (overrides: Partial<AiModelSpec> = {}): AiModelSpec => ({
   revision: COMMIT,
   file: 'onnx/model.onnx',
   bytes: 1000,
+  sha256: 'a'.repeat(64),
   backend: 'webgpu',
   dtype: 'fp32',
   ...overrides,
@@ -37,6 +38,7 @@ describe('assertModelSpec', () => {
     [{ file: '/onnx/model.onnx' }, /file must be a path/],
     [{ bytes: 0 }, /bytes must be a positive integer/],
     [{ bytes: 1.5 }, /bytes must be a positive integer/],
+    [{ sha256: 'abc' }, /sha256 must be 64/],
   ] as const)('rejects %j', (overrides, message) => {
     expect(() => assertModelSpec(spec(overrides))).toThrow(message)
   })
@@ -109,6 +111,10 @@ describe('assertModel', () => {
 })
 
 describe('modelUrl', () => {
+  it('encodes each path segment but keeps the slashes', () => {
+    expect(modelUrl(spec({ file: 'onnx/a b.onnx' })).endsWith('/onnx/a%20b.onnx')).toBe(true)
+  })
+
   it('resolves the file at the pinned commit', () => {
     expect(modelUrl(spec())).toBe(
       `https://huggingface.co/owner/model/resolve/${COMMIT}/onnx/model.onnx`

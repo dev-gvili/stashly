@@ -15,8 +15,9 @@
  */
 import * as ort from 'onnxruntime-web/webgpu'
 import { PreTrainedTokenizer } from '@huggingface/transformers'
-import type { AiModelSpec } from '@/ai/models'
-import { modelUrl } from '@/ai/models'
+import { TRIPWIRE_TOKENIZER } from '@/ai/features/tripwire/models'
+import { loadModelFile, loadModelJson } from '@/ai/model-cache'
+import { modelUrl, type AiModelSpec } from '@/ai/models'
 import {
   buildGlinerInputs,
   decodeSpans,
@@ -26,9 +27,6 @@ import {
   toEntities,
   type GlinerEntity,
 } from '@/utils/gliner'
-
-/** Cache Storage bucket; rename it when a pinned revision changes. */
-const MODEL_CACHE = 'stashly-tripwire-gliner-v1'
 
 /**
  * Most tokens per call. The model allows 2,048; a search chunk (1,500
@@ -66,29 +64,6 @@ interface Loaded {
 
 let loaded: Promise<Loaded> | null = null
 
-/**
- * A file from Cache Storage, downloaded on first use. Hugging Face `resolve`
- * redirects to short-lived signed URLs, so the HTTP cache rarely keeps them.
- */
-async function fetchCached(url: string): Promise<Response> {
-  let cache: Cache | null = null
-  try {
-    cache = await caches.open(MODEL_CACHE)
-    const hit = await cache.match(url)
-    if (hit) return hit
-  } catch {
-    // No Cache Storage (insecure context, blocked storage): download each time.
-  }
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`)
-  if (cache) await cache.put(url, response.clone()).catch(() => {})
-  return response
-}
-
-/** The tokenizer files sit next to the model, at the same pinned commit. */
-const sibling = (model: AiModelSpec, file: string) =>
-  modelUrl({ ...model, file })
-
 async function load(
   model: AiModelSpec
 ): Promise<{ value: Loaded; loadMs?: number }> {
@@ -105,13 +80,11 @@ async function load(
   ort.env.logLevel = 'error'
   loaded = (async () => {
     const [bytes, tokenizerJson, tokenizerConfig] = await Promise.all([
-      fetchCached(key).then((r) => r.arrayBuffer()),
-      fetchCached(sibling(model, 'tokenizer.json')).then((r) => r.json()),
-      fetchCached(sibling(model, 'tokenizer_config.json')).then((r) =>
-        r.json()
-      ),
+      loadModelFile(model),
+      loadModelJson<object>(TRIPWIRE_TOKENIZER.tokenizer),
+      loadModelJson<object>(TRIPWIRE_TOKENIZER.config),
     ])
-    const session = await ort.InferenceSession.create(new Uint8Array(bytes), {
+    const session = await ort.InferenceSession.create(bytes, {
       executionProviders: [model.backend],
       graphOptimizationLevel: 'all',
     })

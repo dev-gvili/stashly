@@ -13,39 +13,11 @@
  * would drop the scan) and media files (images are captioned, not read for
  * text here); those are scanned when shared.
  */
-import type { AiModel, AiModelSpec } from '../../models'
 import { defineAiFeature } from '../../feature'
+import { TRIPWIRE_MODEL, TRIPWIRE_MODELS } from './models'
 import { runTripwire } from './run'
 
-const REPO = 'knowledgator/gliner-pii-edge-v1.0'
-/** Pinned 2 Dec 2026 (Apache-2.0). Bump with the Cache Storage name in the worker. */
-const REVISION = '9b7f39b0a2da971a5beea78d35f1539d4009c891'
-
-/** Best first: fp32 is fastest and most accurate on WebGPU; quint8 gains nothing there but runs well on WASM. */
-export const TRIPWIRE_MODELS: readonly AiModelSpec[] = [
-  {
-    repo: REPO,
-    revision: REVISION,
-    file: 'onnx/model.onnx',
-    bytes: 181_078_966,
-    backend: 'webgpu',
-    dtype: 'fp32',
-  },
-  {
-    repo: REPO,
-    revision: REVISION,
-    file: 'onnx/model_quint8.onnx',
-    bytes: 45_820_894,
-    backend: 'wasm',
-    dtype: 'q8',
-  },
-]
-
-const TRIPWIRE_MODEL: AiModel = {
-  id: 'gliner-pii-edge',
-  name: 'GLiNER PII Edge',
-  variants: TRIPWIRE_MODELS.map((file) => [file]),
-}
+export { TRIPWIRE_MODELS }
 
 const MEDIA_TYPE = /^(image|video|audio)\//
 

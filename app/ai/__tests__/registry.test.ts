@@ -151,6 +151,7 @@ describe('defineAiFeature models', () => {
     revision: '0123456789abcdef0123456789abcdef01234567',
     file: 'onnx/model.onnx',
     bytes: 1000,
+    sha256: 'a'.repeat(64),
     backend: 'webgpu' as const,
     dtype: 'fp32' as const,
   }

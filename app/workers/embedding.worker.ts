@@ -19,10 +19,11 @@
 import {
   AutoModel,
   AutoTokenizer,
+  env,
   FeatureExtractionPipeline,
 } from '@huggingface/transformers'
-import { EMBEDDING } from '@/ai/embedding-model'
-import { adoptMainRevision } from '@/ai/pinned-cache'
+import { EMBEDDING, EMBEDDING_MODEL } from '@/ai/embedding-model'
+import { withVerifiedFiles, type ModelDownload } from '@/ai/model-cache'
 import { createModelCache } from './ai-queue'
 
 /** Embed at most `EMBED_BATCH_SIZE` texts; the caller does the batching. */
@@ -56,20 +57,18 @@ export type EmbeddingResponse =
  */
 const model = createModelCache(
   async (requestId: number, wantsProgress: boolean) => {
-    await adoptMainRevision(EMBEDDING)
+    const report = wantsProgress
+      ? (progress: ModelDownload) =>
+          post({ type: 'progress', id: requestId, progress: { status: 'progress', ...progress } })
+      : undefined
     const { repo, revision } = EMBEDDING
-    const options = {
-      revision,
-      ...(wantsProgress && {
-        progress_callback: (progress: unknown) => {
-          post({ type: 'progress', id: requestId, progress })
-        },
-      }),
-    }
-    const [tokenizer, loaded] = await Promise.all([
-      AutoTokenizer.from_pretrained(repo, options),
-      AutoModel.from_pretrained(repo, { ...options, device: 'webgpu', dtype: 'q4' }),
-    ])
+    const options = { revision }
+    const [tokenizer, loaded] = await withVerifiedFiles(env, EMBEDDING_MODEL.variants[0]!, report, () =>
+      Promise.all([
+        AutoTokenizer.from_pretrained(repo, options),
+        AutoModel.from_pretrained(repo, { ...options, device: 'webgpu', dtype: 'q4' }),
+      ])
+    )
     return new FeatureExtractionPipeline({
       task: 'feature-extraction',
       model: loaded,

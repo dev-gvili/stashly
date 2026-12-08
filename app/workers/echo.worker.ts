@@ -12,7 +12,7 @@
  * Protocol: one `EchoRequest` in, exactly one reply with the same `id` back.
  */
 import * as ort from 'onnxruntime-web/webgpu'
-import { modelUrl, type AiModelSpec } from '@/ai/models'
+import { loadModelFile, loadModelJson, trackDownload, type ModelDownload } from '@/ai/model-cache'
 import {
   ECHO_BLUE,
   ECHO_CFG_SCALE,
@@ -34,9 +34,6 @@ import {
   renikudTokens,
   type RenikudMeta,
 } from '@/utils/renikud'
-
-/** Cache Storage bucket; rename it when a pinned revision changes. */
-const MODEL_CACHE = 'stashly-echo-v1'
 
 export type EchoRequest =
   | { id: number; type: 'phonemize'; spans: EchoSpan[] }
@@ -60,65 +57,8 @@ export type EchoResponse =
 /** Sent without an id while a load step downloads model files for the first time. */
 export type EchoProgress = { type: 'progress'; loaded: number; total: number }
 
-/** Download progress across the files one load step still has to fetch, posted to the client. */
-let progress: { loaded: number; total: number } | null = null
-
-async function isCached(spec: AiModelSpec): Promise<boolean> {
-  try {
-    return (await (await caches.open(MODEL_CACHE)).match(modelUrl(spec))) !== undefined
-  } catch {
-    return false
-  }
-}
-
-/** Starts counting a load step's downloads: the bytes of the files not cached yet. */
-async function beginDownloads(specs: AiModelSpec[]) {
-  let total = 0
-  for (const spec of specs) if (!(await isCached(spec))) total += spec.bytes
-  progress = total > 0 ? { loaded: 0, total } : null
-}
-
-function reportProgress() {
-  if (progress) self.postMessage({ type: 'progress', loaded: progress.loaded, total: progress.total } satisfies EchoProgress)
-}
-
-async function fetchBytes(spec: AiModelSpec): Promise<Uint8Array> {
-  const url = modelUrl(spec)
-  let cache: Cache | null = null
-  try {
-    cache = await caches.open(MODEL_CACHE)
-    const hit = await cache.match(url)
-    if (hit) return new Uint8Array(await hit.arrayBuffer())
-  } catch {
-    // No Cache Storage: download each time.
-  }
-  const response = await fetch(url)
-  if (!response.ok || !response.body) throw new Error(`${spec.file} answered ${response.status}`)
-  const bytes = new Uint8Array(spec.bytes)
-  let offset = 0
-  let lastReport = 0
-  const reader = response.body.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (offset + value.length > bytes.length) throw new Error(`${spec.file} is larger than ${spec.bytes} bytes`)
-    bytes.set(value, offset)
-    offset += value.length
-    if (progress) {
-      progress.loaded += value.length
-      if (performance.now() - lastReport > 250) {
-        lastReport = performance.now()
-        reportProgress()
-      }
-    }
-  }
-  if (offset !== spec.bytes) throw new Error(`${spec.file} is ${offset} bytes, expected ${spec.bytes}`)
-  reportProgress()
-  if (cache) await cache.put(url, new Response(bytes)).catch(() => {})
-  return bytes
-}
-
-const json = async <T>(spec: AiModelSpec): Promise<T> => JSON.parse(new TextDecoder().decode(await fetchBytes(spec))) as T
+const reportDownload = ({ loaded, total }: ModelDownload) =>
+  self.postMessage({ type: 'progress', loaded, total } satisfies EchoProgress)
 
 interface Blue {
   dp: ort.InferenceSession
@@ -142,15 +82,15 @@ const voices = new Map<EchoVoice, Promise<Voice>>()
 function loadBlue(): Promise<Blue> {
   bluePromise ??= (async () => {
     ort.env.logLevel = 'error'
-    await beginDownloads([ECHO_BLUE.durationPredictor, ECHO_BLUE.textEncoder, ECHO_BLUE.vectorEstimator, ECHO_BLUE.vocoder, ECHO_BLUE.vocab])
+    const onChunk = await trackDownload(Object.values(ECHO_BLUE), reportDownload)
     const options: ort.InferenceSession.SessionOptions = { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' }
     // One after the other: ORT's WebGPU backend rejects a second session while one is being created.
-    const dp = await ort.InferenceSession.create(await fetchBytes(ECHO_BLUE.durationPredictor), options)
-    const te = await ort.InferenceSession.create(await fetchBytes(ECHO_BLUE.textEncoder), options)
-    const vf = await ort.InferenceSession.create(await fetchBytes(ECHO_BLUE.vectorEstimator), options)
-    const voc = await ort.InferenceSession.create(await fetchBytes(ECHO_BLUE.vocoder), options)
+    const dp = await ort.InferenceSession.create(await loadModelFile(ECHO_BLUE.durationPredictor, onChunk), options)
+    const te = await ort.InferenceSession.create(await loadModelFile(ECHO_BLUE.textEncoder, onChunk), options)
+    const vf = await ort.InferenceSession.create(await loadModelFile(ECHO_BLUE.vectorEstimator, onChunk), options)
+    const voc = await ort.InferenceSession.create(await loadModelFile(ECHO_BLUE.vocoder, onChunk), options)
     if (!vf.inputNames.includes('cfg_scale')) throw new Error('BlueV3 vector estimator has no cfg_scale input')
-    const vocab = await json<{ char_to_id: Record<string, number>; pad_id?: number }>(ECHO_BLUE.vocab)
+    const vocab = await loadModelJson<{ char_to_id: Record<string, number>; pad_id?: number }>(ECHO_BLUE.vocab, onChunk)
     return { dp, te, vf, voc, charToId: vocab.char_to_id, padId: vocab.pad_id ?? 0 }
   })()
   bluePromise.catch(() => (bluePromise = null))
@@ -160,7 +100,7 @@ function loadBlue(): Promise<Blue> {
 function loadVoice(voice: EchoVoice): Promise<Voice> {
   let promise = voices.get(voice)
   if (!promise) {
-    promise = json<{ style_ttl: { data: unknown[] }; style_dp: { data: unknown[] }; speed_scale?: Voice['speedScale'] }>(voiceSpec(voice)).then((v) => ({
+    promise = loadModelJson<{ style_ttl: { data: unknown[] }; style_dp: { data: unknown[] }; speed_scale?: Voice['speedScale'] }>(voiceSpec(voice)).then((v) => ({
       ttl: Float32Array.from(v.style_ttl.data.flat(Infinity) as number[]),
       dp: Float32Array.from(v.style_dp.data.flat(Infinity) as number[]),
       speedScale: v.speed_scale ?? {},
@@ -173,8 +113,7 @@ function loadVoice(voice: EchoVoice): Promise<Voice> {
 
 function loadRenikud() {
   renikudPromise ??= (async () => {
-    await beginDownloads([ECHO_RENIKUD])
-    const bytes = await fetchBytes(ECHO_RENIKUD)
+    const bytes = await loadModelFile(ECHO_RENIKUD, await trackDownload([ECHO_RENIKUD], reportDownload))
     const meta = parseRenikudMeta(readOnnxMetadata(bytes))
     const session = await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' })
     return { session, meta }

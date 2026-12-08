@@ -45,12 +45,12 @@
  */
 import {
   AutoProcessor,
+  env,
   Florence2ForConditionalGeneration,
   RawImage,
-  type ProgressCallback,
 } from '@huggingface/transformers'
-import { FLORENCE, FLORENCE_DTYPE } from '@/ai/features/caption/models'
-import { adoptMainRevision } from '@/ai/pinned-cache'
+import { CAPTION_MODEL, FLORENCE, FLORENCE_DTYPE } from '@/ai/features/caption/models'
+import { withVerifiedFiles, type ModelDownload } from '@/ai/model-cache'
 import { createModelCache, enqueue } from './ai-queue'
 
 const { repo: MODEL_ID, revision } = FLORENCE
@@ -83,29 +83,25 @@ const VRAM_YIELD_MS = 100
  * failing against the dead one. A failed load is not kept either.
  */
 const modelCache = createModelCache(
-  async (onProgress?: ProgressCallback) => {
-    console.info(`[ocr:florence] loading ${MODEL_ID} (~340MB on first run)…`)
+  async (onProgress?: (progress: ModelDownload) => void) => {
+    console.info(`[ocr:florence] loading ${MODEL_ID} (~360MB on first run)…`)
     const loadStart = performance.now()
     try {
-      await adoptMainRevision(FLORENCE)
-      const [processor, model] = await Promise.all([
-        AutoProcessor.from_pretrained(MODEL_ID, {
-          revision,
-          progress_callback: onProgress,
-        }),
-        Florence2ForConditionalGeneration.from_pretrained(MODEL_ID, {
-          revision,
-          device: 'webgpu',
-          // Split by what each component is sensitive to. fp16 on the vision
-          // side uses the adapter's `shader-f16` path; 4-bit on the language
-          // side keeps the buffers well under the 2GB `maxBufferSize` an
-          // integrated GPU exposes.
-          //
-          // ~340MB total: vision 175, embed 75, decoder 61, encoder 29.
-          dtype: FLORENCE_DTYPE,
-          progress_callback: onProgress,
-        }),
-      ])
+      const options = { revision }
+      // ~360MB total: vision 184, embed 79, decoder 64, encoder 30. fp16 on
+      // the vision side uses the adapter's `shader-f16` path; 4-bit on the
+      // language side keeps the buffers well under the 2GB `maxBufferSize`
+      // an integrated GPU exposes.
+      const [processor, model] = await withVerifiedFiles(env, CAPTION_MODEL.variants[0]!, onProgress, () =>
+        Promise.all([
+          AutoProcessor.from_pretrained(MODEL_ID, options),
+          Florence2ForConditionalGeneration.from_pretrained(MODEL_ID, {
+            ...options,
+            device: 'webgpu',
+            dtype: FLORENCE_DTYPE,
+          }),
+        ])
+      )
       console.info(
         `[ocr:florence] model ready in ${Math.round((performance.now() - loadStart) / 1000)}s`,
       )
@@ -121,7 +117,7 @@ const modelCache = createModelCache(
   ({ model }) => model.dispose(),
 )
 
-function getModel(onProgress?: ProgressCallback) {
+function getModel(onProgress?: (progress: ModelDownload) => void) {
   return modelCache.get(onProgress)
 }
 
@@ -197,7 +193,7 @@ async function transcribe(
 /** Transcribe a single image. */
 export function ocrImageFlorence(
   image: Blob,
-  onProgress?: ProgressCallback,
+  onProgress?: (progress: ModelDownload) => void,
 ): Promise<string> {
   return enqueue(async () => {
     const { processor, model } = await getModel(onProgress)
@@ -224,7 +220,7 @@ export function ocrPagesFlorence(
   pages: { blob: Blob; pageNum: number }[],
   options: {
     maxPages?: number
-    onProgress?: ProgressCallback
+    onProgress?: (progress: ModelDownload) => void
     onPage?: (progress: FlorenceOcrProgress) => void
   } = {},
 ): Promise<{ text: string; pagesRead: number }> {

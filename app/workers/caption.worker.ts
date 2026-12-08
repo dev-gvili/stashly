@@ -26,14 +26,15 @@
  */
 import {
   AutoProcessor,
+  env,
   Florence2ForConditionalGeneration,
   RawImage,
   type Florence2Processor,
   type PreTrainedModel,
   type Tensor,
 } from '@huggingface/transformers'
-import { FLORENCE, FLORENCE_DTYPE } from '@/ai/features/caption/models'
-import { adoptMainRevision } from '@/ai/pinned-cache'
+import { CAPTION_MODEL, FLORENCE, FLORENCE_DTYPE } from '@/ai/features/caption/models'
+import { withVerifiedFiles, type ModelDownload } from '@/ai/model-cache'
 import { fitLongEdge } from '@/utils/caption-text'
 import { createModelCache } from './ai-queue'
 
@@ -91,20 +92,21 @@ interface Captioner {
  */
 const captioner = createModelCache(
   async (requestId: number, wantsProgress: boolean): Promise<Captioner> => {
-    const progress_callback = wantsProgress
-      ? (progress: unknown) => post({ type: 'progress', id: requestId, progress })
+    const report = wantsProgress
+      ? (progress: ModelDownload) =>
+          post({ type: 'progress', id: requestId, progress: { status: 'progress', ...progress } })
       : undefined
-    await adoptMainRevision(FLORENCE)
     const { repo, revision } = FLORENCE
-    const [processor, model] = await Promise.all([
-      AutoProcessor.from_pretrained(repo, { revision, progress_callback }),
-      Florence2ForConditionalGeneration.from_pretrained(repo, {
-        revision,
-        device: 'webgpu',
-        dtype: FLORENCE_DTYPE,
-        progress_callback,
-      }),
-    ])
+    const [processor, model] = await withVerifiedFiles(env, CAPTION_MODEL.variants[0]!, report, () =>
+      Promise.all([
+        AutoProcessor.from_pretrained(repo, { revision }),
+        Florence2ForConditionalGeneration.from_pretrained(repo, {
+          revision,
+          device: 'webgpu',
+          dtype: FLORENCE_DTYPE,
+        }),
+      ])
+    )
     return { processor: processor as Florence2Processor, model }
   },
   ({ model }) => model.dispose(),

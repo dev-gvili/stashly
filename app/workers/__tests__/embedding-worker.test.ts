@@ -11,11 +11,26 @@ import type { EmbeddingRequest, EmbeddingResponse } from '../embedding.worker'
 const loadModel = vi.fn()
 const loadTokenizer = vi.fn()
 vi.mock('@huggingface/transformers', () => ({
+  env: {},
   AutoModel: { from_pretrained: loadModel },
   AutoTokenizer: { from_pretrained: loadTokenizer },
   // The stub model already behaves like a pipeline: calling it embeds.
   FeatureExtractionPipeline: function ({ model }: { model: unknown }) {
     return model
+  },
+}))
+
+// The files themselves are covered by `model-cache.test.ts`. This stand-in
+// reports one download step, as a first load would.
+vi.mock('@/ai/model-cache', () => ({
+  withVerifiedFiles: async (
+    _env: unknown,
+    _files: unknown,
+    report: ((progress: object) => void) | undefined,
+    load: () => Promise<unknown>
+  ) => {
+    report?.({ loaded: 1, total: 2 })
+    return load()
   },
 }))
 
@@ -118,27 +133,20 @@ describe('embedding.worker', () => {
   })
 
   it('reports download progress only to a request that asked for it', async () => {
-    loadModel.mockImplementation(async (_repo, options) => {
-      options.progress_callback?.({ status: 'progress' })
-      return extractor()
-    })
+    loadModel.mockResolvedValue(extractor())
     await send({ id: 1, texts: ['a'] })
-    expect(loadModel.mock.calls[0][1]).not.toHaveProperty('progress_callback')
     expect(posted.map((m) => m.type)).toEqual(['result'])
   })
 
   it('reports a retried load’s progress against the request that retried it', async () => {
     loadModel
       .mockRejectedValueOnce(new Error('Failed to fetch'))
-      .mockImplementationOnce(async (_repo, options) => {
-        options.progress_callback?.({ status: 'progress' })
-        return extractor()
-      })
+      .mockResolvedValueOnce(extractor())
     await send({ id: 1, texts: ['a'] })
     posted = []
     await send({ id: 2, texts: ['a'], wantsProgress: true })
     expect(posted).toEqual([
-      { type: 'progress', id: 2, progress: { status: 'progress' } },
+      { type: 'progress', id: 2, progress: { status: 'progress', loaded: 1, total: 2 } },
       { type: 'result', id: 2, vectors: [[1, 0]] },
     ])
   })

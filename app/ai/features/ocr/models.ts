@@ -16,12 +16,11 @@ const REC = {
   revision: 'b8f84f0b80c529de40b4fbb3544b84fa7233a513',
 } as const
 
-/** Bump the worker's Cache Storage name with these commits. */
 export const PADDLE_FILES = {
-  det: { ...DET, file: 'inference.onnx', bytes: 9_880_512, dtype: 'fp32', backend: 'webgpu' },
-  rec: { ...REC, file: 'inference.onnx', bytes: 21_159_378, dtype: 'fp32', backend: 'webgpu' },
+  det: { ...DET, file: 'inference.onnx', bytes: 9_880_512, sha256: 'd73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e', dtype: 'fp32', backend: 'webgpu' },
+  rec: { ...REC, file: 'inference.onnx', bytes: 21_159_378, sha256: '5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634', dtype: 'fp32', backend: 'webgpu' },
   /** Holds the recognizer's character dictionary. */
-  recConfig: { ...REC, file: 'inference.yml', bytes: 150_579, dtype: null, backend: 'webgpu' },
+  recConfig: { ...REC, file: 'inference.yml', bytes: 150_579, sha256: 'ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1', dtype: null, backend: 'webgpu' },
 } satisfies Record<string, AiModelSpec>
 
 const on = (backend: AiBackend): AiModelSpec[] =>

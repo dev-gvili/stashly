@@ -10,7 +10,6 @@ import {
   depthMapKey,
   parseDepthKey,
   depthMapSize,
-  depthModelUrl,
   float16BitsToFloat32,
   float32ToFloat16Bits,
   normalizeDepth,
@@ -22,19 +21,6 @@ import {
 describe('DEPTH_MODEL', () => {
   it('is a valid pinned model declaration', () => {
     expect(() => assertModelSpec(DEPTH_MODEL)).not.toThrow()
-  })
-})
-
-describe('depthModelUrl', () => {
-  it('points at the pinned commit and the file, never a branch', () => {
-    expect(depthModelUrl()).toBe(
-      'https://huggingface.co/Jens-Duttke/Depth-Anything-3-MONO-ONNX/resolve/2a8856d55304cba605b6d381a95cdcc9424caa84/da-v3-mono-large_q4f16_opset21_optimized.onnx'
-    )
-  })
-
-  it('encodes each path segment but keeps the slashes', () => {
-    const url = depthModelUrl({ ...DEPTH_MODEL, file: 'onnx/a b.onnx' })
-    expect(url.endsWith('/onnx/a%20b.onnx')).toBe(true)
   })
 })
 
