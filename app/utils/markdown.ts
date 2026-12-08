@@ -234,12 +234,34 @@ function stripFencedCode(body: string): {
   return { withoutFences: out.join('\n'), codeBlockCount }
 }
 
+/**
+ * A line without its HTML comments: invisible in the rendered page, so never
+ * read aloud. A comment opened here and closed on a later line loses the rest
+ * of this line. One inside inline code is visible text, so a code span that
+ * starts first is kept whole. Plain text search rather than a pattern, so
+ * nothing is left half-matched.
+ */
+function withoutHtmlComments(line: string): string {
+  let out = ''
+  let at = 0
+  for (let open = line.indexOf('<!--'); open !== -1; open = line.indexOf('<!--', at)) {
+    const tick = line.indexOf('`', at)
+    const tickEnd = tick === -1 || tick > open ? -1 : line.indexOf('`', tick + 1)
+    if (tickEnd !== -1) {
+      out += line.slice(at, tickEnd + 1)
+      at = tickEnd + 1
+      continue
+    }
+    out += line.slice(at, open)
+    const close = line.indexOf('-->', open + 4)
+    at = close === -1 ? line.length : close + 3
+  }
+  return out + line.slice(at)
+}
+
 /** Strip markdown syntax from a single line, leaving readable prose. */
-function stripLineSyntax(line: string): string {
-  return line
-    // A comment is invisible in the page, so never read: closed on this line, or on a later one.
-    // One inside inline code is visible text, so a code span is matched first and kept.
-    .replace(/(`[^`]*`)|<!--[\s\S]*?-->|<!--.*$/g, (_match, code?: string) => code ?? '')
+function stripLineSyntax(rawLine: string): string {
+  return withoutHtmlComments(rawLine)
     .replace(/^#{1,6}\s+/, '') // heading marker (the text itself is kept)
     .replace(/!\[[^\]]*\]\([^)]+\)/g, '') // images
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links → label
