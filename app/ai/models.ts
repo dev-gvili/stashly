@@ -10,6 +10,9 @@
 /** Where a model file runs: on the GPU, or on the CPU through WebAssembly. */
 export type AiBackend = 'webgpu' | 'wasm'
 
+/** A weight file's number format, named as in its file name. */
+export type AiDtype = 'fp32' | 'fp16' | 'q8' | 'q4' | 'q4f16'
+
 export interface AiModelSpec {
   /** Hugging Face repo, `owner/name`. */
   repo: string
@@ -23,12 +26,32 @@ export interface AiModelSpec {
   /** Size of `file` in bytes, shown before the first download. */
   bytes: number
   backend: AiBackend
+  /** Null for a file without weights (a config, a vocabulary, a voice). */
+  dtype: AiDtype | null
+}
+
+/** One model a feature may load, with every file it needs. */
+export interface AiModel {
+  /** Unique among the app's models, e.g. `florence-2-base-ft`. */
+  id: string
+  /** What people see. */
+  name: string
+  /**
+   * The ways to run it, best first. Each is the set of files loaded together,
+   * and runs only where all of them can.
+   */
+  variants: readonly (readonly AiModelSpec[])[]
 }
 
 /** What the current browser can run. */
 export interface AiBackendSupport {
   webgpu: boolean
+  /** The adapter's `shader-f16` feature, which fp16 and q4f16 files need on WebGPU. */
+  shaderF16: boolean
 }
+
+/** Why a model can't run in this browser. */
+export type AiUnavailableReason = 'no-webgpu' | 'no-shader-f16'
 
 const REPO_PATTERN = /^[\w.-]+\/[\w.-]+$/
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/
@@ -55,6 +78,42 @@ export function assertModelSpec(spec: AiModelSpec): void {
 }
 
 /**
+ * Checks a model and all its files.
+ *
+ * @throws When it has nothing to load, or a file isn't pinned and complete.
+ */
+export function assertModel(model: AiModel): void {
+  if (model.variants.length === 0) throw new Error(`AI model ${model.id}: no variants`)
+  for (const files of model.variants) {
+    if (files.length === 0) throw new Error(`AI model ${model.id}: empty variant`)
+    files.forEach(assertModelSpec)
+  }
+}
+
+function needsShaderF16(spec: AiModelSpec): boolean {
+  return spec.backend === 'webgpu' && (spec.dtype === 'fp16' || spec.dtype === 'q4f16')
+}
+
+function canRun(spec: AiModelSpec, support: AiBackendSupport): boolean {
+  if (spec.backend === 'wasm') return true
+  return support.webgpu && (support.shaderF16 || !needsShaderF16(spec))
+}
+
+/**
+ * Why none of the model's variants can run here, or null when one can.
+ *
+ * @example
+ * modelUnavailableReason(CAPTION_MODEL, await detectAiDevice()) // 'no-shader-f16'
+ */
+export function modelUnavailableReason(
+  model: AiModel,
+  support: AiBackendSupport
+): AiUnavailableReason | null {
+  if (model.variants.some((files) => files.every((file) => canRun(file, support)))) return null
+  return support.webgpu ? 'no-shader-f16' : 'no-webgpu'
+}
+
+/**
  * The first model in `models` (listed best first) that this browser can run,
  * or null when none can, in which case the feature is unavailable here rather
  * than run on something it wasn't declared for.
@@ -66,9 +125,7 @@ export function pickModel(
   models: readonly AiModelSpec[],
   support: AiBackendSupport
 ): AiModelSpec | null {
-  return (
-    models.find((model) => model.backend === 'wasm' || support.webgpu) ?? null
-  )
+  return models.find((model) => canRun(model, support)) ?? null
 }
 
 /** The download URL of a pinned model file. */

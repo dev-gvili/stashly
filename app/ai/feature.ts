@@ -11,7 +11,7 @@
  */
 import type { AiGates } from '@/machines/indexing/ai-gates'
 import type { SearchChunkDraft } from '@/machines/indexing/indexing.types'
-import { assertModelSpec, type AiModelSpec } from './models'
+import { assertModel, type AiModel } from './models'
 
 /**
  * What the queue knows about a file once its metadata step is done: the facts
@@ -127,12 +127,11 @@ export interface AiFeature {
     run: (run: AiShareRun) => Promise<AiFeatureOutcome | AiFeatureResult>
   }
   /**
-   * The model files this feature may load, best first; the runtime takes the
-   * first one the browser can run (`pickModel`). Declared so sizes can be shown
-   * before a download and every result traced to a pinned file. Omit for a
-   * feature whose model lives in an existing worker client (caption, OCR).
+   * Every model this feature may load, each with its variants best first.
+   * Declared so sizes can be shown before a download and every result traced
+   * to a pinned file. Omit for a feature that runs no model.
    */
-  models?: readonly AiModelSpec[]
+  models?: readonly AiModel[]
   /**
    * The work. May throw: the runner logs it and ends the job as `failed`.
    * Retry what is worth retrying (a server write) inside `run`; a model that
@@ -149,7 +148,7 @@ const ID_PATTERN = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
  * that never starts.
  *
  * @throws If the id is not lower-case letters, digits and single dashes, or a
- *   model declaration is not pinned and complete (`assertModelSpec`).
+ *   model declaration is not pinned and complete (`assertModel`).
  *
  * @example
  * export const captionFeature = defineAiFeature({
@@ -165,6 +164,6 @@ export function defineAiFeature(feature: AiFeature): AiFeature {
       `AI feature id "${feature.id}" must be lower-case letters, digits and single dashes`
     )
   }
-  feature.models?.forEach(assertModelSpec)
+  feature.models?.forEach(assertModel)
   return feature
 }

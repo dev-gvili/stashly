@@ -13,7 +13,7 @@
  * would drop the scan) and media files (images are captioned, not read for
  * text here); those are scanned when shared.
  */
-import type { AiModelSpec } from '../../models'
+import type { AiModel, AiModelSpec } from '../../models'
 import { defineAiFeature } from '../../feature'
 import { runTripwire } from './run'
 
@@ -29,6 +29,7 @@ export const TRIPWIRE_MODELS: readonly AiModelSpec[] = [
     file: 'onnx/model.onnx',
     bytes: 181_078_966,
     backend: 'webgpu',
+    dtype: 'fp32',
   },
   {
     repo: REPO,
@@ -36,15 +37,22 @@ export const TRIPWIRE_MODELS: readonly AiModelSpec[] = [
     file: 'onnx/model_quint8.onnx',
     bytes: 45_820_894,
     backend: 'wasm',
+    dtype: 'q8',
   },
 ]
+
+const TRIPWIRE_MODEL: AiModel = {
+  id: 'gliner-pii-edge',
+  name: 'GLiNER PII Edge',
+  variants: TRIPWIRE_MODELS.map((file) => [file]),
+}
 
 const MEDIA_TYPE = /^(image|video|audio)\//
 
 export const tripwireFeature = defineAiFeature({
   id: 'tripwire',
   gate: 'shareScan',
-  models: TRIPWIRE_MODELS,
+  models: [TRIPWIRE_MODEL],
   appliesTo: ({ file, needsOcr }) => !needsOcr && !MEDIA_TYPE.test(file.type),
   run: ({ itemId, signal }) =>
     runTripwire({

@@ -10,6 +10,7 @@
  * the rest of its life. The worker is ended after a minute without use, which
  * frees its WebGPU memory.
  */
+import { detectAiDevice } from '@/ai/capabilities'
 import { pickModel, type AiModelSpec } from '@/ai/models'
 import type { GlinerEntity } from '@/utils/gliner'
 import { enqueue, type AiPriority } from './ai-queue'
@@ -29,7 +30,6 @@ const pending = new Map<
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 /** Set once the WebGPU model failed to load: later calls go to WASM. */
 let webgpuFailed = false
-let webgpuSupport: Promise<boolean> | null = null
 
 function failPending(err: Error) {
   for (const request of pending.values()) request.reject(err)
@@ -85,28 +85,12 @@ function send(message: Omit<TripwireRequest, 'id'>): Promise<Reply> {
   })
 }
 
-/** Whether this browser offers a WebGPU adapter; asked once per tab. */
-function hasWebGpu(): Promise<boolean> {
-  webgpuSupport ??= (async () => {
-    try {
-      const gpu = (
-        navigator as Navigator & {
-          gpu?: { requestAdapter(): Promise<unknown> }
-        }
-      ).gpu
-      return gpu ? (await gpu.requestAdapter()) !== null : false
-    } catch {
-      return false
-    }
-  })()
-  return webgpuSupport
-}
-
 /** The model this tab will run, or null when none of `models` can run here. */
 export async function chooseTripwireModel(
   models: readonly AiModelSpec[]
 ): Promise<AiModelSpec | null> {
-  return pickModel(models, { webgpu: !webgpuFailed && (await hasWebGpu()) })
+  const device = await detectAiDevice()
+  return pickModel(models, { ...device, webgpu: !webgpuFailed && device.webgpu })
 }
 
 export interface DetectResult {

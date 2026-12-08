@@ -49,9 +49,11 @@ import {
   RawImage,
   type ProgressCallback,
 } from '@huggingface/transformers'
+import { FLORENCE, FLORENCE_DTYPE } from '@/ai/features/caption/models'
+import { adoptMainRevision } from '@/ai/pinned-cache'
 import { createModelCache, enqueue } from './ai-queue'
 
-const MODEL_ID = 'onnx-community/Florence-2-base-ft'
+const { repo: MODEL_ID, revision } = FLORENCE
 
 /** Florence-2's native transcription task token. */
 const OCR_TASK = '<OCR>'
@@ -85,11 +87,14 @@ const modelCache = createModelCache(
     console.info(`[ocr:florence] loading ${MODEL_ID} (~340MB on first run)…`)
     const loadStart = performance.now()
     try {
+      await adoptMainRevision(FLORENCE)
       const [processor, model] = await Promise.all([
         AutoProcessor.from_pretrained(MODEL_ID, {
+          revision,
           progress_callback: onProgress,
         }),
         Florence2ForConditionalGeneration.from_pretrained(MODEL_ID, {
+          revision,
           device: 'webgpu',
           // Split by what each component is sensitive to. fp16 on the vision
           // side uses the adapter's `shader-f16` path; 4-bit on the language
@@ -97,12 +102,7 @@ const modelCache = createModelCache(
           // integrated GPU exposes.
           //
           // ~340MB total: vision 175, embed 75, decoder 61, encoder 29.
-          dtype: {
-            embed_tokens: 'fp16',
-            vision_encoder: 'fp16',
-            encoder_model: 'q4',
-            decoder_model_merged: 'q4',
-          },
+          dtype: FLORENCE_DTYPE,
           progress_callback: onProgress,
         }),
       ])

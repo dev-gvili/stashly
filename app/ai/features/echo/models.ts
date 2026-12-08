@@ -4,16 +4,16 @@
  * LibriTTS-R, CC BY 4.0) and RenikudPlus int8 on WASM for Hebrew (Apache-2.0).
  * int8 BlueV3 and RenikudPlus on WebGPU were measured slower and are not used.
  */
-import { assertModelSpec, type AiModelSpec } from '@/ai/models'
+import { assertModel, type AiModel, type AiModelSpec } from '@/ai/models'
 
 const BLUE = { repo: 'notmax123/BlueV3-onnx', revision: 'e9fbcd90b01e0f265c176ce00533bb14fc329944' } as const
 
 export const ECHO_BLUE = {
-  durationPredictor: { ...BLUE, file: 'onnx/duration_predictor_style.onnx', bytes: 1_524_267, backend: 'webgpu' },
-  textEncoder: { ...BLUE, file: 'onnx/text_encoder.onnx', bytes: 27_951_369, backend: 'webgpu' },
-  vectorEstimator: { ...BLUE, file: 'onnx/vector_estimator.onnx', bytes: 256_556_761, backend: 'webgpu' },
-  vocoder: { ...BLUE, file: 'onnx/vocoder.onnx', bytes: 101_428_551, backend: 'webgpu' },
-  vocab: { ...BLUE, file: 'onnx/vocab.json', bytes: 3_382, backend: 'webgpu' },
+  durationPredictor: { ...BLUE, file: 'onnx/duration_predictor_style.onnx', bytes: 1_524_267, backend: 'webgpu', dtype: 'fp32' },
+  textEncoder: { ...BLUE, file: 'onnx/text_encoder.onnx', bytes: 27_951_369, backend: 'webgpu', dtype: 'fp32' },
+  vectorEstimator: { ...BLUE, file: 'onnx/vector_estimator.onnx', bytes: 256_556_761, backend: 'webgpu', dtype: 'fp32' },
+  vocoder: { ...BLUE, file: 'onnx/vocoder.onnx', bytes: 101_428_551, backend: 'webgpu', dtype: 'fp32' },
+  vocab: { ...BLUE, file: 'onnx/vocab.json', bytes: 3_382, backend: 'webgpu', dtype: null },
 } satisfies Record<string, AiModelSpec>
 
 export const ECHO_RENIKUD: AiModelSpec = {
@@ -22,6 +22,7 @@ export const ECHO_RENIKUD: AiModelSpec = {
   file: 'model_int8.onnx',
   bytes: 311_605_741,
   backend: 'wasm',
+  dtype: 'q8',
 }
 
 /** Voices offered, by BlueV3's file names. */
@@ -30,7 +31,7 @@ export type EchoVoice = (typeof ECHO_VOICES)[number]
 export const ECHO_DEFAULT_VOICE: EchoVoice = 'noa'
 
 export function voiceSpec(voice: EchoVoice): AiModelSpec {
-  return { ...BLUE, file: `voices/${voice}.json`, bytes: VOICE_BYTES[voice], backend: 'webgpu' }
+  return { ...BLUE, file: `voices/${voice}.json`, bytes: VOICE_BYTES[voice], backend: 'webgpu', dtype: null }
 }
 const VOICE_BYTES: Record<EchoVoice, number> = { noa: 287_992, adam: 288_306 }
 
@@ -45,4 +46,16 @@ export const ECHO_LATENT_CHANNELS = 144
 /** Silence between chunks (`join_silence_s`). */
 export const ECHO_JOIN_SILENCE_S = 0.1
 
-for (const spec of [...Object.values(ECHO_BLUE), ECHO_RENIKUD, ...ECHO_VOICES.map(voiceSpec)]) assertModelSpec(spec)
+/** The speech model with both voices (a narration loads one of them). */
+const BLUE_MODEL: AiModel = {
+  id: 'bluev3',
+  name: 'BlueV3',
+  variants: [[...Object.values(ECHO_BLUE), ...ECHO_VOICES.map(voiceSpec)]],
+}
+
+/** Adds Hebrew vowels; loaded only for Hebrew text. */
+const RENIKUD_MODEL: AiModel = { id: 'renikud-plus', name: 'RenikudPlus (Hebrew)', variants: [[ECHO_RENIKUD]] }
+
+export const ECHO_MODELS: readonly AiModel[] = [BLUE_MODEL, RENIKUD_MODEL]
+
+ECHO_MODELS.forEach(assertModel)

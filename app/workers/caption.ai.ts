@@ -13,6 +13,9 @@
  * starts a fresh one on a fresh GPU device. After 60 s unused the worker is
  * ended too, which gives back all of its GPU memory.
  */
+import { detectAiDevice } from '@/ai/capabilities'
+import { CAPTION_MODEL } from '@/ai/features/caption/models'
+import { modelUnavailableReason, type AiUnavailableReason } from '@/ai/models'
 import { createDebouncer } from '@/utils/debounce'
 import { cleanCaption } from '@/utils/caption-text'
 import { enqueue, type AiPriority } from './ai-queue'
@@ -21,35 +24,10 @@ import type { CaptionRequest, CaptionResponse, CaptionTiming } from './caption.w
 /** How long the model stays loaded after its last caption. Same as the embedding model. */
 export const CAPTION_IDLE_RELEASE_MS = 60_000
 
-export type CaptionUnavailableReason = 'no-webgpu' | 'no-shader-f16'
-
 export type CaptionResult =
   /** `caption` is null when the model said too little to keep. */
   | { status: 'captioned'; caption: string | null; raw: string; timing: CaptionTiming; totalMs: number }
-  | { status: 'unavailable'; reason: CaptionUnavailableReason }
-
-let support: Promise<CaptionUnavailableReason | null> | null = null
-
-/**
- * Why this browser can't caption, or null when it can. Asked once per tab.
- *
- * @example
- * if ((await captionUnavailableReason()) === null) await captionImage(file)
- */
-export function captionUnavailableReason(): Promise<CaptionUnavailableReason | null> {
-  support ??= (async () => {
-    const gpu = typeof navigator !== 'undefined' ? navigator.gpu : undefined
-    if (!gpu) return 'no-webgpu'
-    try {
-      const adapter = await gpu.requestAdapter()
-      if (!adapter) return 'no-webgpu'
-      return adapter.features.has('shader-f16') ? null : 'no-shader-f16'
-    } catch {
-      return 'no-webgpu'
-    }
-  })()
-  return support
-}
+  | { status: 'unavailable'; reason: AiUnavailableReason }
 
 // ── Worker client ─────────────────────────────────────────────────────────
 
@@ -145,7 +123,7 @@ export async function captionImage(
     priority?: AiPriority
   } = {},
 ): Promise<CaptionResult> {
-  const reason = await captionUnavailableReason()
+  const reason = modelUnavailableReason(CAPTION_MODEL, await detectAiDevice())
   if (reason) return { status: 'unavailable', reason }
 
   try {

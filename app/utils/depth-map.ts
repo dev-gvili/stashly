@@ -5,7 +5,7 @@
  * it is unit-tested; the worker (`depth.worker.ts`) does the decoding and the
  * PNG encoding.
  */
-import type { AiModelSpec } from '@/ai/models'
+import type { AiModel, AiModelSpec } from '@/ai/models'
 import { fitLongEdge } from './caption-text'
 
 /**
@@ -25,6 +25,14 @@ export const DEPTH_MODEL: AiModelSpec = {
   file: 'da-v3-mono-large_q4f16_opset21_optimized.onnx',
   bytes: 352_473_291,
   backend: 'webgpu',
+  dtype: 'q4f16',
+}
+
+/** The depth model as the registry declares it: one file, WebGPU only. */
+export const PARALLAX_MODEL: AiModel = {
+  id: 'depth-anything-3-mono',
+  name: 'Depth Anything V3 Mono Large',
+  variants: [[DEPTH_MODEL]],
 }
 
 /** Where `DEPTH_MODEL.file` is downloaded from: the pinned commit, not a branch. */

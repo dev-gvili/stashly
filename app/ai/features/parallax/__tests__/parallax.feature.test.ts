@@ -180,7 +180,7 @@ describe('parallaxFeature', () => {
 
   it('declares the pinned model', () => {
     expect(parallaxFeature.models).toHaveLength(1)
-    expect(parallaxFeature.models?.[0]?.revision).toMatch(/^[0-9a-f]{40}$/)
+    expect(parallaxFeature.models?.[0]?.variants[0]?.[0]?.revision).toMatch(/^[0-9a-f]{40}$/)
   })
 })
 

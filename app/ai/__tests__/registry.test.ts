@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { defineAiFeature, toFeatureResult, type AiFeature, type AiFeatureTarget } from '../feature'
-import { createRegistry, featureJobKey, manualFeatures, selectFeatures, shareFeatures } from '../registry'
+import { aiFeatures, createRegistry, featureJobKey, manualFeatures, selectFeatures, shareFeatures } from '../registry'
 
 const gatesOn = { transcribe: true, transcribeVideo: true, caption: true, index: true, shareScan: true }
 
@@ -152,14 +152,29 @@ describe('defineAiFeature models', () => {
     file: 'onnx/model.onnx',
     bytes: 1000,
     backend: 'webgpu' as const,
+    dtype: 'fp32' as const,
   }
+  const declare = (file: typeof model) => feature({ models: [{ id: 'm', name: 'M', variants: [[file]] }] })
 
   it('accepts pinned model declarations', () => {
-    expect(() => feature({ models: [model] })).not.toThrow()
+    expect(() => declare(model)).not.toThrow()
   })
 
   it('rejects a model on a branch instead of a commit', () => {
-    expect(() => feature({ models: [{ ...model, revision: 'main' }] })).toThrow(/40-character commit/)
+    expect(() => declare({ ...model, revision: 'main' })).toThrow(/40-character commit/)
+  })
+})
+
+describe('the app\'s features', () => {
+  it('declare every model they load', () => {
+    const declared = Object.fromEntries(aiFeatures.map((f) => [f.id, f.models?.map((m) => m.id) ?? []]))
+    expect(declared).toEqual({
+      caption: ['florence-2-base-ft'],
+      ocr: ['pp-ocrv6-small'],
+      tripwire: ['gliner-pii-edge'],
+      parallax: ['depth-anything-3-mono'],
+      echo: ['bluev3', 'renikud-plus'],
+    })
   })
 })
 

@@ -6,11 +6,13 @@
  * Switched off by Settings → AI & privacy → "Read PDFs for search" (`index`).
  */
 import { defineAiFeature } from '../../feature'
+import { OCR_MODEL } from './models'
 import { runOcr } from './run'
 
 export const ocrFeature = defineAiFeature({
   id: 'ocr',
   gate: 'index',
+  models: [OCR_MODEL],
   // `needsOcr` is set by the metadata step for a PDF with no text layer.
   appliesTo: ({ needsOcr }) => needsOcr,
   run: (run) => runOcr(run),

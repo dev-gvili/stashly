@@ -11,14 +11,15 @@
  * GPU device. After 60 s unused the worker is ended too, which gives back all
  * of its GPU memory.
  */
+import { detectAiDevice } from '@/ai/capabilities'
+import { modelUnavailableReason, type AiUnavailableReason } from '@/ai/models'
 import { createDebouncer } from '@/utils/debounce'
+import { PARALLAX_MODEL } from '@/utils/depth-map'
 import { enqueue, type AiPriority } from './ai-queue'
 import type { DepthRequest, DepthResponse, DepthTiming } from './depth.worker'
 
 /** How long the model stays loaded after its last image. Same as the caption model. */
 export const DEPTH_IDLE_RELEASE_MS = 60_000
-
-export type DepthUnavailableReason = 'no-webgpu' | 'no-shader-f16'
 
 export type DepthResult =
   | {
@@ -32,30 +33,7 @@ export type DepthResult =
       timing: DepthTiming
       totalMs: number
     }
-  | { status: 'unavailable'; reason: DepthUnavailableReason }
-
-let support: Promise<DepthUnavailableReason | null> | null = null
-
-/**
- * Why this browser can't estimate depth, or null when it can. Asked once per tab.
- *
- * @example
- * if ((await depthUnavailableReason()) === null) await estimateDepth(file)
- */
-export function depthUnavailableReason(): Promise<DepthUnavailableReason | null> {
-  support ??= (async () => {
-    const gpu = typeof navigator !== 'undefined' ? navigator.gpu : undefined
-    if (!gpu) return 'no-webgpu'
-    try {
-      const adapter = await gpu.requestAdapter()
-      if (!adapter) return 'no-webgpu'
-      return adapter.features.has('shader-f16') ? null : 'no-shader-f16'
-    } catch {
-      return 'no-webgpu'
-    }
-  })()
-  return support
-}
+  | { status: 'unavailable'; reason: AiUnavailableReason }
 
 // ── Worker client ─────────────────────────────────────────────────────────
 
@@ -152,7 +130,7 @@ export async function estimateDepth(
     priority?: AiPriority
   } = {},
 ): Promise<DepthResult> {
-  const reason = await depthUnavailableReason()
+  const reason = modelUnavailableReason(PARALLAX_MODEL, await detectAiDevice())
   if (reason) return { status: 'unavailable', reason }
 
   try {

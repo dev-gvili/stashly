@@ -17,12 +17,13 @@
  * with the same `id`.
  */
 import {
-  pipeline,
-  type FeatureExtractionPipeline,
+  AutoModel,
+  AutoTokenizer,
+  FeatureExtractionPipeline,
 } from '@huggingface/transformers'
+import { EMBEDDING } from '@/ai/embedding-model'
+import { adoptMainRevision } from '@/ai/pinned-cache'
 import { createModelCache } from './ai-queue'
-
-const MODEL_ID = 'Xenova/all-mpnet-base-v2'
 
 /** Embed at most `EMBED_BATCH_SIZE` texts; the caller does the batching. */
 export interface EmbeddingRequest {
@@ -49,18 +50,32 @@ export type EmbeddingResponse =
  * request that triggered the load, and only if that request asked for it.
  * A failed load is forgotten, so the next request retries it instead of
  * replaying the rejection until the idle release ends this worker.
+ *
+ * Built from its parts rather than with `pipeline()`, which reads `config.json`
+ * from `main` whatever `revision` says (transformers.js 4.3.0).
  */
 const model = createModelCache(
-  (requestId: number, wantsProgress: boolean) =>
-    pipeline('feature-extraction', MODEL_ID, {
-      device: 'webgpu',
-      dtype: 'q4',
+  async (requestId: number, wantsProgress: boolean) => {
+    await adoptMainRevision(EMBEDDING)
+    const { repo, revision } = EMBEDDING
+    const options = {
+      revision,
       ...(wantsProgress && {
         progress_callback: (progress: unknown) => {
           post({ type: 'progress', id: requestId, progress })
         },
       }),
-    }) as Promise<FeatureExtractionPipeline>,
+    }
+    const [tokenizer, loaded] = await Promise.all([
+      AutoTokenizer.from_pretrained(repo, options),
+      AutoModel.from_pretrained(repo, { ...options, device: 'webgpu', dtype: 'q4' }),
+    ])
+    return new FeatureExtractionPipeline({
+      task: 'feature-extraction',
+      model: loaded,
+      tokenizer,
+    })
+  },
   (extractor) => extractor.dispose()
 )
 

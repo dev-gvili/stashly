@@ -4,6 +4,7 @@
  * seconds per sentence on the GPU, so it never runs after an upload.
  */
 import { defineAiFeature } from '../../feature'
+import { ECHO_MODELS } from './models'
 import { ECHO_FEATURE_ID, echoHint, runEcho } from './run'
 
 /**
@@ -20,6 +21,7 @@ export const echoFeature = defineAiFeature({
   id: ECHO_FEATURE_ID,
   manual: { label: 'Listen', idleHint: 'Read this document aloud', doneHint: echoHint, input: 'none' },
   manualOnly: true,
+  models: ECHO_MODELS,
   appliesTo: ({ file }) => isEchoReadable(file),
   run: runEcho,
 })

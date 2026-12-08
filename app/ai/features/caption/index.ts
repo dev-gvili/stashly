@@ -5,12 +5,14 @@
  */
 import { isCaptionableImage } from '@/utils/caption-text'
 import { defineAiFeature } from '../../feature'
+import { CAPTION_MODEL } from './models'
 import { runCaption } from './run'
 
 export const captionFeature = defineAiFeature({
   id: 'caption',
   gate: 'caption',
   manual: { label: 'Caption', onlyWithoutDescription: true },
+  models: [CAPTION_MODEL],
   appliesTo: ({ file }) => isCaptionableImage(file.type),
   run: (run) => runCaption(run),
 })

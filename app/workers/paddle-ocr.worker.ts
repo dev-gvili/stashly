@@ -18,6 +18,8 @@
  * with the same `id` back.
  */
 import * as ort from 'onnxruntime-web/webgpu'
+import { PADDLE_FILES } from '@/ai/features/ocr/models'
+import { modelUrl } from '@/ai/models'
 import {
   cropRgba,
   ctcGreedyDecode,
@@ -32,12 +34,6 @@ import {
   type RecognizedLine,
   type RgbaImage,
 } from '@/utils/paddle-ocr'
-
-// Pinned to commits so an upstream push can't change what runs.
-const DET_URL =
-  'https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx'
-const REC_BASE =
-  'https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513'
 
 /** Cache Storage bucket; rename it when the pinned commits change. */
 const MODEL_CACHE = 'stashly-paddle-ocr-v6'
@@ -120,9 +116,9 @@ async function getModels(): Promise<{ models: Models; loadMs?: number }> {
   }
   modelsPromise = (async () => {
     const [detBytes, recBytes, yaml] = await Promise.all([
-      fetchCached(DET_URL).then((r) => r.arrayBuffer()),
-      fetchCached(`${REC_BASE}/inference.onnx`).then((r) => r.arrayBuffer()),
-      fetchCached(`${REC_BASE}/inference.yml`).then((r) => r.text()),
+      fetchCached(modelUrl(PADDLE_FILES.det)).then((r) => r.arrayBuffer()),
+      fetchCached(modelUrl(PADDLE_FILES.rec)).then((r) => r.arrayBuffer()),
+      fetchCached(modelUrl(PADDLE_FILES.recConfig)).then((r) => r.text()),
     ])
     // One after the other: ORT's WebGPU backend rejects a second session while
     // one is being created.

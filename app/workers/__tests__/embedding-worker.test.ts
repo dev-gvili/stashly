@@ -5,10 +5,19 @@
  * model cache: a failed load or a lost device must not stick.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EMBEDDING } from '@/ai/embedding-model'
 import type { EmbeddingRequest, EmbeddingResponse } from '../embedding.worker'
 
-const pipeline = vi.fn()
-vi.mock('@huggingface/transformers', () => ({ pipeline }))
+const loadModel = vi.fn()
+const loadTokenizer = vi.fn()
+vi.mock('@huggingface/transformers', () => ({
+  AutoModel: { from_pretrained: loadModel },
+  AutoTokenizer: { from_pretrained: loadTokenizer },
+  // The stub model already behaves like a pipeline: calling it embeds.
+  FeatureExtractionPipeline: function ({ model }: { model: unknown }) {
+    return model
+  },
+}))
 
 type Self = {
   postMessage: (m: EmbeddingResponse) => void
@@ -37,7 +46,9 @@ async function send(request: EmbeddingRequest): Promise<EmbeddingResponse> {
 
 beforeEach(async () => {
   vi.resetModules()
-  pipeline.mockReset()
+  loadModel.mockReset()
+  loadTokenizer.mockReset()
+  loadTokenizer.mockResolvedValue({})
   posted = []
   worker = { postMessage: (m) => posted.push(m), onmessage: null }
   vi.stubGlobal('self', worker)
@@ -50,18 +61,29 @@ afterEach(() => {
 
 describe('embedding.worker', () => {
   it('loads the model once for every request', async () => {
-    pipeline.mockResolvedValue(extractor())
+    loadModel.mockResolvedValue(extractor())
     expect(await send({ id: 1, texts: ['a'] })).toMatchObject({
       type: 'result',
     })
     expect(await send({ id: 2, texts: ['b'] })).toMatchObject({
       type: 'result',
     })
-    expect(pipeline).toHaveBeenCalledTimes(1)
+    expect(loadModel).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for every file at the pinned commit, never main', async () => {
+    loadModel.mockResolvedValue(extractor())
+    await send({ id: 1, texts: ['a'] })
+    for (const load of [loadModel, loadTokenizer]) {
+      expect(load).toHaveBeenCalledWith(
+        EMBEDDING.repo,
+        expect.objectContaining({ revision: EMBEDDING.revision })
+      )
+    }
   })
 
   it('retries a model load that failed instead of replaying the rejection', async () => {
-    pipeline
+    loadModel
       .mockRejectedValueOnce(new Error('Failed to fetch'))
       .mockResolvedValueOnce(extractor())
     expect(await send({ id: 1, texts: ['a'] })).toEqual({
@@ -74,41 +96,41 @@ describe('embedding.worker', () => {
       id: 2,
       vectors: [[1, 0]],
     })
-    expect(pipeline).toHaveBeenCalledTimes(2)
+    expect(loadModel).toHaveBeenCalledTimes(2)
   })
 
   it('drops and disposes the model on a lost device, and reloads it next time', async () => {
     const dead = extractor(new Error('[Device] is lost'))
-    pipeline.mockResolvedValueOnce(dead).mockResolvedValueOnce(extractor())
+    loadModel.mockResolvedValueOnce(dead).mockResolvedValueOnce(extractor())
     expect(await send({ id: 1, texts: ['a'] })).toMatchObject({ type: 'error' })
     expect(await send({ id: 2, texts: ['a'] })).toMatchObject({
       type: 'result',
     })
-    expect(pipeline).toHaveBeenCalledTimes(2)
+    expect(loadModel).toHaveBeenCalledTimes(2)
     expect(dead.dispose).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the model after any other inference error', async () => {
-    pipeline.mockResolvedValue(extractor(new Error('shape mismatch')))
+    loadModel.mockResolvedValue(extractor(new Error('shape mismatch')))
     await send({ id: 1, texts: ['a'] })
     await send({ id: 2, texts: ['a'] })
-    expect(pipeline).toHaveBeenCalledTimes(1)
+    expect(loadModel).toHaveBeenCalledTimes(1)
   })
 
   it('reports download progress only to a request that asked for it', async () => {
-    pipeline.mockImplementation(async (_task, _model, options) => {
+    loadModel.mockImplementation(async (_repo, options) => {
       options.progress_callback?.({ status: 'progress' })
       return extractor()
     })
     await send({ id: 1, texts: ['a'] })
-    expect(pipeline.mock.calls[0][2]).not.toHaveProperty('progress_callback')
+    expect(loadModel.mock.calls[0][1]).not.toHaveProperty('progress_callback')
     expect(posted.map((m) => m.type)).toEqual(['result'])
   })
 
   it('reports a retried load’s progress against the request that retried it', async () => {
-    pipeline
+    loadModel
       .mockRejectedValueOnce(new Error('Failed to fetch'))
-      .mockImplementationOnce(async (_task, _model, options) => {
+      .mockImplementationOnce(async (_repo, options) => {
         options.progress_callback?.({ status: 'progress' })
         return extractor()
       })

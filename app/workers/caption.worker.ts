@@ -32,10 +32,10 @@ import {
   type PreTrainedModel,
   type Tensor,
 } from '@huggingface/transformers'
+import { FLORENCE, FLORENCE_DTYPE } from '@/ai/features/caption/models'
+import { adoptMainRevision } from '@/ai/pinned-cache'
 import { fitLongEdge } from '@/utils/caption-text'
 import { createModelCache } from './ai-queue'
-
-const MODEL_ID = 'onnx-community/Florence-2-base-ft'
 
 /** Florence-2's longest caption task: a few sentences rather than one line. */
 const CAPTION_TASK = '<MORE_DETAILED_CAPTION>'
@@ -94,16 +94,14 @@ const captioner = createModelCache(
     const progress_callback = wantsProgress
       ? (progress: unknown) => post({ type: 'progress', id: requestId, progress })
       : undefined
+    await adoptMainRevision(FLORENCE)
+    const { repo, revision } = FLORENCE
     const [processor, model] = await Promise.all([
-      AutoProcessor.from_pretrained(MODEL_ID, { progress_callback }),
-      Florence2ForConditionalGeneration.from_pretrained(MODEL_ID, {
+      AutoProcessor.from_pretrained(repo, { revision, progress_callback }),
+      Florence2ForConditionalGeneration.from_pretrained(repo, {
+        revision,
         device: 'webgpu',
-        dtype: {
-          embed_tokens: 'fp16',
-          vision_encoder: 'fp16',
-          encoder_model: 'q4',
-          decoder_model_merged: 'q4',
-        },
+        dtype: FLORENCE_DTYPE,
         progress_callback,
       }),
     ])
