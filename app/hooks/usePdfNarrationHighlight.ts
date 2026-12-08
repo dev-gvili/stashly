@@ -16,25 +16,27 @@ import { echoStore } from '@/ai/features/echo/store'
 import { keepInView, useReaderInput } from '@/hooks/useNarrationHighlight'
 import { usePlayingSegment } from '@/hooks/useEcho'
 import { occurrenceBefore } from '@/utils/narration-playback'
-import { pdfBoxToPixels, pdfSentenceRects, type PdfBox, type PdfTextItem } from '@/utils/pdf-highlight'
+import { pdfBoxToPercent, pdfSentenceOnPages, pdfSentenceRects, type PdfBox, type PdfTextItem } from '@/utils/pdf-highlight'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
-/** Where the sentence is: its page, that page's height in PDF units, and its boxes in PDF units. */
+/** Where the sentence is on one page: the page's size and the boxes, in PDF units. */
 export interface PdfHighlight {
   page: number
+  pageWidth: number
   pageHeight: number
   rects: PdfBox[]
 }
 
 interface PageText {
+  width: number
   height: number
   items: PdfTextItem[]
 }
 
 async function readPageText(doc: PDFDocumentProxy, pageNumber: number): Promise<PageText> {
   const page = await doc.getPage(pageNumber)
-  const [, bottom, , top] = page.view
+  const [left, bottom, right, top] = page.view
   const content = await page.getTextContent()
   const items: PdfTextItem[] = []
   for (const raw of content.items) {
@@ -42,14 +44,14 @@ async function readPageText(doc: PDFDocumentProxy, pageNumber: number): Promise<
     if (!('str' in raw)) continue
     items.push({
       str: raw.str,
-      x: raw.transform[4],
-      y: raw.transform[5],
+      x: raw.transform[4] - left,
+      y: raw.transform[5] - bottom,
       width: raw.width,
       height: raw.height || Math.abs(raw.transform[3]),
       hasEOL: raw.hasEOL,
     })
   }
-  return { height: top - bottom, items }
+  return { width: right - left, height: top - bottom, items }
 }
 
 export function usePdfNarrationHighlight(
@@ -57,9 +59,9 @@ export function usePdfNarrationHighlight(
   itemId: string,
   pageEls: RefObject<Map<number, HTMLDivElement>>,
   scrollRef: RefObject<HTMLElement | null>
-): PdfHighlight | null {
+): PdfHighlight[] | null {
   const segment = usePlayingSegment(itemId)
-  const [highlight, setHighlight] = useState<PdfHighlight | null>(null)
+  const [highlight, setHighlight] = useState<PdfHighlight[] | null>(null)
   const texts = useRef(new Map<number, Promise<PageText>>())
   const resume = useRef<{ segment: number; page: number; next: number } | null>(null)
   const lastInputAt = useReaderInput(scrollRef)
@@ -89,19 +91,39 @@ export function usePdfNarrationHighlight(
       const order = Array.from({ length: doc.numPages }, (_, i) => i + 1)
       const start = sequential ? previous.page : 1
       let skip = sequential ? 0 : occurrenceBefore(narration?.meta.segments ?? [], segment)
+      const on = (page: number, text: PageText, rects: PdfBox[]) => ({ page, pageWidth: text.width, pageHeight: text.height, rects })
       for (const n of order.filter((p) => p >= start)) {
-        const { height, items } = await pageText(n)
+        const text = await pageText(n)
         if (cancelled) return
         const from = sequential && n === previous.page ? previous.next : 0
+        let partial: ReturnType<typeof pdfSentenceRects> = null
         for (let copy = 0; ; copy++) {
-          const match = pdfSentenceRects(items, sentence, from, sequential ? 0 : copy)
+          const match = pdfSentenceRects(text.items, sentence, from, sequential ? 0 : copy)
           if (!match) break
+          if (match.partial) partial ??= match
           if (skip === 0 || sequential) {
+            // An opening that matched here may be a sentence that carries on overleaf.
+            if (match.partial) break
             resume.current = { segment, page: n, next: match.next }
-            setHighlight({ page: n, pageHeight: height, rects: match.rects })
+            setHighlight([on(n, text, match.rects)])
             return
           }
           skip--
+        }
+        if (n < doc.numPages) {
+          const after = await pageText(n + 1)
+          if (cancelled) return
+          const crossing = pdfSentenceOnPages(text.items, after.items, sentence, from)
+          if (crossing) {
+            resume.current = { segment, page: n + 1, next: 0 }
+            setHighlight([on(n, text, crossing.rects), on(n + 1, after, crossing.overflow)])
+            return
+          }
+        }
+        if (partial && skip === 0) {
+          resume.current = { segment, page: n, next: partial.next }
+          setHighlight([on(n, text, partial.rects)])
+          return
         }
       }
       if (!cancelled) setHighlight(null)
@@ -113,16 +135,17 @@ export function usePdfNarrationHighlight(
 
   // Keep the sentence in view once its boxes are on the page.
   useEffect(() => {
-    if (!highlight) return
-    const pageEl = pageEls.current?.get(highlight.page)
+    // The page the sentence starts on.
+    const start = highlight?.[0]
+    if (!start) return
+    const pageEl = pageEls.current?.get(start.page)
     if (!pageEl) return
-    const scale = pageEl.getBoundingClientRect().height / highlight.pageHeight
-    const first = pdfBoxToPixels(highlight.rects[0], highlight.pageHeight, scale)
-    const last = pdfBoxToPixels(highlight.rects.at(-1)!, highlight.pageHeight, scale)
     const pageRect = pageEl.getBoundingClientRect()
-    const top = pageRect.top + first.top
-    const bottom = pageRect.top + last.top + last.height
-    keepInView(pageEl, new DOMRect(pageRect.left + first.left, top, first.width, bottom - top), lastInputAt.current)
+    const first = pdfBoxToPercent(start.rects[0], start.pageWidth, start.pageHeight)
+    const last = pdfBoxToPercent(start.rects.at(-1)!, start.pageWidth, start.pageHeight)
+    const top = pageRect.top + (first.top / 100) * pageRect.height
+    const bottom = pageRect.top + ((last.top + last.height) / 100) * pageRect.height
+    keepInView(pageEl, new DOMRect(pageRect.left, top, pageRect.width, bottom - top), lastInputAt.current)
   }, [highlight, pageEls, lastInputAt])
 
   return highlight

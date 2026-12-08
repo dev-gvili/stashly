@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pdfBoxToPixels, pdfSentenceRects, type PdfTextItem } from '../pdf-highlight'
+import { pdfBoxToPercent, pdfSentenceOnPages, pdfSentenceRects, type PdfTextItem } from '../pdf-highlight'
 
 const item = (str: string, x: number, y: number, width: number, hasEOL = false): PdfTextItem => ({ str, x, y, width, height: 10, hasEOL })
 
@@ -44,9 +44,25 @@ describe('pdfSentenceRects', () => {
   })
 })
 
-describe('pdfBoxToPixels', () => {
-  it('flips the origin to the top of the page, scales, and leaves room for descenders', () => {
-    // 800 pt page at 2×: the box's top edge is 800 - (700 + 10) = 90 pt down; 20 % of the height is added below.
-    expect(pdfBoxToPixels({ x: 40, y: 700, width: 55, height: 10 }, 800, 2)).toEqual({ left: 80, top: 180, width: 110, height: 24 })
+describe('pdfSentenceOnPages', () => {
+  // The shape of a real cover page: the title, then the sentence carries on overleaf.
+  const cover = [item('Storage Architecture', 10, 700, 100)]
+  const body = [item('Distributed storage is layered.', 10, 780, 150, true)]
+
+  it('splits a sentence that crosses a page break into each page’s boxes', () => {
+    const m = pdfSentenceOnPages(cover, body, 'Storage Architecture Distributed storage is layered.')
+    expect(m?.rects).toEqual([{ x: 10, y: 700, width: 100, height: 10 }])
+    expect(m?.overflow).toEqual([{ x: 10, y: 780, width: 150, height: 10 }])
+  })
+  it('is null for a sentence that stays on one of the two pages', () => {
+    expect(pdfSentenceOnPages(cover, body, 'Distributed storage is layered.')).toBeNull()
+    expect(pdfSentenceOnPages(cover, body, 'Storage Architecture')).toBeNull()
+  })
+})
+
+describe('pdfBoxToPercent', () => {
+  it('places a box as a share of the page, from the top, with room for descenders', () => {
+    // 500 × 800 pt page: the box's top edge is 800 - (700 + 10) = 90 pt down; 20 % of the height is added below.
+    expect(pdfBoxToPercent({ x: 40, y: 700, width: 55, height: 10 }, 500, 800)).toEqual({ left: 8, top: 11.25, width: 11, height: 1.5 })
   })
 })

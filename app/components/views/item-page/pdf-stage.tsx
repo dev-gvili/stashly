@@ -21,7 +21,7 @@ import { SidebarTrigger, useSidebar } from '@/components/ui'
 import { usePdfDocument } from '@/hooks/usePdfDocument'
 import { useLazyPageCanvas } from '@/hooks/useLazyPageCanvas'
 import { usePdfNarrationHighlight, type PdfHighlight } from '@/hooks/usePdfNarrationHighlight'
-import { pdfBoxToPixels } from '@/utils/pdf-highlight'
+import { pdfBoxToPercent } from '@/utils/pdf-highlight'
 import { ZOOM_LEVELS, toSteppedZoom } from '@/utils/converters'
 import type { StashItemPdf } from '@/types/stash.types'
 import { StageSkeletonLoader } from './stage-skeleton-loader'
@@ -174,15 +174,18 @@ function PdfPageView({
         <div aria-hidden className="animate-stashly-line-flash pointer-events-none absolute inset-0 rounded-md" />
       )}
       {/* The sentence being read: boxes over the canvas, one per line. */}
-      {narration?.rects.map((rect, i) => (
-        <div
-          key={i}
-          aria-hidden
-          data-echo-highlight
-          className="pointer-events-none absolute rounded-[4px] bg-primary/25"
-          style={pdfBoxToPixels(rect, narration.pageHeight, scale)}
-        />
-      ))}
+      {narration?.rects.map((rect, i) => {
+        const box = pdfBoxToPercent(rect, narration.pageWidth, narration.pageHeight)
+        return (
+          <div
+            key={i}
+            aria-hidden
+            data-echo-highlight
+            className="pointer-events-none absolute rounded-[4px] bg-primary/25"
+            style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}
+          />
+        )
+      })}
     </div>
   )
 }
@@ -418,7 +421,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
                 estimate={baseSize}
                 registerEl={registerPageEl}
                 landing={flashPage === i + 1}
-                narration={narration?.page === i + 1 ? narration : null}
+                narration={narration?.find((part) => part.page === i + 1)}
               />
             ))}
           </div>
