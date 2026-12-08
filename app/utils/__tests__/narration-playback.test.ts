@@ -143,6 +143,15 @@ describe('findSentence — rows that share a first cell', () => {
   it('finds nothing when no row has those cells', () => {
     expect(findSentence(nodes, 'Page, What it never says.')).toBeNull()
   })
+  it('reads a cell that inline code splits into several text nodes', () => {
+    // docs/README.md as the Markdown stage renders it.
+    const readme = ['project-overview.md', 'The layout of ', 'app/', ', the data model', 'notifications-sse.md', 'Postgres ', 'NOTIFY', ' → ', 'LISTEN', ' bridge']
+    expect(findSentence(readme, 'project-overview.md, The layout of app/, the data model.')?.start).toEqual({ node: 0, offset: 0 })
+    expect(findSentence(readme, 'notifications-sse.md, Postgres NOTIFY → LISTEN bridge.')?.start).toEqual({ node: 4, offset: 0 })
+  })
+  it('does not stop inside a longer cell', () => {
+    expect(findSentence(['Page', 'What it is not', 'Page', 'What it is'], 'Page, What it is.')?.start).toEqual({ node: 2, offset: 0 })
+  })
 })
 
 describe('narrationKey', () => {

@@ -142,6 +142,8 @@ export function NarrationPlayer({
       .then((body: { narration: StoredNarration | null }) => {
         if (!body.narration) throw new Error('narration is gone')
         echoStore.refreshSaved(itemId, { audioUrl: body.narration.audioUrl, downloadUrl: body.narration.downloadUrl })
+        // Links are signed the same for a while, and an unchanged src doesn't load again by itself.
+        if (body.narration.audioUrl === narration.audioUrl) audio.current?.load()
       })
       .catch(() => setFailed(true))
   }

@@ -61,6 +61,8 @@ function collapse(texts: readonly string[]): { text: string; points: TextPoint[]
 }
 
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
+/** Letters and digits only: inline code splits a cell into several text nodes, so separators can't be compared. */
+const lettersOnly = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '')
 
 /**
  * Finds a narrated sentence in the rendered document's text nodes. Tries the
@@ -75,14 +77,10 @@ export function findSentence(texts: readonly string[], sentence: string, from = 
   const candidates = [whole, bare, whole.split(', ')[0], whole.slice(0, 60)].filter((c, i, a) => c.length >= 3 && a.indexOf(c) === i)
   const clause = whole.split(', ')[0]
   // A first clause stands for a table row only as a whole cell whose following cells read the rest of the row: "Page" inside "Pages were…", or the first cell of another table's header, is neither a match nor a copy to count.
-  const rest = bare.slice(clause.length + 2)
+  const rest = lettersOnly(bare.slice(clause.length + 2))
   const rowContinues = (node: number) => {
-    if (!rest) return true
     let read = ''
-    for (let j = node + 1; j < texts.length && read.length < rest.length; j++) {
-      const cell = squash(texts[j])
-      if (cell) read += (read ? ', ' : '') + cell
-    }
+    for (let j = node + 1; j < texts.length && read.length < rest.length; j++) read += lettersOnly(texts[j])
     return read === rest
   }
   const accepts = (needle: string, i: number, at: number) => {
