@@ -236,6 +236,38 @@ export const sensitiveFindingsField = z
   })
   .pipe(z.array(sensitiveFindingInput).max(SENSITIVE_FINDINGS_MAX))
 
+/** A JSON-encoded form field, checked against `schema`. */
+const jsonField = <T extends z.ZodType>(schema: T) =>
+  z
+    .string()
+    .transform((text, ctx): unknown => {
+      try {
+        return JSON.parse(text)
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'must be JSON' })
+        return z.NEVER
+      }
+    })
+    .pipe(schema)
+
+/** The `madeBy` form field: which model files made a result (`MadeBy` in app/ai/results.ts). */
+export const madeByField = jsonField(
+  z.object({
+    schemaVersion: z.number().int().positive(),
+    models: z
+      .array(
+        z.object({
+          repo: z.string().min(1).max(200),
+          revision: z.string().min(1).max(64).nullable(),
+          file: z.string().min(1).max(200),
+          dtype: z.enum(['fp32', 'fp16', 'q8', 'q4', 'q4f16']).nullable(),
+          backend: z.enum(['webgpu', 'wasm']),
+        })
+      )
+      .max(20),
+  })
+)
+
 export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
   itemSchema,
   itemsSchema,
@@ -390,6 +422,8 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     itemId: z.string().nonempty(),
     pageNum: z.coerce.number().int().positive(),
     text: toUserText(z.string().min(1)),
+    // The model files the run has used so far.
+    madeBy: madeByField.optional(),
   }),
   z.object({
     // A caption the browser's caption model wrote for an image. Saved into
@@ -400,6 +434,17 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     caption: toUserText(z.string().min(1).max(CAPTION_MAX_CHARS)),
     // How long the caption took in the browser, for the analytics event.
     durationMs: z.coerce.number().nonnegative().optional(),
+    madeBy: madeByField.optional(),
+  }),
+  z.object({
+    // A finished AI result whose save doesn't record itself: objects put
+    // straight to S3 (depth map, narration), or the end of an OCR run
+    // (`recordAiResult`).
+    intent: z.literal('record_ai_result'),
+    itemId: z.string().nonempty(),
+    featureId: z.enum(['caption', 'ocr', 'parallax', 'echo']),
+    madeBy: madeByField,
+    s3Keys: jsonField(z.array(z.string().min(1)).max(4)),
   }),
   z.object({
     // A finished Tripwire scan of an item's indexed text, replacing any
@@ -414,6 +459,8 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     modelRepo: z.string().min(1).optional(),
     modelRevision: z.string().min(1).optional(),
     modelFile: z.string().min(1).optional(),
+    modelDtype: z.enum(['fp32', 'fp16', 'q8', 'q4', 'q4f16']).optional(),
+    modelBackend: z.enum(['webgpu', 'wasm']).optional(),
     textVersion: z.string().min(1).optional(),
     findings: sensitiveFindingsField,
   }),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { echoFeature, isEchoReadable } from '../features/echo'
-import { echoHint } from '../features/echo/run'
+import { echoHint, echoModels } from '../features/echo/run'
 import { selectFeatures } from '../registry'
 
 const gatesOn = { caption: true, ocr: true, shareScan: true } as never
@@ -21,6 +21,19 @@ describe('echoFeature', () => {
     expect(isEchoReadable({ type: 'audio/mpeg', name: 'a.mp3' })).toBe(false)
     expect(isEchoReadable({ type: 'text/javascript', name: 'app.js' })).toBe(false)
     expect(isEchoReadable({ type: 'text/plain', name: 'notes.txt' })).toBe(true)
+  })
+})
+
+describe('echoModels', () => {
+  it('names the weight files that ran, with RenikudPlus only for Hebrew', () => {
+    const names = (lang: 'he' | 'en') => echoModels(lang).map((m) => `${m.backend} ${m.file}`)
+    expect(names('en')).toEqual([
+      'webgpu onnx/duration_predictor_style.onnx',
+      'webgpu onnx/text_encoder.onnx',
+      'webgpu onnx/vector_estimator.onnx',
+      'webgpu onnx/vocoder.onnx',
+    ])
+    expect(names('he')).toEqual([...names('en'), 'wasm model_int8.onnx'])
   })
 })
 

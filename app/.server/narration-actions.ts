@@ -17,7 +17,7 @@ import { narrationAudioKey, narrationFileName, narrationMetaKey } from '@/utils/
 //
 // Echo's narration of a document: `narration/{itemId}.ogg` (Ogg Opus) and its
 // sidecar `narration/{itemId}.json` (`NarrationMeta`), in the bucket holding
-// the item's file. No table, like Parallax's depth maps: the browser writes
+// the item's file. Not read from a table, like Parallax's depth maps: the browser writes
 // both with presigned PUTs, the JSON last, so the JSON's presence means the
 // audio is complete. Permanent delete removes both (`deleteFromTrash`), and
 // the orphan sweep keeps them while the item exists (`classifyObject`).

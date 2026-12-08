@@ -1,3 +1,4 @@
+import type { AiBackend, AiDtype } from '@/ai/models'
 import type {
   SensitiveFindingInput,
   SensitiveScanStatus,
@@ -37,7 +38,7 @@ export interface SaveScanInput {
   status: SensitiveScanStatus
   chunksScanned: number
   detectorsVersion: number
-  model: { repo: string; revision: string; file: string } | null
+  model: { repo: string; revision: string; file: string; dtype: AiDtype | null; backend: AiBackend } | null
   textVersion: string | null
   findings: SensitiveFindingInput[]
 }
@@ -68,6 +69,8 @@ export async function saveScan(
     body.append('modelRepo', input.model.repo)
     body.append('modelRevision', input.model.revision)
     body.append('modelFile', input.model.file)
+    if (input.model.dtype) body.append('modelDtype', input.model.dtype)
+    body.append('modelBackend', input.model.backend)
   }
   body.append('findings', JSON.stringify(input.findings))
   const res = await fetch('/api/items', { method: 'POST', body, signal })

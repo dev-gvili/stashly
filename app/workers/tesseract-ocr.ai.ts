@@ -17,6 +17,7 @@
  * jsDelivr (`@tesseract.js-data/<lang>`, best_int) and tesseract.js keeps it in
  * IndexedDB, so it downloads once: about 0.6 MB for Hebrew.
  */
+import type { AiModelUse } from '@/ai/results'
 import { createWorker, OEM, type Worker as TesseractWorker } from 'tesseract.js'
 import workerPath from 'tesseract.js/dist/worker.min.js?url'
 import corePath from 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js?url'
@@ -26,6 +27,15 @@ export const TESSERACT_IDLE_RELEASE_MS = 60_000
 
 /** Hebrew first: the page reached Tesseract because PaddleOCR couldn't read its script. */
 const LANGUAGES = ['heb', 'eng']
+
+/** The language data tesseract.js loads. Its CDN path names no version, so none is claimed. */
+export const TESSERACT_FILES: AiModelUse[] = LANGUAGES.map((lang) => ({
+  repo: `@tesseract.js-data/${lang}`,
+  revision: null,
+  file: `4.0.0_best_int/${lang}.traineddata.gz`,
+  dtype: null,
+  backend: 'wasm',
+}))
 
 export interface TesseractPage {
   text: string

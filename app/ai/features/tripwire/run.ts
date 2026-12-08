@@ -235,6 +235,8 @@ export async function runTripwire(
                 repo: modelUsed.repo,
                 revision: modelUsed.revision,
                 file: modelUsed.file,
+                dtype: modelUsed.dtype,
+                backend: modelUsed.backend,
               }
             : null,
           textVersion: text.textVersion,

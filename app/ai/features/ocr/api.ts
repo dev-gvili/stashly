@@ -1,9 +1,12 @@
+import { madeBy, type AiModelUse } from '@/ai/results'
 import type { SearchChunkDraft } from '@/machines/indexing/indexing.types'
 
 export interface SaveOcrPageInput {
   itemId: string
   pageNum: number
   text: string
+  /** The model files the run has used so far. */
+  models: AiModelUse[]
 }
 
 export interface SaveOcrPageResult {
@@ -27,6 +30,7 @@ export async function saveOcrPage(
   body.append('itemId', input.itemId)
   body.append('pageNum', String(input.pageNum))
   body.append('text', input.text)
+  body.append('madeBy', JSON.stringify(madeBy('ocr', input.models)))
   const res = await fetch('/api/items', { method: 'POST', body, signal })
   if (!res.ok) throw new Error(`save OCR page ${input.pageNum} failed: ${res.status}`)
   const data = (await res.json().catch(() => null)) as { chunks?: SearchChunkDraft[] } | null

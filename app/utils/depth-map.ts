@@ -63,7 +63,7 @@ export function depthMapSize(width: number, height: number): { width: number; he
 
 /**
  * Saved depth maps live beside the item's file as two objects, both derived
- * from the item id and recorded in no table:
+ * from the item id and not read from a table:
  * - `depth/{itemId}.png`: the depth map (8-bit grey, nearest = white);
  * - `depth/{itemId}.webp`: a colour copy of the whole photo, `DEPTH_COLOR_LONG_EDGE`
  *   px on its long side. Gallery thumbnails are square or salient crops whose

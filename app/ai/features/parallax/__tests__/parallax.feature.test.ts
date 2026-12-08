@@ -25,6 +25,7 @@ const estimated = (overrides: Partial<Extract<DepthResult, { status: 'estimated'
 const saved: ParallaxDeps['save'] = async () => 'saved'
 const colorBlob = new Blob(['webp'], { type: 'image/webp' })
 const colorCopy: ParallaxDeps['colorCopy'] = async () => colorBlob
+const record = vi.fn<ParallaxDeps['record']>(async () => {})
 
 const run = (trigger: AiFeatureRun['trigger'] = 'manual'): AiFeatureRun => ({
   itemId: 'i1',
@@ -37,7 +38,7 @@ const run = (trigger: AiFeatureRun['trigger'] = 'manual'): AiFeatureRun => ({
 
 describe('runParallax', () => {
   it('returns the depth map with its timings', async () => {
-    const deps: ParallaxDeps = { estimate: vi.fn(async () => estimated()), save: saved, colorCopy }
+    const deps: ParallaxDeps = { estimate: vi.fn(async () => estimated()), save: saved, colorCopy, record }
     const result = await runParallax(run(), deps)
     expect(result.outcome).toBe('estimated')
     expect(result.data).toMatchObject({ flat: false, width: 256, height: 192, inferMs: 346, totalMs: 410 })
@@ -47,13 +48,13 @@ describe('runParallax', () => {
   it('saves the map under the item, with the run’s signal, and says so', async () => {
     const save = vi.fn<ParallaxDeps['save']>(async () => 'saved')
     const job = run()
-    const result = await runParallax(job, { estimate: async () => estimated(), save, colorCopy })
+    const result = await runParallax(job, { estimate: async () => estimated(), save, colorCopy, record })
     expect(save).toHaveBeenCalledWith('i1', { png: expect.any(Blob), color: colorBlob }, job.signal)
     expect(result.data).toMatchObject({ saved: 'saved' })
   })
 
   it('still returns the map when it could not be saved', async () => {
-    const result = await runParallax(run(), { estimate: async () => estimated(), save: async () => 'failed', colorCopy })
+    const result = await runParallax(run(), { estimate: async () => estimated(), save: async () => 'failed', colorCopy, record })
     expect(result.outcome).toBe('estimated')
     expect(result.data).toMatchObject({ flat: false, saved: 'failed' })
   })
@@ -67,6 +68,7 @@ describe('runParallax', () => {
       colorCopy: async () => {
         throw new Error('no OffscreenCanvas')
       },
+      record,
     })
     expect(save).toHaveBeenCalledWith('i1', { png: expect.any(Blob), color: null }, expect.anything())
     expect(result.data).toMatchObject({ saved: 'saved' })
@@ -74,21 +76,34 @@ describe('runParallax', () => {
 
   it('saves nothing when the model finds no depth', async () => {
     const save = vi.fn<ParallaxDeps['save']>(async () => 'saved')
-    await runParallax(run(), { estimate: async () => estimated({ flat: true }), save, colorCopy })
+    await runParallax(run(), { estimate: async () => estimated({ flat: true }), save, colorCopy, record })
     expect(save).not.toHaveBeenCalled()
+  })
+
+  it('records a saved map with the objects it is in, and nothing otherwise', async () => {
+    const recorded = async (deps: Partial<ParallaxDeps>) => {
+      record.mockClear()
+      await runParallax(run(), { estimate: async () => estimated(), save: saved, colorCopy, record, ...deps })
+      return record.mock.calls.map(([itemId, keys]) => [itemId, keys])
+    }
+    expect(await recorded({})).toEqual([['i1', ['depth/i1.png', 'depth/i1.webp']]])
+    expect(await recorded({ colorCopy: () => Promise.reject(new Error('no canvas')) })).toEqual([['i1', ['depth/i1.png']]])
+    expect(await recorded({ save: async () => 'view-only' })).toEqual([])
+    expect(await recorded({ save: async () => 'failed' })).toEqual([])
+    expect(await recorded({ estimate: async () => estimated({ flat: true }) })).toEqual([])
   })
 
   it('runs ahead of background work for a button press only', async () => {
     const estimate = vi.fn(async () => estimated())
-    await runParallax(run('manual'), { estimate, save: saved, colorCopy })
-    await runParallax(run('upload'), { estimate, save: saved, colorCopy })
+    await runParallax(run('manual'), { estimate, save: saved, colorCopy, record })
+    await runParallax(run('upload'), { estimate, save: saved, colorCopy, record })
     expect(
       estimate.mock.calls.map((c) => ((c as unknown[])[1] as { priority?: string }).priority)
     ).toEqual(['interactive', 'background'])
   })
 
   it('says so, and returns no map, when the model finds no depth', async () => {
-    const result = await runParallax(run(), { estimate: async () => estimated({ flat: true }), save: saved, colorCopy })
+    const result = await runParallax(run(), { estimate: async () => estimated({ flat: true }), save: saved, colorCopy, record })
     expect(result).toEqual({ outcome: 'flat', data: { flat: true } })
   })
 
@@ -97,6 +112,7 @@ describe('runParallax', () => {
       estimate: async () => ({ status: 'unavailable', reason: 'no-shader-f16' }),
       save: saved,
       colorCopy,
+      record,
     })
     expect(result).toEqual({ outcome: 'skipped', data: { reason: 'no-shader-f16' } })
   })
@@ -109,6 +125,7 @@ describe('runParallax', () => {
         },
         save: saved,
         colorCopy,
+        record,
       })
     ).rejects.toThrow('device lost')
   })
@@ -124,7 +141,7 @@ describe('model download progress', () => {
       seen.push(modelProgress.get(PARALLAX_FEATURE_ID))
       return estimated()
     }
-    await runParallax(run('manual'), { estimate, save: saved, colorCopy })
+    await runParallax(run('manual'), { estimate, save: saved, colorCopy, record })
     expect(seen).toEqual([
       { loaded: 10, total: 40 },
       { loaded: 10, total: 40 },
@@ -137,7 +154,7 @@ describe('model download progress', () => {
       options?.onProgress?.({ status: 'progress', loaded: 1, total: 4 })
       throw new Error('boom')
     }
-    await expect(runParallax(run(), { estimate, save: saved, colorCopy })).rejects.toThrow('boom')
+    await expect(runParallax(run(), { estimate, save: saved, colorCopy, record })).rejects.toThrow('boom')
     expect(modelProgress.get(PARALLAX_FEATURE_ID)).toBeNull()
   })
 })

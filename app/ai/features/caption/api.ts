@@ -1,4 +1,6 @@
+import { madeBy, modelUse } from '@/ai/results'
 import type { SearchChunkDraft } from '@/machines/indexing/indexing.types'
+import { CAPTION_MODEL } from './models'
 
 export interface SaveCaptionInput {
   itemId: string
@@ -18,6 +20,11 @@ export interface SaveCaptionResult {
   chunks: SearchChunkDraft[]
 }
 
+/** The `madeBy` field of a caption save: Florence-2's one variant. */
+export function captionMadeBy(): string {
+  return JSON.stringify(madeBy('caption', modelUse(CAPTION_MODEL.variants[0]!)))
+}
+
 /**
  * POST /api/items `save_image_caption`. The server writes the caption into
  * `Item.description` only when that is empty, and indexes it as passages.
@@ -34,6 +41,7 @@ export async function saveCaption(
   body.append('itemId', input.itemId)
   body.append('caption', input.caption)
   if (input.durationMs !== null) body.append('durationMs', String(Math.round(input.durationMs)))
+  body.append('madeBy', captionMadeBy())
   const res = await fetch('/api/items', { method: 'POST', body, signal })
   if (!res.ok) throw new Error(`save caption failed: ${res.status}`)
   const data = (await res.json().catch(() => null)) as {

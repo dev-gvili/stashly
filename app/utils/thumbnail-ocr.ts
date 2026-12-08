@@ -17,6 +17,9 @@
  * React-free, like `@/utils/thumbnail-stages`: progress rides a DOM event so a
  * caller with no component tree can still report it.
  */
+import { CAPTION_MODEL } from '@/ai/features/caption/models'
+import { OCR_MODEL } from '@/ai/features/ocr/models'
+import { modelUse, type AiModelUse } from '@/ai/results'
 import { classifyDegradation, reportDegraded } from '@/utils/report-degraded'
 import { isDeviceLostError } from '@/workers/ai-queue'
 import { compute } from '@/utils/compute-worker'
@@ -35,6 +38,21 @@ import { compute } from '@/utils/compute-worker'
  * inference runs on the main thread through the shared AI queue, matching how
  * every other model in the app is scheduled.
  */
+/** One page read, with every model file the run has used so far. */
+export interface OcrPdfPage {
+  pageNum: number
+  text: string
+  models: AiModelUse[]
+}
+
+export interface OcrPdfResult {
+  /** Total characters recovered across all pages. */
+  characters: number
+  /** Every page of the document was read: none failed, and none was past the page limit. */
+  complete: boolean
+  models: AiModelUse[]
+}
+
 /**
  * OCR a PDF one page at a time, handing each page's text to `onPage` as soon
  * as it exists.
@@ -51,13 +69,21 @@ import { compute } from '@/utils/compute-worker'
  * `onPage` is awaited, so persistence back-pressures rendering rather than
  * queueing work behind a fast producer.
  *
- * @returns Total characters recovered across all pages.
+ * Never throws: an engine that breaks is reported and ends the run as not
+ * complete, keeping the pages already handed over.
  */
 export async function streamOcrPdf(
   file: File,
-  onPage: (page: { pageNum: number; text: string }) => Promise<void> | void,
+  onPage: (page: OcrPdfPage) => Promise<void> | void,
   options: { maxPages?: number } = {},
-): Promise<number> {
+): Promise<OcrPdfResult> {
+  const models: AiModelUse[] = []
+  const used = (files: AiModelUse[]) => {
+    for (const file of files) {
+      if (!models.some((m) => m.repo === file.repo && m.file === file.file && m.backend === file.backend)) models.push(file)
+    }
+  }
+  let totalChars = 0
   try {
     console.info(
       `[ocr] "${file.name}" has no text layer — streaming OCR page by page.`
@@ -89,13 +115,19 @@ export async function streamOcrPdf(
     ): Promise<{ text: string }> => {
       if (engine === 'florence') {
         const { ocrImageFlorence } = await import('@/workers/ocr-florence.ai')
-        return { text: await ocrImageFlorence(blob) }
+        const text = await ocrImageFlorence(blob)
+        used(modelUse(CAPTION_MODEL.variants[0]!))
+        return { text }
       }
       if (engine === 'tesseract') {
-        return (await tesseract()).tesseractOcrPage({ blob, pageNum }, { totalPages })
+        const { tesseractOcrPage, TESSERACT_FILES } = await tesseract()
+        const page = await tesseractOcrPage({ blob, pageNum }, { totalPages })
+        used(TESSERACT_FILES)
+        return page
       }
       if (paddle) {
         const page = await paddle.paddleOcrPage({ blob, pageNum }, { totalPages })
+        used(modelUse(OCR_MODEL.variants.find((files) => files[0]!.backend === page.backend)!))
         if (
           page.confidence === null ||
           page.confidence >= paddle.PADDLE_FALLBACK_BELOW
@@ -111,10 +143,9 @@ export async function streamOcrPdf(
           `[ocr] page ${pageNum}: PaddleOCR confidence ${page.confidence.toFixed(3)} ` +
             `< ${paddle.PADDLE_FALLBACK_BELOW}, re-reading with Tesseract`,
         )
-        const reread = await (await tesseract()).tesseractOcrPage(
-          { blob, pageNum },
-          { totalPages },
-        )
+        const { tesseractOcrPage, TESSERACT_FILES } = await tesseract()
+        const reread = await tesseractOcrPage({ blob, pageNum }, { totalPages })
+        used(TESSERACT_FILES)
         // Paddle's confident lines (numbers, emails, codes) that Tesseract
         // skipped stay in the page's text: a phone number in a field of its
         // own was lost this way (3 Dec 2026).
@@ -129,8 +160,8 @@ export async function streamOcrPdf(
       throw new Error(`[ocr] no OCR engine for "${engine}"`)
     }
 
-    let totalChars = 0
     let pageCount = Infinity
+    let pagesRead = 0
 
     for (let pageNum = 1; pageNum <= Math.min(maxPages, pageCount); pageNum++) {
       const rendered = await compute<'pdfPageAt'>({
@@ -154,11 +185,12 @@ export async function streamOcrPdf(
           pageNum,
           Math.min(maxPages, pageCount),
         )
+        pagesRead++
         if (text) {
           totalChars += text.length
           // Awaited so a slow save throttles the next render rather than
           // letting rendered pages pile up behind it.
-          await onPage({ pageNum, text })
+          await onPage({ pageNum, text, models: [...models] })
         }
       } catch (err) {
         // One unreadable page must not discard the pages already saved —
@@ -180,12 +212,12 @@ export async function streamOcrPdf(
     console.info(
       `[ocr] streaming done — ${totalChars} chars from "${file.name}"`
     )
-    return totalChars
+    return { characters: totalChars, complete: pagesRead === pageCount, models }
   } catch (err) {
     console.error('[ocr] streaming pdf fallback failed', file.name, err)
     reportDegraded('ocr', classifyDegradation(err))
     reportOcrProgress(file.name, null)
-    return 0
+    return { characters: totalChars, complete: false, models }
   }
 }
 

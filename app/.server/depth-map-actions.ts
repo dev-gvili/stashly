@@ -19,7 +19,8 @@ import { depthColorKey, depthMapKey, parseDepthKey } from '@/utils/depth-map'
 // The Parallax feature's depth map (an 8-bit grey PNG, nearest = white) is
 // saved as `depth/{itemId}.png` in the bucket holding the item's file, with a
 // colour copy of the whole photo as `depth/{itemId}.webp` for the gallery's
-// sway. No table records them: the keys are derived from the item id, whether
+// sway. Nothing reads them from a table (their
+// `DerivedArtifact` row only says what made them): the keys are derived from the item id, whether
 // one item has a map is one `HeadObject`, and the gallery lists the `depth/`
 // prefix once per bucket. Permanent delete removes it with the item
 // (`deleteFromTrash`), and the orphan sweep keeps it while the item exists

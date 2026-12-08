@@ -5,7 +5,10 @@
 import { fetchScanText } from '@/ai/features/tripwire/api'
 import type { AiFeatureResult, AiFeatureRun } from '../../feature'
 import { modelProgress, runHints } from '../../model-progress'
+import { modelUse, recordResult, type AiModelUse } from '../../results'
+import { narrationAudioKey, narrationMetaKey } from '@/utils/narration'
 import { textFromChunks } from '@/utils/echo-text'
+import { ECHO_BLUE, ECHO_RENIKUD } from './models'
 import { echoStore } from './store'
 
 export const ECHO_FEATURE_ID = 'echo'
@@ -25,6 +28,11 @@ export function echoHint(data: unknown): string | null {
   if (d.saved === 'saved') return 'Narration saved'
   if (d.saved === 'view-only') return 'Plays in this tab only (view access)'
   return 'Narration not saved'
+}
+
+/** The files behind a narration: BlueV3, and RenikudPlus for Hebrew. */
+export function echoModels(lang: 'he' | 'en'): AiModelUse[] {
+  return modelUse([...Object.values(ECHO_BLUE), ...(lang === 'he' ? [ECHO_RENIKUD] : [])])
 }
 
 export async function runEcho(run: AiFeatureRun): Promise<AiFeatureResult> {
@@ -47,6 +55,10 @@ export async function runEcho(run: AiFeatureRun): Promise<AiFeatureResult> {
     const audio = await encodeNarration(narration)
     const saved = await saveNarration(itemId, narration, signal, audio)
     echoStore.publish({ itemId, source: 'made', audioUrl: URL.createObjectURL(audio), meta: narrationMeta(narration), saved })
+    if (saved === 'saved') {
+      const s3Keys = [narrationAudioKey(itemId), narrationMetaKey(itemId)]
+      await recordResult({ itemId, featureId: 'echo', models: echoModels(narration.lang), s3Keys }, signal)
+    }
     return { outcome: 'read', data: { kind: 'read', saved, sentences: narration.segments.length } satisfies EchoData }
   } finally {
     modelProgress.clear(ECHO_FEATURE_ID)

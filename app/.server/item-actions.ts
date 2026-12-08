@@ -1122,7 +1122,7 @@ async function deleteFromTrash(ids: string[], userId: string) {
       JOIN "Item" i ON i."id" = f."itemId"
       WHERE i."category" = 'image'
       UNION
-      -- Echo's saved narration (narration/{itemId}.ogg + .json) has no row
+      -- Echo's saved narration (narration/{itemId}.ogg + .json) may have no row
       -- either: every document Echo can read gets its keys, beside its file.
       SELECT f."bucket", NULL::text, f."itemId", 'narration'
       FROM "File" f JOIN "Subtree" s ON f."itemId" = s."id"

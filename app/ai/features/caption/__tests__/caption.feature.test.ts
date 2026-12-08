@@ -34,6 +34,7 @@ function setup(overrides: Partial<CaptionDeps> = {}) {
     caption: vi.fn(async () => captioned('A boy sitting on a rock.')),
     save: vi.fn(async (): Promise<SaveCaptionResult> => ({ saved: true, description: null, chunks: [] })),
     retry: { retries: 2, delayMs: 0 },
+    recordEmpty: vi.fn(async () => {}),
     ...overrides,
   }
   return { run, deps, chunks }
@@ -84,12 +85,14 @@ describe('runCaption', () => {
     })
     expect(await runCaption(run, deps)).toEqual({ outcome: 'skipped' })
     expect(deps.save).not.toHaveBeenCalled()
+    expect(deps.recordEmpty).not.toHaveBeenCalled()
   })
 
-  it('ends skipped when the model said too little to keep', async () => {
+  it('ends skipped, and records the run, when the model said too little to keep', async () => {
     const { run, deps } = setup({ caption: vi.fn(async () => captioned(null)) })
     expect(await runCaption(run, deps)).toEqual({ outcome: 'skipped' })
     expect(deps.save).not.toHaveBeenCalled()
+    expect(deps.recordEmpty).toHaveBeenCalledExactlyOnceWith('i1', run.signal)
   })
 
   it('retries the save twice, then succeeds', async () => {

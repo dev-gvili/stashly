@@ -4,6 +4,7 @@
  * `runOcr` with the OCR engine and the server stubbed.
  */
 import { describe, expect, it, vi } from 'vitest'
+import type { AiModelUse } from '../../../results'
 import type { AiFeatureRun } from '../../../feature'
 import { ocrFeature } from '../index'
 import { runOcr, type OcrDeps } from '../run'
@@ -11,6 +12,8 @@ import { runOcr, type OcrDeps } from '../run'
 const pdf = () => new File(['x'], 'scan.pdf', { type: 'application/pdf' })
 
 type Page = { pageNum: number; text: string }
+
+const models: AiModelUse[] = [{ repo: 'o/rec', revision: 'a'.repeat(40), file: 'inference.onnx', dtype: 'fp32', backend: 'webgpu' }]
 
 function setup(pages: Page[], overrides: Partial<OcrDeps> = {}, signal = new AbortController().signal) {
   const chunks: unknown[] = []
@@ -26,14 +29,15 @@ function setup(pages: Page[], overrides: Partial<OcrDeps> = {}, signal = new Abo
     streamPdf: vi.fn(async (_file, onPage) => {
       let characters = 0
       for (const page of pages) {
-        await onPage(page)
+        await onPage({ ...page, models })
         characters += page.text.length
       }
-      return characters
+      return { characters, complete: true, models }
     }),
     save: vi.fn(async (input) => ({ chunks: [{ id: `c${input.pageNum}`, content: input.text }] })),
     retry: { retries: 2, delayMs: 0 },
     onPageLost: vi.fn(),
+    recordComplete: vi.fn(async () => {}),
     ...overrides,
   }
   return { run, deps, chunks }
@@ -63,9 +67,35 @@ describe('runOcr', () => {
       outcome: 'transcribed',
       data: { characters: 21, pagesSaved: 2, pagesLost: 0 },
     })
-    expect(deps.save).toHaveBeenNthCalledWith(1, { itemId: 'i1', pageNum: 1, text: 'first page' }, run.signal)
-    expect(deps.save).toHaveBeenNthCalledWith(2, { itemId: 'i1', pageNum: 2, text: 'second page' }, run.signal)
+    expect(deps.save).toHaveBeenNthCalledWith(1, { itemId: 'i1', pageNum: 1, text: 'first page', models }, run.signal)
+    expect(deps.save).toHaveBeenNthCalledWith(2, { itemId: 'i1', pageNum: 2, text: 'second page', models }, run.signal)
     expect(chunks).toEqual([[{ id: 'c1', content: 'first page' }], [{ id: 'c2', content: 'second page' }]])
+  })
+
+  it('records the document as fully read, once, after the last page', async () => {
+    const { run, deps } = setup(pages)
+    await runOcr(run, deps)
+    expect(deps.recordComplete).toHaveBeenCalledExactlyOnceWith('i1', models, run.signal)
+  })
+
+  it('records a scan with no text in it too, so it is not read again', async () => {
+    const { run, deps } = setup([])
+    await runOcr(run, deps)
+    expect(deps.recordComplete).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the document partial when a page was unread, lost or the run stopped', async () => {
+    const unread = setup(pages, { streamPdf: vi.fn(async () => ({ characters: 0, complete: false, models })) })
+    await runOcr(unread.run, unread.deps)
+    expect(unread.deps.recordComplete).not.toHaveBeenCalled()
+
+    const lost = setup(pages, { save: vi.fn().mockRejectedValue(new Error('500')) })
+    await runOcr(lost.run, lost.deps)
+    expect(lost.deps.recordComplete).not.toHaveBeenCalled()
+
+    const stopped = setup(pages, {}, AbortSignal.abort())
+    await runOcr(stopped.run, stopped.deps)
+    expect(stopped.deps.recordComplete).not.toHaveBeenCalled()
   })
 
   it('hands out nothing for a page the server cut no passages from', async () => {

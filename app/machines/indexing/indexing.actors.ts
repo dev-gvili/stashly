@@ -21,6 +21,8 @@ import {
   buildMediaMetadataFormData,
   type MediaMetadata,
 } from '@/utils/media-metadata'
+import { captionMadeBy } from '@/ai/features/caption/api'
+import { madeBy, recordResult } from '@/ai/results'
 import type { CaptionResult } from '@/workers/caption.ai'
 import type { SearchChunkDraft } from './indexing.types'
 
@@ -123,7 +125,8 @@ export const transcribeScannedPdf = fromPromise<
 >(async ({ input, signal }) => {
   const { streamOcrPdf } = await import('@/utils/thumbnail-ocr')
 
-  return streamOcrPdf(input.file, async (page) => {
+  let lost = 0
+  const result = await streamOcrPdf(input.file, async (page) => {
     if (signal.aborted) return
 
     const body = new FormData()
@@ -131,8 +134,12 @@ export const transcribeScannedPdf = fromPromise<
     body.append('itemId', input.itemId)
     body.append('pageNum', String(page.pageNum))
     body.append('text', page.text)
+    body.append('madeBy', JSON.stringify(madeBy('ocr', page.models)))
     const res = await fetch('/api/items', { method: 'POST', body, signal })
-    if (!res.ok) return
+    if (!res.ok) {
+      lost++
+      return
+    }
 
     const data = (await res.json().catch(() => null)) as {
       chunks?: SearchChunkDraft[]
@@ -140,6 +147,10 @@ export const transcribeScannedPdf = fromPromise<
     const chunks = data?.chunks ?? []
     if (chunks.length > 0) input.onPageChunks(chunks)
   })
+  if (result.complete && lost === 0 && !signal.aborted) {
+    await recordResult({ itemId: input.itemId, featureId: 'ocr', models: result.models }, signal)
+  }
+  return result.characters
 })
 
 /**
@@ -176,6 +187,7 @@ export const saveCaptionToServer = fromPromise<
   body.append('itemId', input.itemId)
   body.append('caption', input.caption)
   if (input.durationMs !== null) body.append('durationMs', String(Math.round(input.durationMs)))
+  body.append('madeBy', captionMadeBy())
   const res = await fetch('/api/items', { method: 'POST', body, signal })
   if (!res.ok) throw new Error(`save caption failed: ${res.status}`)
   const data = (await res.json().catch(() => null)) as {

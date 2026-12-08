@@ -2,9 +2,10 @@ import type { AiPriority } from '@/workers/ai-queue'
 import type { DepthResult } from '@/workers/depth.ai'
 import type { AiFeatureResult, AiFeatureRun } from '../../feature'
 import { modelProgress, parseDownloadProgress } from '../../model-progress'
+import { modelUse, recordResult } from '../../results'
 import { SERVER_WRITE_RETRY, retryAsync } from '../../retry'
 import { fitLongEdge } from '@/utils/caption-text'
-import { DEPTH_COLOR_LONG_EDGE } from '@/utils/depth-map'
+import { DEPTH_COLOR_LONG_EDGE, PARALLAX_MODEL, depthColorKey, depthMapKey } from '@/utils/depth-map'
 
 /** The feature's id, which its button reads the model progress under. */
 export const PARALLAX_FEATURE_ID = 'parallax'
@@ -30,6 +31,8 @@ export interface ParallaxDeps {
     files: { png: Blob; color: Blob | null },
     signal: AbortSignal
   ) => Promise<DepthSaveOutcome>
+  /** Records the saved map, with the objects it is in. */
+  record: (itemId: string, s3Keys: string[], signal: AbortSignal) => Promise<void>
 }
 
 export const defaultDeps: ParallaxDeps = {
@@ -37,6 +40,8 @@ export const defaultDeps: ParallaxDeps = {
   estimate: async (file, options) => (await import('@/workers/depth.ai')).estimateDepth(file, options),
   colorCopy: makeColorCopy,
   save: saveDepthMap,
+  record: (itemId, s3Keys, signal) =>
+    recordResult({ itemId, featureId: 'parallax', models: modelUse(PARALLAX_MODEL.variants[0]!), s3Keys }, signal),
 }
 
 /**
@@ -164,6 +169,9 @@ export async function runParallax(
     return null
   })
   const saved = await deps.save(itemId, { png: result.png, color }, signal)
+  if (saved === 'saved') {
+    await deps.record(itemId, color ? [depthMapKey(itemId), depthColorKey(itemId)] : [depthMapKey(itemId)], signal)
+  }
   return {
     outcome: 'estimated',
     data: {

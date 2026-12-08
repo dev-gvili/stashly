@@ -20,6 +20,7 @@
  * 2026), and a search would wait behind it. The worker is also ended after a
  * minute without a page.
  */
+import { detectAiDevice } from '@/ai/capabilities'
 import { OCR_MODEL } from '@/ai/features/ocr/models'
 import type { AiBackend } from '@/ai/models'
 import { createDebouncer } from '@/utils/debounce'
@@ -172,10 +173,10 @@ function runOnCpu<T>(job: (backend: AiBackend) => Promise<T>): Promise<T> {
   return turn
 }
 
-/** Runs `job` on the GPU, and on the CPU once the GPU is lost. */
+/** Runs `job` on the GPU, or on the CPU without WebGPU or once the GPU is lost. */
 async function runJob<T>(job: (backend: AiBackend) => Promise<T>): Promise<T> {
   try {
-    const onGpu = gpuLost ? null : await runOnGpu(job)
+    const onGpu = gpuLost || !(await detectAiDevice()).webgpu ? null : await runOnGpu(job)
     return onGpu ? onGpu.result : await runOnCpu(job)
   } finally {
     lastUsedAt = Date.now()
@@ -212,7 +213,7 @@ function describe(page: PaddlePage, timing: PageTiming): string {
  * Reads one rendered page, as its own job.
  *
  * @param page - The page render (from the compute worker's `pdfPageAt`).
- * @returns The page text in reading order, its confidence and line count.
+ * @returns The page text in reading order, its confidence and line count, and where it ran.
  *
  * @example
  * const { text, confidence } = await paddleOcrPage({ blob, pageNum: 1 }, { totalPages: 3 })
@@ -220,7 +221,7 @@ function describe(page: PaddlePage, timing: PageTiming): string {
 export function paddleOcrPage(
   page: { blob: Blob; pageNum: number },
   options: { totalPages?: number } = {},
-): Promise<PaddlePage> {
+): Promise<PaddlePage & { backend: AiBackend }> {
   return runJob(async (backend) => {
     const startedAt = performance.now()
     const reply = await request({ type: 'read', blob: page.blob }, backend)
@@ -230,6 +231,6 @@ export function paddleOcrPage(
       `[ocr] paddle page ${page.pageNum}${options.totalPages ? `/${options.totalPages}` : ''} ` +
         `in ${Math.round(performance.now() - startedAt)}ms: ${describe(reply.page, reply.timing)}`,
     )
-    return reply.page
+    return { ...reply.page, backend }
   })
 }

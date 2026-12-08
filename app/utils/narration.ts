@@ -2,7 +2,7 @@
  * Where Echo keeps a saved narration, and what its sidecar says. Shared by the
  * browser (writes), the server (signs, reads, deletes) and the orphan sweep.
  *
- * Two objects in the bucket of the item's file, no table, like Parallax's
+ * Two objects in the bucket of the item's file, not read from a table, like Parallax's
  * depth maps: `narration/{itemId}.ogg` (Ogg Opus) and `narration/{itemId}.json`
  * (`NarrationMeta`). The JSON is written last, so its presence means the audio
  * beside it is complete.

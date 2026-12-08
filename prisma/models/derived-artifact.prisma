@@ -1,0 +1,27 @@
+/// One result an AI feature made for an item, and the model files that made it
+/// (docs/local-ai-features.md, Foundations step 5). The result itself stays
+/// where it is: the description, the search passages, the Tripwire scan, or
+/// objects in the item's bucket. A row also says the feature has run, so an
+/// item without one is still to be processed.
+model DerivedArtifact {
+  id            String   @id
+  itemId        String
+  item          Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// AiFeature.id: caption | ocr | tripwire | parallax | echo
+  featureId     String
+  /// The version of the feature's output. Raising it in the code marks older
+  /// results for a new run.
+  schemaVersion Int
+  /// complete | partial | unknown (made before this table, so nothing says
+  /// whether the run finished). A run that found nothing is complete.
+  status        String
+  /// The weight files that ran, as [{ repo, revision, file, dtype, backend }].
+  /// [] when no model ran. Null when it wasn't recorded, never a guess.
+  models        Json?
+  /// Objects this result saved in the bucket of the item's file.
+  s3Keys        String[] @default([])
+  /// When this result was made. A new run replaces the row.
+  createdAt     DateTime @default(now())
+
+  @@unique([itemId, featureId])
+}

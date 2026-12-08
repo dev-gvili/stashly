@@ -27,13 +27,15 @@
  * of an upload to change nothing on screen.
  *
  * `save_sensitive_scan` stores Tripwire findings, which only the share dialog
- * reads, through its own request.
+ * reads, through its own request. `record_ai_result` notes which model made a
+ * result, which no page shows.
  */
 const SEARCH_INDEX_INTENTS: ReadonlySet<string> = new Set([
   'save_ocr_page',
   'save_search_chunk_embeddings',
   'save_image_caption',
   'save_sensitive_scan',
+  'record_ai_result',
 ])
 
 /**

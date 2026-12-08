@@ -1,4 +1,6 @@
+import type { MadeBy } from '@/ai/results'
 import { prisma } from '@/services/db'
+import { artifactUpsert, madeByColumns } from '@/services/derived-artifact-actions'
 import { track } from '@/services/vinktar'
 import {
   signThumbnails,
@@ -362,6 +364,8 @@ export async function appendSearchPage(
     itemId: string
     pageNum: number
     text: string
+    /** The model files the run has used so far. */
+    madeBy?: MadeBy
   },
 ): Promise<{ id: string; ord: number; content: string }[]> {
   const { itemId, pageNum } = params
@@ -423,9 +427,15 @@ export async function appendSearchPage(
   if (rows.length === 0) return []
 
   // The item's text grew, so a Tripwire scan of it no longer covers all of it.
+  // OCR counts as partial until the browser says the run reached the end
+  // (`recordAiResult`), so a tab closed half-way leaves it so.
   await prisma.$transaction([
     prisma.searchChunk.createMany({ data: rows }),
     prisma.sensitiveScan.deleteMany({ where: { itemId } }),
+    prisma.derivedArtifact.deleteMany({ where: { itemId, featureId: 'tripwire' } }),
+    prisma.derivedArtifact.upsert(
+      artifactUpsert({ itemId, featureId: 'ocr', status: 'partial', ...madeByColumns(params.madeBy) })
+    ),
   ])
 
   track(
@@ -477,7 +487,7 @@ export const IMAGE_CAPTION_SECTION = 'AI description'
  */
 export async function saveImageCaption(
   userId: string,
-  params: { itemId: string; caption: string; durationMs?: number },
+  params: { itemId: string; caption: string; durationMs?: number; madeBy?: MadeBy },
 ): Promise<{
   saved: boolean
   description: string | null
@@ -521,6 +531,10 @@ export async function saveImageCaption(
     if (rows.length > 0) await tx.searchChunk.createMany({ data: rows })
     // The text a Tripwire scan read has changed: drop the scan with its findings.
     await tx.sensitiveScan.deleteMany({ where: { itemId } })
+    await tx.derivedArtifact.deleteMany({ where: { itemId, featureId: 'tripwire' } })
+    await tx.derivedArtifact.upsert(
+      artifactUpsert({ itemId, featureId: 'caption', status: 'complete', ...madeByColumns(params.madeBy) })
+    )
 
     const existing = await tx.search.findUnique({ where: { itemId }, select: { content: true } })
     if (!existing) {
@@ -1080,6 +1094,8 @@ export async function upsertSearchChunks(
     prisma.searchChunk.createMany({ data: rows }),
     // Finding offsets point into the old chunks: drop the Tripwire scan too.
     prisma.sensitiveScan.deleteMany({ where: { itemId } }),
+    // OCR's pages were among the chunks just deleted.
+    prisma.derivedArtifact.deleteMany({ where: { itemId, featureId: { in: ['tripwire', 'ocr'] } } }),
   ])
 
   return rows.map((r) => ({ id: r.id, ord: r.ord, content: r.content }))

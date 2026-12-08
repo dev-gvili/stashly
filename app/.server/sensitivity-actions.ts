@@ -8,6 +8,8 @@
  * is dropped whenever that text changes (search-actions.ts), so a stored scan
  * always describes the text that is there now.
  */
+import type { AiBackend, AiDtype } from '@/ai/models'
+import { artifactUpsert } from '@/services/derived-artifact-actions'
 import { prisma } from '@/services/db'
 import { track } from '@/services/vinktar'
 import { assertItemAccess } from '@/services/permission-actions'
@@ -24,7 +26,7 @@ export interface SaveSensitiveScanInput {
   chunksScanned: number
   detectorsVersion: number
   /** All three or none: the pinned model behind the model findings (AiModelSpec). */
-  model?: { repo: string; revision: string; file: string }
+  model?: { repo: string; revision: string; file: string; dtype?: AiDtype; backend?: AiBackend }
   /**
    * The version of the text that was scanned, as `getSensitiveScanText` (or
    * `getSensitiveScan`) reported it; null when the item had no chunks. The
@@ -129,6 +131,15 @@ export async function saveSensitiveScan(
         },
       },
     })
+    await tx.derivedArtifact.upsert(
+      artifactUpsert({
+        itemId,
+        featureId: 'tripwire',
+        status: input.status,
+        schemaVersion: input.detectorsVersion,
+        models: input.model ? [{ ...input.model }] : [],
+      })
+    )
   })
 
   // After the commit, so a refused or rolled-back save is never counted.

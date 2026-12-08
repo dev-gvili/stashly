@@ -112,6 +112,9 @@ model Item {
   searchChunks SearchChunk[]
   sensitiveScan SensitiveScan?
 
+  // AI results, one per feature
+  derivedArtifacts DerivedArtifact[]
+
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_name_trgm_idx")
   @@index([tags], type: Gin, map: "tags_gin_idx")
   @@index([createdAt, name], map: "search_cursor")

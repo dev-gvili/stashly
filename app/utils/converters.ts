@@ -866,6 +866,7 @@ export const StashlyPrefixMap = {
   AuditLog: 'aud',
   CollectionMember: 'cm',
   Comment: 'cmt',
+  DerivedArtifact: 'dart',
   Drive: 'drv',
   File: 'file',
   Folder: 'fld',

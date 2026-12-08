@@ -161,7 +161,7 @@ describe('create_upload_item', () => {
   // The page inserts this row instead of reloading the folder (item 45). It is
   // the listing's card row, sent as JSON, so its BigInt sizes become numbers.
   it('answers with the card row the folder listing would show', async () => {
-    const result = (await respond(upload())) as { data: { success: boolean; item: Record<string, unknown> } }
+    const result = (await respond(upload())) as unknown as { data: { success: boolean; item: Record<string, unknown> } }
     expect(getCardItems).toHaveBeenCalledWith('usr_me', ['item_new'])
     expect(result.data.success).toBe(true)
     expect(result.data.item).toMatchObject({

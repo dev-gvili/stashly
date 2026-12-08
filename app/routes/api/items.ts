@@ -2,6 +2,7 @@ import { cardItemOutput, itemsApiRouteInput } from '@/schemas/api.schemas'
 import { authMiddleware } from '@/services/middleware/auth'
 import { sessionContext } from '@/services/middleware/context'
 import { track } from '@/services/vinktar'
+import { recordAiResult } from '@/services/derived-artifact-actions'
 import { log } from '@/services/log'
 import { headUploadedObject } from '@/services/s3'
 import {
@@ -473,6 +474,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           itemId: parsedData.itemId,
           pageNum: parsedData.pageNum,
           text: parsedData.text,
+          madeBy: parsedData.madeBy,
         })
         return data({ success: true, chunks })
       } catch (e) {
@@ -500,12 +502,30 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           detectorsVersion: parsedData.detectorsVersion,
           model:
             modelRepo && modelRevision && modelFile
-              ? { repo: modelRepo, revision: modelRevision, file: modelFile }
+              ? {
+                  repo: modelRepo,
+                  revision: modelRevision,
+                  file: modelFile,
+                  dtype: parsedData.modelDtype,
+                  backend: parsedData.modelBackend,
+                }
               : undefined,
           textVersion: parsedData.textVersion ?? null,
           findings: parsedData.findings,
         })
         return data({ success: true, ...result })
+      } catch (e) {
+        const err = toErrorInfo(e)
+        return data(
+          { success: false, error: err.message },
+          { status: err.status ?? 500 }
+        )
+      }
+    }
+    case 'record_ai_result': {
+      try {
+        await recordAiResult(user.id, parsedData)
+        return data({ success: true })
       } catch (e) {
         const err = toErrorInfo(e)
         return data(
@@ -520,6 +540,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           itemId: parsedData.itemId,
           caption: parsedData.caption,
           durationMs: parsedData.durationMs,
+          madeBy: parsedData.madeBy,
         })
         return data({ success: true, ...result })
       } catch (e) {

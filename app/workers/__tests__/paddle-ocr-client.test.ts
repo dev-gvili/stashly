@@ -84,6 +84,8 @@ class FakePaddleWorker {
 }
 
 vi.stubGlobal('Worker', FakePaddleWorker)
+const stubGpu = (adapter: object | null) =>
+  vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => adapter } })
 
 type Client = typeof import('../paddle-ocr.ai')
 let paddleOcrPage: Client['paddleOcrPage']
@@ -96,6 +98,7 @@ const page = (pageNum: number) => ({ blob: new Blob(['png']), pageNum })
 // A fresh client each time: a lost GPU is remembered for the life of the tab.
 beforeEach(async () => {
   vi.resetModules()
+  stubGpu({ features: new Set(), limits: {} })
   ;({ paddleOcrPage, preloadPaddleOcr, PADDLE_IDLE_RELEASE_MS: idleMs } = await import('../paddle-ocr.ai'))
   ;({ enqueue } = await import('../ai-queue'))
   record.cpuHold = null
@@ -116,6 +119,7 @@ describe('paddleOcrPage', () => {
       confidence: 0.99,
       lines: 1,
       readLines: [{ text: 'Quarterly storage audit', confidence: 0.99 }],
+      backend: 'webgpu',
     })
     expect(record.requests).toEqual(['load', 'read', 'read'])
     expect(record.started - before).toBeLessThanOrEqual(1)
@@ -131,6 +135,12 @@ describe('paddleOcrPage', () => {
     expect(record.backends).toEqual(['webgpu', 'wasm', 'wasm'])
     expect(record.terminated).toBe(terminated + 1)
     expect(record.started).toBe(started + 1)
+  })
+
+  it('reads on the CPU, and says so, in a browser without a GPU adapter', async () => {
+    stubGpu(null)
+    expect((await paddleOcrPage(page(1))).backend).toBe('wasm')
+    expect(record.backends).toEqual(['wasm'])
   })
 
   it('leaves the GPU queue free while a page is read on the CPU', async () => {
