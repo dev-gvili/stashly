@@ -19,7 +19,7 @@ import type { StoredNarration } from '@/types/stash.types'
 import { Badge } from '@/ui/badge'
 import { Button } from '@/ui/button'
 import { narrationFileName } from '@/utils/narration'
-import { formatClock, highlightSegment, segmentAt } from '@/utils/narration-playback'
+import { audioErrorAction, formatClock, highlightSegment, narrationKey, resumePosition, segmentAt } from '@/utils/narration-playback'
 import { cn } from '@/utils/styles'
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent } from 'react'
 
@@ -92,6 +92,8 @@ export function NarrationPlayer({
   const [ended, setEnded] = useState(false)
   const [failed, setFailed] = useState(false)
   const refreshed = useRef(false)
+  /** Where playback was when a link was swapped, to continue from there once the new audio loads. */
+  const resume = useRef<{ time: number; playing: boolean } | null>(null)
 
   const segments = narration?.meta.segments ?? []
   const current = segmentAt(segments, time)
@@ -102,17 +104,19 @@ export function NarrationPlayer({
   }, [itemId, current, playing, time, ended])
   useEffect(() => () => echoStore.setPlaying(itemId, null), [itemId])
 
-  // A new narration (made again, or another voice) starts from the beginning.
+  // A new narration (made again, or another voice) starts from the beginning. A new signed link for the same one does not.
+  const key = narration ? narrationKey(narration) : null
   useEffect(() => {
     setPlaying(false)
     setEnded(false)
     setFailed(false)
     refreshed.current = false
+    resume.current = null
     setTime(0)
     setDuration(narration?.meta.duration ?? 0)
     // One just made with Listen is shown even if the last one was put away.
     if (narration?.source === 'made') setMinimized(false)
-  }, [narration?.audioUrl])
+  }, [key])
 
   if (!narration) return null
 
@@ -127,10 +131,12 @@ export function NarrationPlayer({
     setEnded(false)
     setTime(seconds)
   }
-  // An expired signed link: ask for new ones once, then say so rather than staying silent.
+  // An expired signed link: ask for new ones once and carry on from the same place; if that fails too, say so.
   const onAudioError = () => {
-    if (narration.source !== 'saved' || refreshed.current) return setFailed(true)
+    if (audioErrorAction(narration.source, refreshed.current) === 'fail') return setFailed(true)
     refreshed.current = true
+    const el = audio.current
+    resume.current = { time: resumePosition(el?.currentTime ?? time, duration), playing: playing || (el ? !el.paused && !el.ended : false) }
     void fetch(`/api/narration/${itemId}?intent=stored`)
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`narration answered ${response.status}`))))
       .then((body: { narration: StoredNarration | null }) => {
@@ -138,6 +144,16 @@ export function NarrationPlayer({
         echoStore.refreshSaved(itemId, { audioUrl: body.narration.audioUrl, downloadUrl: body.narration.downloadUrl })
       })
       .catch(() => setFailed(true))
+  }
+  // The new link has loaded: continue where the old one stopped.
+  const onMetadata = (el: HTMLAudioElement) => {
+    if (Number.isFinite(el.duration)) setDuration(el.duration)
+    const point = resume.current
+    if (!point) return
+    resume.current = null
+    el.currentTime = resumePosition(point.time, el.duration)
+    setTime(el.currentTime)
+    if (point.playing) void el.play()
   }
 
   const sentence = current !== null ? segments[current]?.text : segments[0]?.text
@@ -161,7 +177,7 @@ export function NarrationPlayer({
         }}
         onError={onAudioError}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => onMetadata(e.currentTarget)}
         className="hidden"
       />
       {minimized ? (

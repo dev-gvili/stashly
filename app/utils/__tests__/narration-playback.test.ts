@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autoScrollPaused, coveredByCard, findSentence, formatClock, highlightSegment, occurrenceBefore, scrollDelta, segmentAt } from '../narration-playback'
+import { audioErrorAction, autoScrollPaused, coveredByCard, narrationKey, resumePosition, findSentence, formatClock, highlightSegment, occurrenceBefore, scrollDelta, segmentAt } from '../narration-playback'
 
 const segments = [
   { start: 0, end: 4.6 },
@@ -130,5 +130,47 @@ describe('coveredByCard', () => {
   it('is zero without a card or when the card is below the view', () => {
     expect(coveredByCard({ top: 0, bottom: 500 }, null)).toBe(0)
     expect(coveredByCard({ top: 0, bottom: 500 }, { top: 700 })).toBe(0)
+  })
+})
+
+describe('findSentence — rows that share a first cell', () => {
+  // Four tables all open with a "Page" cell; only the whole row says which one is being read.
+  const nodes = ['Page', 'What it covers', 'a.md', 'Docs', 'Page', 'What it is', 'b.md', 'Notes']
+  it('matches the whole row, not just its first cell', () => {
+    expect(findSentence(nodes, 'Page, What it is.')?.start).toEqual({ node: 4, offset: 0 })
+    expect(findSentence(nodes, 'Page, What it covers.')?.start).toEqual({ node: 0, offset: 0 })
+  })
+  it('finds nothing when no row has those cells', () => {
+    expect(findSentence(nodes, 'Page, What it never says.')).toBeNull()
+  })
+})
+
+describe('narrationKey', () => {
+  const n = (audioUrl: string) => ({ source: 'saved' as const, audioUrl, meta: { createdAt: '2026-12-07T10:00:00Z', voice: 'noa' } })
+  it('does not change when the same narration is signed again', () => {
+    expect(narrationKey(n('https://s3/a?sig=1'))).toBe(narrationKey(n('https://s3/a?sig=2')))
+  })
+  it('changes for another narration or voice', () => {
+    expect(narrationKey({ ...n('x'), meta: { createdAt: '2026-12-08T10:00:00Z', voice: 'noa' } })).not.toBe(narrationKey(n('x')))
+    expect(narrationKey({ ...n('x'), meta: { createdAt: '2026-12-07T10:00:00Z', voice: 'adam' } })).not.toBe(narrationKey(n('x')))
+  })
+})
+
+describe('audioErrorAction', () => {
+  it('asks for a fresh link once for a saved narration, then reports the failure', () => {
+    expect(audioErrorAction('saved', false)).toBe('refresh')
+    expect(audioErrorAction('saved', true)).toBe('fail')
+  })
+  it('reports the failure at once for a narration made in this tab', () => {
+    expect(audioErrorAction('made', false)).toBe('fail')
+  })
+})
+
+describe('resumePosition', () => {
+  it('keeps the place across a new link, kept inside the audio', () => {
+    expect(resumePosition(42.5, 100)).toBe(42.5)
+    expect(resumePosition(120, 100)).toBe(100)
+    expect(resumePosition(-1, 100)).toBe(0)
+    expect(resumePosition(Number.NaN, 100)).toBe(0)
   })
 })
