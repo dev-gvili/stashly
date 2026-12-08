@@ -7,7 +7,7 @@
 import path from 'node:path'
 import type { Browser } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { TEST_USER_ID } from './constants'
+import { TEST_USER_ID, WORKER_INDEX } from './constants'
 
 const PAGES = [
   { route: 'favorites', title: 'No favorites yet' },
@@ -29,7 +29,8 @@ async function titleY(
 ) {
   const context = await browser.newContext({
     ...options,
-    storageState: path.join(process.cwd(), 'tests/e2e/.auth', 'session.json'),
+    // The session of the worker running this, whose user `TEST_USER_ID` is.
+    storageState: path.join(process.cwd(), 'tests/e2e/.auth', WORKER_INDEX === 0 ? 'session.json' : `session-${WORKER_INDEX}.json`),
     javaScriptEnabled: hydrated,
   })
   const page = await context.newPage()
