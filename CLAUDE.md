@@ -120,9 +120,9 @@ pnpm test:e2e:ui  # Run E2E tests with Playwright UI
 
 ## Testing Discipline
 
-**Every test, check and verification is real (mandatory, owner's rule 9 Dec 2026).** Use real files, a real upload, the real service, the real process and the real flow, for browser checks and probes as much as test files. No mocks, no hand-built inputs shaped like a library's output, no simulated stand-ins. Test every file type a feature claims to handle. When a real run is impossible, say which part was not real and why, and don't report it as verified.
+**Every test, check and verification is real (mandatory, owner's rule 9 Dec 2026, for everything: no exceptions).** Use real files, a real upload, the real service, the real process and the real flow, for browser checks and probes as much as test files. No mocks, no hand-built inputs shaped like a library's output, no simulated stand-ins. Test every file type a feature claims to handle. When a real run is impossible, say which part was not real and why, and don't report it as verified.
 
-Run targeted tests for the files you touched (single-test commands are in [Commands](#commands) above). Run the full suite at most once before shipping. If a test is flaky, report it and move on. Do NOT loop the full suite chasing flakes. Tests must never import real Stripe-dependent modules; mock them (stub `@/services/stripe` whole), because STRIPE_SECRET_KEY is blank in CI.
+Run targeted tests for the files you touched (single-test commands are in [Commands](#commands) above). Run the full suite at most once before shipping. If a test is flaky, report it and move on. Do NOT loop the full suite chasing flakes. Tests must never import real Stripe-dependent modules; mock them (stub `@/services/stripe` whole), because STRIPE_SECRET_KEY is blank in CI. That mock breaks the rule above; it stays only until a Stripe test-mode key is in CI.
 
 ## Performance & Measurement Work
 
