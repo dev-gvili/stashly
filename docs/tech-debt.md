@@ -30,7 +30,7 @@
 
 **Re-audit (8 Oct):** 109 commits since the audit. Item 14 is now resolved: `935a923` deleted the legacy thumbnail hooks (1,389 lines). Item 10 has its first fix: the Filter toggles are no longer nested inside the trigger (`eaf71e4`). The re-scan also found **7 new items (18–24)**. The most urgent is item 18: `/api/quota` lets any signed-in user set their own storage limit. Item 19 is next: the Stripe webhook acknowledges every event and saves nothing.
 
-**102 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov) · categories: Code 65, Architecture 24, Infrastructure 4, Test 6, Documentation 2, Dependency 1
+**104 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov; 1 added 2 Dec: 103 from the owner; 1 added 8 Dec: 104 from TASKS.md and the select-all phase 1 evidence) · categories: Code 65, Architecture 26, Infrastructure 4, Test 6, Documentation 2, Dependency 1
 
 **Status at 12 Nov 2026 (item 68):** 79 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 2 declined (15, 44) · 2 open from the audit (12, 13) · 6 new and open (19, 46, 57, 59, 84, 93; 19, 46 and 57 deferred by the owner). Item 68 resolved (`b2d3375`): a copy runs in 26 statements whatever its size, and the destination's ancestors are written once, in id order. 1,000 files 5.09 s → 0.35 s, 5,000 files 37.5 s → 1.8 s; the largest copy inside the 5 s timeout went from about 950 files to about 10,000.
 
@@ -1758,6 +1758,19 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
   - **A page-script model** (`tpendragon/ocr-runner-page-models` `script_crops.onnx`, Apache-2.0, 50–120 ms a page): Hebrew wins the scan's pages only by plurality (shares 0.20 and 0.29, under its own 0.35 vote), it scattered English code pages across Devanagari, Han and Hangul, and it never saw one or three Hebrew lines drawn onto an English page (Hebrew at most 0.13).
   - **Kept:** Paddle, then Tesseract below 0.89 with Paddle's confident lines merged in (`19589ff`). The 0.89 rule is the right signal for "Paddle couldn't read this page". The remaining gap is a Hebrew line on a page Paddle otherwise reads well; nothing measured closes it.
 
+### 104. Select-all can't reach rows that aren't loaded yet
+
+*Architecture debt · Impact 3 · Risk 2 · Effort 3 → **15** · est. 2–3 days · source: TASKS.md "Select-all, phase 3 onward" and `.claude/evidence/select-all-p1/`, added 8 Dec*
+
+- **Evidence:** a bulk action (trash, restore, delete, move, add to collection) takes the ids the page has loaded, so "select all" over a folder longer than one page acts on the loaded rows only. Phase 1 (23 Nov) pushed 5,000–25,000-row selections through the existing actions on a throwaway database, `stashly_p51`, and found five bugs on that path, each fixed with a red-first test:
+  - restore and permanent delete failed above 21,845 ids, because each id was one bind parameter, up to three uses per statement, against Postgres' 65,535 limit (25,000 answered `08P01`). Id lists are now one `= ANY($1::text[])` parameter (`9a0f34f`). Trash 25k 9,542 → 9,752 ms and restore 25k fail → 5,418 ms; delete 25k fail → 65,957 ms.
+  - a permanent delete rewrote the parent folder once per row: 20,000 files took 54.5 s (45–57 s across runs), 33.3 s of it in `update_size`. The statement-level `item_delete_rollup` writes each folder once: 10.9 s, the trigger 79 ms (`4aad7c4`).
+  - Trash entries were read back and written through the client: 3.2–3.6 s of a 6.5–7 s trash of 20,000 items. Two `INSERT … SELECT` statements: 1.1–1.2 s, a first trash 6.9–8.6 → 4.4–4.5 s (`1dff641`).
+  - `renameItem` checked no permission, so any signed-in user could rename any item whose id they knew. It now asserts write first (`62e5c6a`).
+  - `move_items`, `move_item` and `rename_item` answered a refusal with 200 `{ success: false }`. They now answer with the real status (`85417f5`, `60efb6f`).
+- **Fix:** phase 2, a server-side selection scope (`61429e2`), was reverted the same day as over-built (`d85856d`): it wrapped what the three loaders already write inline, and nothing called it. The next step is a simple design with no scope layer and no wrappers over the loaders, proposed to the owner before any code. Open questions: the caps (10,000 roots, 200 per page), add-to-collection for a select-all, the chevron icon.
+- **Status 2026-12-08: open**, waiting on that proposal. The five phase-1 fixes are on `main`. Leftover: drop `stashly_p51` (TASKS.md), a database change that waits for the owner's word.
+
 ## Changes since the audit
 
 These commits touched a register item, oldest first. Commits that don't touch any register item are left out, such as page size, the rename dialog, the search `ZodError`, and the Vite typegen watch.
@@ -1903,6 +1916,12 @@ These commits touched a register item, oldest first. Commits that don't touch an
 | 2026-11-22 | `0a9d9f2` | 95 | Pause cancels the parts in flight; a resumed file no longer sends parts past its end. 2 contract tests, real upload 57/57. |
 | 2026-11-22 | `9643ba9` | 96 | 12 part slots shared across files. Contract test; part median 157 → 5.8 s. |
 | 2026-11-22 | `e45dd99` | 98 | Untyped media files typed from their extension. 3 tests, real `.m4a` upload. |
+| 2026-11-23 | `9a0f34f` | 104 | Trash, restore and delete pass id lists as one array parameter; 25,000-id restore and delete no longer fail. Test with 22,000 ids, red first. |
+| 2026-11-23 | `4aad7c4` | 104 | `item_delete_rollup` writes each folder once on a permanent delete; 20,000 files 54.5 → 10.9 s. Recount test. |
+| 2026-11-23 | `1dff641` | 104 | Trash entries written in SQL; the step 3.2–3.6 → 1.1–1.2 s for 20,000 items. |
+| 2026-11-23 | `62e5c6a` | 104 | Rename requires write access on the item. Test. |
+| 2026-11-23 | `85417f5`, `60efb6f` | 104 | Refused move and rename answer their real status, not 200. Test. |
+| 2026-11-23 | `61429e2`, `d85856d` | 104 | Server-side selection scope added and reverted the same day as over-built. |
 
 ## Phased remediation plan
 
