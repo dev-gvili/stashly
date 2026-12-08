@@ -19,7 +19,7 @@ import type { StoredNarration } from '@/types/stash.types'
 import { Badge } from '@/ui/badge'
 import { Button } from '@/ui/button'
 import { narrationFileName } from '@/utils/narration'
-import { formatClock, segmentAt } from '@/utils/narration-playback'
+import { formatClock, highlightSegment, segmentAt } from '@/utils/narration-playback'
 import { cn } from '@/utils/styles'
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent } from 'react'
 
@@ -89,19 +89,25 @@ export function NarrationPlayer({
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [minimized, setMinimized] = useState(false)
+  const [ended, setEnded] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const refreshed = useRef(false)
 
   const segments = narration?.meta.segments ?? []
   const current = segmentAt(segments, time)
 
   // The stage highlights the sentence the player is on, while it plays or is paused mid-way.
   useEffect(() => {
-    echoStore.setPlaying(itemId, playing || time > 0 ? current : null)
-  }, [itemId, current, playing, time])
+    echoStore.setPlaying(itemId, highlightSegment({ segments, time, playing, ended }))
+  }, [itemId, current, playing, time, ended])
   useEffect(() => () => echoStore.setPlaying(itemId, null), [itemId])
 
   // A new narration (made again, or another voice) starts from the beginning.
   useEffect(() => {
     setPlaying(false)
+    setEnded(false)
+    setFailed(false)
+    refreshed.current = false
     setTime(0)
     setDuration(narration?.meta.duration ?? 0)
     // One just made with Listen is shown even if the last one was put away.
@@ -118,7 +124,20 @@ export function NarrationPlayer({
   }
   const seek = (seconds: number) => {
     if (audio.current) audio.current.currentTime = seconds
+    setEnded(false)
     setTime(seconds)
+  }
+  // An expired signed link: ask for new ones once, then say so rather than staying silent.
+  const onAudioError = () => {
+    if (narration.source !== 'saved' || refreshed.current) return setFailed(true)
+    refreshed.current = true
+    void fetch(`/api/narration/${itemId}?intent=stored`)
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`narration answered ${response.status}`))))
+      .then((body: { narration: StoredNarration | null }) => {
+        if (!body.narration) throw new Error('narration is gone')
+        echoStore.refreshSaved(itemId, { audioUrl: body.narration.audioUrl, downloadUrl: body.narration.downloadUrl })
+      })
+      .catch(() => setFailed(true))
   }
 
   const sentence = current !== null ? segments[current]?.text : segments[0]?.text
@@ -131,9 +150,16 @@ export function NarrationPlayer({
         ref={audio}
         src={narration.audioUrl}
         preload="metadata"
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true)
+          setEnded(false)
+        }}
         onPause={() => setPlaying(false)}
-        onEnded={() => setPlaying(false)}
+        onEnded={() => {
+          setPlaying(false)
+          setEnded(true)
+        }}
+        onError={onAudioError}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
         className="hidden"
@@ -176,7 +202,6 @@ export function NarrationPlayer({
             {/* Two lines whatever the sentence, so the card never changes height. */}
             <p
               dir="auto"
-              aria-live="polite"
               title={sentence}
               className={cn('line-clamp-2 h-8 text-xs leading-4 text-foreground', current === null && 'text-muted-foreground')}
             >
@@ -202,6 +227,11 @@ export function NarrationPlayer({
               <span className="min-w-0 truncate text-xs text-muted-foreground">{provenance(narration)}</span>
             </div>
             <Scrubber value={time} max={total} onSeek={seek} />
+            {failed && (
+              <p role="alert" className="text-xs text-destructive">
+                This narration could not be loaded. Reload the page to try again.
+              </p>
+            )}
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" className="rounded-sm" asChild>

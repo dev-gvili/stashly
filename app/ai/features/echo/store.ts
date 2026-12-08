@@ -44,8 +44,23 @@ export function createEchoStore() {
     publish(narration: PlayableNarration) {
       const current = narrations.get(narration.itemId)
       if (narration.source === 'saved' && current?.source === 'made') return
+      // The same saved narration, signed again by a revalidation: keep the URL that is playing, or the audio restarts.
+      if (
+        narration.source === 'saved' &&
+        current?.source === 'saved' &&
+        current.meta.createdAt === narration.meta.createdAt &&
+        current.meta.voice === narration.meta.voice
+      )
+        return
       if (current?.source === 'made' && current.audioUrl !== narration.audioUrl) URL.revokeObjectURL(current.audioUrl)
       narrations.set(narration.itemId, narration)
+      emit()
+    },
+    /** Fresh signed links for a saved narration whose links expired. */
+    refreshSaved(itemId: string, urls: { audioUrl: string; downloadUrl?: string }) {
+      const current = narrations.get(itemId)
+      if (current?.source !== 'saved') return
+      narrations.set(itemId, { ...current, ...urls })
       emit()
     },
     get(itemId: string): PlayableNarration | null {

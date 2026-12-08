@@ -68,17 +68,66 @@ const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
  * cell, then its first 60 characters, since rendering can differ from the
  * indexed text after that. Null when none is found.
  */
-export function findSentence(texts: readonly string[], sentence: string, from = 0): TextMatch | null {
+export function findSentence(texts: readonly string[], sentence: string, from = 0, occurrence = 0): TextMatch | null {
   const { text, points } = collapse(texts)
   const whole = squash(sentence)
-  const candidates = [whole, whole.replace(/[.!?…]$/, ''), whole.split(', ')[0], whole.slice(0, 60)].filter((c, i, a) => c.length >= 3 && a.indexOf(c) === i)
+  const bare = whole.replace(/[.!?…]$/, '')
+  const candidates = [whole, bare, whole.split(', ')[0], whole.slice(0, 60)].filter((c, i, a) => c.length >= 3 && a.indexOf(c) === i)
+  /** The `skip`th match at or after `start`, or -1. */
+  const nth = (needle: string, start: number, skip: number) => {
+    let at = text.indexOf(needle, start)
+    for (let n = 0; at >= 0 && n < skip; n++) at = text.indexOf(needle, at + 1)
+    return at
+  }
   for (const [i, needle] of candidates.entries()) {
-    let at = text.indexOf(needle, from)
-    if (at < 0 && from > 0) at = text.indexOf(needle)
+    let at = nth(needle, from, from > 0 ? 0 : occurrence)
+    if (at < 0 && from > 0) at = nth(needle, 0, occurrence)
     if (at < 0) continue
     const last = points[at + needle.length - 1]
-    const partial = i > 0 && needle !== whole.replace(/[.!?…]$/, '')
-    return { start: points[at], end: { node: last.node, offset: last.offset + 1 }, next: at + needle.length, partial }
+    const start = points[at]
+    const end = { node: last.node, offset: last.offset + 1 }
+    // The first clause of a sentence is only a table row's first cell when it is a whole text node; anywhere else it would paint a different sentence.
+    const firstCell = i > 0 && needle !== bare && needle === whole.split(', ')[0]
+    if (firstCell && !(start.node === end.node && squash(texts[start.node]) === needle)) continue
+    const partial = i > 0 && needle !== bare
+    return { start, end, next: at + needle.length, partial }
   }
   return null
+}
+
+/** How many earlier sentences read exactly like the one at `index`: which copy of a repeated line it is. */
+export function occurrenceBefore(segments: readonly { text: string }[], index: number): number {
+  const own = squash(segments[index]?.text ?? '')
+  let count = 0
+  for (let i = 0; i < index; i++) if (squash(segments[i].text) === own) count++
+  return count
+}
+
+/** The sentence the document should highlight: the one playing, or paused mid-way; none before the first play or after the end. */
+export function highlightSegment(state: {
+  segments: readonly { start: number; end: number }[]
+  time: number
+  playing: boolean
+  ended: boolean
+}): number | null {
+  if (state.ended || (!state.playing && state.time <= 0)) return null
+  return segmentAt(state.segments, state.time)
+}
+
+/** Reader input pauses auto-scroll for this long. */
+export const AUTO_SCROLL_PAUSE_MS = 4000
+
+export function autoScrollPaused(now: number, lastInputAt: number | null): boolean {
+  return lastInputAt !== null && now - lastInputAt < AUTO_SCROLL_PAUSE_MS
+}
+
+/**
+ * How far to scroll (added to `scrollTop`) to bring `rect` into the middle of
+ * the part of `view` the player card leaves visible; null when it is already
+ * there. `covered` is how much of the view's bottom the card hides.
+ */
+export function scrollDelta(rect: { top: number; bottom: number; height: number }, view: { top: number; height: number }, covered: number): number | null {
+  const visible = Math.max(0, view.height - covered)
+  if (rect.top >= view.top + 24 && rect.bottom <= view.top + visible - 16) return null
+  return rect.top - view.top - visible / 2 + rect.height / 2
 }
