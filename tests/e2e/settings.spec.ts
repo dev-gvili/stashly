@@ -35,4 +35,29 @@ test.describe('Settings', () => {
       )
     })
   }
+
+  test('AI & privacy lists files to do, models and the device', async ({ page }) => {
+    await page.goto(`/${TEST_USER_ID}/settings/ai`)
+    const files = page.getByRole('region', { name: 'Files saved earlier' })
+    await expect(files.getByText(/waiting/)).toHaveCount(3)
+
+    // A fresh browser has stored nothing.
+    const models = page.getByRole('region', { name: 'Models in this browser' })
+    await expect(models.getByText('0 B stored')).toBeVisible()
+    await expect(models.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
+    await expect(models.getByRole('button', { name: /^Download PaddleOCR/ })).toBeVisible()
+
+    const device = page.getByRole('region', { name: 'This device' })
+    await expect(device.getByText(/WebGPU (on|not available)/)).toBeVisible()
+  })
+
+  test('a model download that fails says so and can be tried again', async ({ page }) => {
+    await page.route('https://huggingface.co/**', (route) => route.abort())
+    await page.goto(`/${TEST_USER_ID}/settings/ai`)
+    const models = page.getByRole('region', { name: 'Models in this browser' })
+    const download = models.getByRole('button', { name: /^Download PaddleOCR/ })
+    await download.click()
+    await expect(models.getByText("That didn't work. Try again")).toBeVisible()
+    await expect(download).toBeEnabled()
+  })
 })

@@ -16,6 +16,7 @@ const text = { ...EMBEDDING, backend: 'webgpu', dtype: null } as const
 export const EMBEDDING_MODEL: AiModel = {
   id: 'all-mpnet-base-v2',
   name: 'MPNet base v2',
+  use: 'Search by meaning',
   /** Measured 8 Dec 2026, GTX 1650: full batches of 16; about 940 at rest. */
   vramMB: 1_330,
   variants: [

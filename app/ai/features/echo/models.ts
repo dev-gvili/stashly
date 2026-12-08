@@ -50,17 +50,24 @@ export const ECHO_LATENT_CHANNELS = 144
 /** Silence between chunks (`join_silence_s`). */
 export const ECHO_JOIN_SILENCE_S = 0.1
 
-/** The speech model with both voices (a narration loads one of them). */
+/** The speech model, one variant per voice: a narration loads one voice. */
 export const BLUE_MODEL: AiModel = {
   id: 'bluev3',
   name: 'BlueV3',
+  use: 'Read aloud',
   /** Measured 8 Dec 2026, GTX 1650: sentences up to 14 s. */
   vramMB: 570,
-  variants: [[...Object.values(ECHO_BLUE), ...ECHO_VOICES.map(voiceSpec)]],
+  variants: ECHO_VOICES.map((voice) => [...Object.values(ECHO_BLUE), voiceSpec(voice)]),
 }
 
 /** Adds Hebrew vowels; loaded only for Hebrew text. */
-const RENIKUD_MODEL: AiModel = { id: 'renikud-plus', name: 'RenikudPlus (Hebrew)', vramMB: null, variants: [[ECHO_RENIKUD]] }
+const RENIKUD_MODEL: AiModel = {
+  id: 'renikud-plus',
+  name: 'RenikudPlus (Hebrew)',
+  use: 'Read aloud in Hebrew',
+  vramMB: null,
+  variants: [[ECHO_RENIKUD]],
+}
 
 export const ECHO_MODELS: readonly AiModel[] = [BLUE_MODEL, RENIKUD_MODEL]
 

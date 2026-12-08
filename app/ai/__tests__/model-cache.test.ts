@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  downloadFiles,
   evictModel,
   keepModelsStored,
   loadModelFile,
   MODEL_CACHE,
-  modelStorage,
+  missingBytes,
+  storedBytes,
   trackDownload,
   withVerifiedFiles,
 } from '../model-cache'
@@ -258,18 +260,35 @@ describe('withVerifiedFiles', () => {
   })
 })
 
-describe('modelStorage and evictModel', () => {
+describe('storedBytes, downloadFiles and evictModel', () => {
   const gpu = file('gpu weights', { file: 'gpu' })
   const cpu = file('cpu', { file: 'cpu', backend: 'wasm' })
   const shared = file('words', { file: 'vocab', dtype: null })
-  const model: AiModel = { id: 'm', name: 'M', vramMB: 100, variants: [[gpu, shared], [cpu, { ...shared, backend: 'wasm' }]] }
+  const model: AiModel = { id: 'm', name: 'M', use: 'Tests', vramMB: 100, variants: [[gpu, shared], [cpu, { ...shared, backend: 'wasm' }]] }
 
   it('counts each stored file once, old buckets included', async () => {
     fakeCaches({
       [MODEL_CACHE]: { [modelUrl(gpu)]: 'gpu weights' },
       'stashly-echo-v1': { [modelUrl(shared)]: 'words' },
     })
-    expect(await modelStorage([model])).toEqual([{ id: 'm', bytes: gpu.bytes + shared.bytes }])
+    expect(await storedBytes(model)).toBe(gpu.bytes + shared.bytes)
+    expect(await missingBytes(model.variants[1]!)).toBe(cpu.bytes)
+  })
+
+  it('downloads only the files that are missing, and reports those', async () => {
+    const { files } = fakeCaches({ [MODEL_CACHE]: { [modelUrl(shared)]: 'words' } })
+    serve('gpu weights')
+    const report = vi.fn()
+    await downloadFiles([gpu, shared], report)
+    expect(fetched).toEqual([modelUrl(gpu)])
+    expect(report).toHaveBeenLastCalledWith({ loaded: gpu.bytes, total: gpu.bytes })
+    expect(files(MODEL_CACHE)[modelUrl(gpu)]).toBe('gpu weights')
+  })
+
+  it('fails a download the browser has no room for', async () => {
+    fakeCaches({}, { full: true })
+    serve('gpu weights')
+    await expect(downloadFiles([gpu])).rejects.toThrow(/could not store/)
   })
 
   it('evicts a model everywhere and nothing else', async () => {
@@ -279,7 +298,7 @@ describe('modelStorage and evictModel', () => {
       'stashly-echo-v1': { [modelUrl(shared)]: 'words' },
     })
     await evictModel(model)
-    expect(await modelStorage([model])).toEqual([{ id: 'm', bytes: 0 }])
+    expect(await storedBytes(model)).toBe(0)
     expect(files(MODEL_CACHE)).toEqual({ [other]: 'x' })
   })
 })

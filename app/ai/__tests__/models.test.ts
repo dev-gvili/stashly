@@ -79,7 +79,7 @@ describe('pickModel without shader-f16', () => {
 })
 
 describe('modelUnavailableReason', () => {
-  const model = (...variants: AiModelSpec[][]): AiModel => ({ id: 'm', name: 'M', vramMB: 100, variants })
+  const model = (...variants: AiModelSpec[][]): AiModel => ({ id: 'm', name: 'M', use: 'Tests', vramMB: 100, variants })
   const half = spec({ dtype: 'fp16' })
   const q4 = spec({ dtype: 'q4' })
 
@@ -99,13 +99,13 @@ describe('modelUnavailableReason', () => {
 
 describe('assertModel', () => {
   it('rejects a model with nothing to load', () => {
-    expect(() => assertModel({ id: 'm', name: 'M', vramMB: 100, variants: [] })).toThrow(/no variants/)
-    expect(() => assertModel({ id: 'm', name: 'M', vramMB: 100, variants: [[]] })).toThrow(/empty variant/)
+    expect(() => assertModel({ id: 'm', name: 'M', use: 'Tests', vramMB: 100, variants: [] })).toThrow(/no variants/)
+    expect(() => assertModel({ id: 'm', name: 'M', use: 'Tests', vramMB: 100, variants: [[]] })).toThrow(/empty variant/)
   })
 
   it('wants the GPU memory of a model that can run there, and only of those', () => {
-    const gpu = { id: 'm', name: 'M', variants: [[spec()]] }
-    const cpu = { id: 'm', name: 'M', variants: [[spec({ backend: 'wasm' })]] }
+    const gpu = { id: 'm', name: 'M', use: 'Tests', variants: [[spec()]] }
+    const cpu = { id: 'm', name: 'M', use: 'Tests', variants: [[spec({ backend: 'wasm' })]] }
     expect(() => assertModel({ ...gpu, vramMB: null })).toThrow(/vramMB/)
     expect(() => assertModel({ ...gpu, vramMB: 0 })).toThrow(/vramMB/)
     expect(() => assertModel({ ...cpu, vramMB: 100 })).toThrow(/vramMB/)
@@ -113,7 +113,7 @@ describe('assertModel', () => {
   })
 
   it('checks every file', () => {
-    expect(() => assertModel({ id: 'm', name: 'M', vramMB: 100, variants: [[spec(), spec({ revision: 'main' })]] })).toThrow(
+    expect(() => assertModel({ id: 'm', name: 'M', use: 'Tests', vramMB: 100, variants: [[spec(), spec({ revision: 'main' })]] })).toThrow(
       /40-character commit/
     )
   })

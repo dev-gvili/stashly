@@ -38,6 +38,8 @@ export interface AiModel {
   id: string
   /** What people see. */
   name: string
+  /** What it is for, shown under the name in Settings → AI & privacy. */
+  use: string
   /**
    * Peak GPU memory in MB while its WebGPU variant runs, measured (the GPU
    * process's committed memory). Null for a model that only runs on the CPU.
@@ -123,7 +125,7 @@ export function modelUnavailableReason(
   model: AiModel,
   support: AiBackendSupport
 ): AiUnavailableReason | null {
-  if (model.variants.some((files) => files.every((file) => canRun(file, support)))) return null
+  if (runnableFiles(model, support)) return null
   return support.webgpu ? 'no-shader-f16' : 'no-webgpu'
 }
 
@@ -140,6 +142,11 @@ export function pickModel(
   support: AiBackendSupport
 ): AiModelSpec | null {
   return models.find((model) => canRun(model, support)) ?? null
+}
+
+/** The files this browser would load: the first variant it can run, or null when none can. */
+export function runnableFiles(model: AiModel, support: AiBackendSupport): readonly AiModelSpec[] | null {
+  return model.variants.find((files) => files.every((file) => canRun(file, support))) ?? null
 }
 
 /**

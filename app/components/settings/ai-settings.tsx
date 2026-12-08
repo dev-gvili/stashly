@@ -1,3 +1,4 @@
+import { wakeBackfill } from '@/ai/backfill'
 import { LockFillIcon } from '@/components/icons'
 import {
   AiAudioTranscriptionVector,
@@ -7,9 +8,15 @@ import {
   AiVideoTranscriptionVector,
 } from '@/components/states/vectors/ai-vectors'
 import { setAiGates } from '@/machines/indexing/ai-gates'
+import { useAiDevice } from '@/hooks/useAiDevice'
+import { useModelLibrary } from '@/hooks/useModelLibrary'
+import type { AiBackfillWaiting } from '@/types/api.types'
 import { cn } from '@/utils/styles'
 import { useEffect } from 'react'
 import { Card } from '@/ui/card'
+import { AiBackfillCard } from './ai-backfill-card'
+import { AiDeviceCard } from './ai-device-card'
+import { AiModelsCard } from './ai-models-card'
 import { SaveError, useSaveError } from './notifications-settings'
 import { SETTINGS_CARD } from './settings-layout'
 import { SettingsSwitchRow } from './settings-switch-row'
@@ -54,13 +61,26 @@ const ROWS = [
 
 /**
  * AI & privacy: which in-browser pipelines run on new uploads. The gates are
- * checked where each pipeline starts, not only here.
+ * checked where each pipeline starts, not only here. Below them: the files still
+ * to do, the models this browser keeps, and its graphics card.
  */
-export function AiSettings({ prefs }: { prefs: Record<AiKey, boolean> }) {
+export function AiSettings({
+  prefs,
+  waiting,
+}: {
+  prefs: Record<AiKey, boolean>
+  waiting: Promise<AiBackfillWaiting>
+}) {
   const [failed, onError] = useSaveError()
+  const library = useModelLibrary()
+  const device = useAiDevice()
   // The saved values (the loader revalidates after each save) drive this
-  // tab's indexing gates at once, without waiting for a reload.
-  useEffect(() => setAiGates(prefs), [prefs])
+  // tab's indexing gates at once, without waiting for a reload, and reach the
+  // tab that works through saved files.
+  useEffect(() => {
+    setAiGates(prefs)
+    wakeBackfill({ gates: prefs })
+  }, [prefs])
   return (
     <div className="flex flex-col gap-3">
       <Card className={cn(SETTINGS_CARD, 'gap-0 overflow-hidden p-0')}>
@@ -82,6 +102,9 @@ export function AiSettings({ prefs }: { prefs: Record<AiKey, boolean> }) {
         </div>
       </Card>
       <SaveError failed={failed} />
+      <AiBackfillCard prefs={prefs} waiting={waiting} library={library} device={device} />
+      <AiModelsCard library={library} />
+      <AiDeviceCard device={device} />
     </div>
   )
 }

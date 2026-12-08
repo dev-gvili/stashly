@@ -4,6 +4,7 @@ import { settingsHandle, settingsMeta } from '@/components/settings/settings-sec
 import { settingsAiInput } from '@/schemas/api.schemas'
 import { sessionContext } from '@/services/middleware/context'
 import { getAiPreferences, setAiPreference } from '@/services/settings-actions'
+import { listAiBackfill } from '@/services/derived-artifact-actions'
 import { rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
 import { parseFormData } from '@/utils/parsers'
 import { data } from 'react-router'
@@ -14,7 +15,11 @@ export const meta = () => settingsMeta('ai')
 
 export async function loader({ context }: Route.LoaderArgs) {
   const session = context.get(sessionContext)
-  return { prefs: await getAiPreferences(session.user.id) }
+  // Not awaited: the switches don't wait for the count of files left to do.
+  const waiting = listAiBackfill(session.user.id)
+  // If the preferences fail first, nobody reads it.
+  waiting.catch(() => {})
+  return { prefs: await getAiPreferences(session.user.id), waiting }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -30,7 +35,7 @@ export async function action({ request, context }: Route.ActionArgs) {
 }
 
 export default function AiRoute({ loaderData }: Route.ComponentProps) {
-  return <AiSettings prefs={loaderData.prefs} />
+  return <AiSettings prefs={loaderData.prefs} waiting={loaderData.waiting} />
 }
 
 export function ErrorBoundary() {

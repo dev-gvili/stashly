@@ -155,7 +155,7 @@ describe('defineAiFeature models', () => {
     backend: 'webgpu' as const,
     dtype: 'fp32' as const,
   }
-  const declare = (file: typeof model) => feature({ models: [{ id: 'm', name: 'M', vramMB: 100, variants: [[file]] }] })
+  const declare = (file: typeof model) => feature({ models: [{ id: 'm', name: 'M', use: 'Tests', vramMB: 100, variants: [[file]] }] })
 
   it('accepts pinned model declarations', () => {
     expect(() => declare(model)).not.toThrow()

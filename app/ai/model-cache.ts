@@ -201,8 +201,7 @@ export async function trackDownload(
   report: ((progress: ModelDownload) => void) | undefined
 ): Promise<OnChunk | undefined> {
   if (!report) return undefined
-  let total = 0
-  for (const spec of specs) if (!(await isStored(spec))) total += spec.bytes
+  const total = await missingBytes(specs)
   let loaded = 0
   let lastReport = 0
   return (bytes) => {
@@ -306,15 +305,33 @@ function modelFiles(model: AiModel): AiModelSpec[] {
   return [...new Map(model.variants.flat().map((spec) => [modelUrl(spec), spec])).values()]
 }
 
-/** How much of each model is stored in this browser, in bytes. */
-export async function modelStorage(models: readonly AiModel[]): Promise<{ id: string; bytes: number }[]> {
-  return Promise.all(
-    models.map(async (model) => {
-      let bytes = 0
-      for (const spec of modelFiles(model)) if (await isStored(spec)) bytes += spec.bytes
-      return { id: model.id, bytes }
-    })
-  )
+/** How much of a model is stored in this browser, in bytes, whichever variants the files belong to. */
+export async function storedBytes(model: AiModel): Promise<number> {
+  let bytes = 0
+  for (const spec of modelFiles(model)) if (await isStored(spec)) bytes += spec.bytes
+  return bytes
+}
+
+/** What loading `files` would download, in bytes. */
+export async function missingBytes(files: readonly AiModelSpec[]): Promise<number> {
+  let bytes = 0
+  for (const spec of files) if (!(await isStored(spec))) bytes += spec.bytes
+  return bytes
+}
+
+/**
+ * Downloads the files that aren't stored yet, without loading the model. One at
+ * a time: each is held in memory while it's checked.
+ *
+ * @throws When a download fails, or the browser has no room to keep it.
+ */
+export async function downloadFiles(
+  files: readonly AiModelSpec[],
+  report?: (progress: ModelDownload) => void
+): Promise<void> {
+  const onChunk = await trackDownload(files, report)
+  for (const spec of files) if (!(await isStored(spec))) await loadModelFile(spec, onChunk)
+  if (!(await areStored(files))) throw new Error('The browser could not store the model')
 }
 
 /** Deletes a model's stored files. A loaded copy keeps running; the next load downloads it again. */

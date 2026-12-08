@@ -18,6 +18,9 @@ These are **not** in the barrel and must be imported from their own module:
 |---|---|---|
 | `useSelection`, `useRegisterSelectionItems`, `useSelectionURLSync` | `@/hooks/useSelection` | The module starts an XState actor at import time. The barrel is imported eagerly, so re-exporting it would start the actor during SSR. **Never add it to `index.ts`.** |
 | `useAiBackfill` | `@/hooks/useAiBackfill` | |
+| `useAiDevice` | `@/hooks/useAiDevice` | |
+| `useBackfillProgress` | `@/hooks/useBackfillProgress` | |
+| `useModelLibrary` | `@/hooks/useModelLibrary` | |
 | `useEmbeddingBackfill`, `useEmbeddingBackfillState`, `useRetryEmbeddingBackfill` | `@/hooks/useEmbeddingBackfill` | |
 | `useFavorite`, `useFileHref`, `useIndexStats`, `useItemSearch`, `useRecipientRows` | their own modules | |
 
@@ -55,6 +58,9 @@ These are **not** in the barrel and must be imported from their own module:
 |---|---|---|---|
 | [`useItemSearch`](./useItemSearch.ts#L190) | Drives the search page: debounce → keyword pass → optional semantic upgrade. | The search view, and anywhere querying the user's items. | Two passes because embedding runs in-browser on WebGPU and the first call downloads the model. Pass 2 is best-effort: on failure the keyword results stay and `degradedReason` says why — surface it rather than silently ranking worse. |
 | [`useAiBackfill`](./useAiBackfill.ts) | Captions, reads and scans files saved earlier that have no current AI result. | Mount **once**, in the authenticated layout. | One tab at a time (Web Lock, the next tab takes over), one file at a time, only after 30 s without input and with nothing uploading or indexing. Never downloads a model. |
+| [`useAiDevice`](./useAiDevice.ts) | This browser's GPU support. | Settings → AI & privacy. | Null until the browser has answered. |
+| [`useBackfillProgress`](./useBackfillProgress.ts) | How many files saved earlier each AI feature still has to do, and which runs now. | With the list from `listAiBackfill`. | Polls localStorage and Web Locks every 2 s, so it also follows another tab. The server isn't asked again. |
+| [`useModelLibrary`](./useModelLibrary.ts) | What is stored, downloading and failed in the browser's model library. | Settings → AI & privacy. | Reads storage on mount and on window focus. Downloads live outside React. |
 | [`useEmbeddingBackfill`](./useEmbeddingBackfill.ts#L380) | Arms the runner that heals `SearchChunk` rows saved without a vector. | Mount **once**, in the authenticated layout. | Once per tab (not per mount), idle-scheduled, batched and capped, queued behind other AI work, silent where WebGPU is missing. Extra mounts are no-ops. |
 | [`useEmbeddingBackfillState`](./useEmbeddingBackfill.ts#L339) | Live phase / progress / error view of that runner. | Index-status panels. | SSR-safe (`useSyncExternalStore`); every mounted panel sees the same phase. |
 | [`useRetryEmbeddingBackfill`](./useEmbeddingBackfill.ts#L362) | Imperative "Run now" retry. | A retry button in a status panel. | Always forces — it bypasses the once-per-tab latch *and* the idle wait, because a user who clicked retry has already seen the automatic run fail. |

@@ -15,7 +15,7 @@
  * Its code is served from our own build (the worker script and the SIMD+LSTM
  * core, `?url` assets), like ONNX Runtime's WASM. The language data comes from
  * jsDelivr (`@tesseract.js-data/<lang>`, best_int) and tesseract.js keeps it in
- * IndexedDB, so it downloads once: about 0.6 MB for Hebrew.
+ * IndexedDB, so it downloads once: 3.5 MB for both languages.
  */
 import type { AiModelUse } from '@/ai/results'
 import { createWorker, OEM, type Worker as TesseractWorker } from 'tesseract.js'
@@ -37,31 +37,70 @@ export const TESSERACT_FILES: AiModelUse[] = LANGUAGES.map((lang) => ({
   backend: 'wasm',
 }))
 
+/** What the language data weighs on its CDN, read from its headers on 8 Dec 2026 (heb + eng). */
+export const TESSERACT_DOWNLOAD_BYTES = 580_576 + 2_952_873
+
+const DATA_KEYS = LANGUAGES.map((lang) => `./${lang}.traineddata`)
+
 /**
- * Whether tesseract.js has its language data already, so a page needs no
- * download. It keeps the data with idb-keyval, in that library's default store.
+ * Runs `use` on the store tesseract.js keeps its language data in (idb-keyval's
+ * default one). Null when there is no such store, or it can't be read.
  */
-export function isTesseractDataStored(): Promise<boolean> {
+function withDataStore<T>(
+  mode: IDBTransactionMode,
+  use: (store: IDBObjectStore) => IDBRequest<T>[]
+): Promise<T[] | null> {
   return new Promise((resolve) => {
     const opening = indexedDB.open('keyval-store')
     // No such database: don't leave an empty one, idb-keyval would never add its store.
     opening.onupgradeneeded = () => opening.transaction?.abort()
-    opening.onerror = () => resolve(false)
+    opening.onerror = () => resolve(null)
     opening.onsuccess = () => {
       const db = opening.result
-      const done = (stored: boolean) => {
+      const done = (results: T[] | null) => {
         db.close()
-        resolve(stored)
+        resolve(results)
       }
       try {
-        const keys = db.transaction('keyval').objectStore('keyval').getAllKeys()
-        keys.onerror = () => done(false)
-        keys.onsuccess = () => done(LANGUAGES.every((lang) => keys.result.includes(`./${lang}.traineddata`)))
+        const transaction = db.transaction('keyval', mode)
+        const requests = use(transaction.objectStore('keyval'))
+        transaction.oncomplete = () => done(requests.map((request) => request.result))
+        transaction.onabort = () => done(null)
       } catch {
-        done(false)
+        done(null)
       }
     }
   })
+}
+
+/** Whether tesseract.js has its language data already, so a page needs no download. */
+export async function isTesseractDataStored(): Promise<boolean> {
+  const keys = (await withDataStore('readonly', (store) => [store.getAllKeys()]))?.[0] ?? []
+  return DATA_KEYS.every((key) => keys.includes(key))
+}
+
+/** The stored language data in bytes. It is kept unpacked, so it's larger than its download. */
+export async function tesseractStoredBytes(): Promise<number> {
+  const files = await withDataStore<Uint8Array | undefined>('readonly', (store) => DATA_KEYS.map((key) => store.get(key)))
+  return (files ?? []).reduce((sum, file) => sum + (file?.byteLength ?? 0), 0)
+}
+
+/**
+ * Fetches the language data, by starting the worker that keeps it.
+ *
+ * @throws When it can't be fetched or stored.
+ */
+export async function downloadTesseractData(): Promise<void> {
+  // A running worker may have outlived its data.
+  if (!(await isTesseractDataStored())) await releaseTesseract()
+  await getWorker()
+  scheduleRelease()
+  if (!(await isTesseractDataStored())) throw new Error('The browser could not store the language data')
+}
+
+/** Deletes the language data. A worker that is reading keeps its copy. */
+export async function deleteTesseractData(): Promise<void> {
+  await withDataStore('readwrite', (store) => DATA_KEYS.map((key) => store.delete(key)))
 }
 
 export interface TesseractPage {
