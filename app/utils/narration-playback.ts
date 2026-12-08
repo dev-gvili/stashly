@@ -74,12 +74,22 @@ export function findSentence(texts: readonly string[], sentence: string, from = 
   const bare = whole.replace(/[.!?…]$/, '')
   const candidates = [whole, bare, whole.split(', ')[0], whole.slice(0, 60)].filter((c, i, a) => c.length >= 3 && a.indexOf(c) === i)
   const clause = whole.split(', ')[0]
-  // A first clause stands for a table row only as a whole cell; "Page" inside "Pages were…" is neither a match nor a copy to count.
+  // A first clause stands for a table row only as a whole cell whose following cells read the rest of the row: "Page" inside "Pages were…", or the first cell of another table's header, is neither a match nor a copy to count.
+  const rest = bare.slice(clause.length + 2)
+  const rowContinues = (node: number) => {
+    if (!rest) return true
+    let read = ''
+    for (let j = node + 1; j < texts.length && read.length < rest.length; j++) {
+      const cell = squash(texts[j])
+      if (cell) read += (read ? ', ' : '') + cell
+    }
+    return read === rest
+  }
   const accepts = (needle: string, i: number, at: number) => {
     if (!(i > 0 && needle !== bare && needle === clause)) return true
     const first = points[at]
     const last = points[at + needle.length - 1]
-    return first.node === last.node && squash(texts[first.node]) === needle
+    return first.node === last.node && squash(texts[first.node]) === needle && rowContinues(first.node)
   }
   /** The `skip`th accepted match at or after `start`, or -1. */
   const nth = (needle: string, i: number, start: number, skip: number) => {
@@ -142,4 +152,20 @@ export function scrollDelta(rect: { top: number; bottom: number; height: number 
   const visible = Math.max(0, view.height - covered)
   if (rect.top >= view.top + 24 && rect.bottom <= view.top + visible - 16) return null
   return rect.top - view.top - visible / 2 + rect.height / 2
+}
+
+/** Identifies a narration across revalidations: a signed link changes every time, the narration does not. */
+export function narrationKey(n: { source: string; meta: { createdAt: string; voice: string } }): string {
+  return `${n.source}:${n.meta.createdAt}:${n.meta.voice}`
+}
+
+/** What the player does when its audio fails to load: a saved narration gets one fresh link, then the failure is shown. */
+export function audioErrorAction(source: 'made' | 'saved', alreadyRefreshed: boolean): 'refresh' | 'fail' {
+  return source === 'saved' && !alreadyRefreshed ? 'refresh' : 'fail'
+}
+
+/** Where to continue after the audio's link is swapped: the old position, kept inside the audio. */
+export function resumePosition(time: number, duration: number): number {
+  if (!Number.isFinite(time) || time < 0) return 0
+  return Number.isFinite(duration) && duration > 0 ? Math.min(time, duration) : time
 }
