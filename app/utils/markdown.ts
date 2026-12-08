@@ -237,7 +237,8 @@ function stripFencedCode(body: string): {
 /** Strip markdown syntax from a single line, leaving readable prose. */
 function stripLineSyntax(line: string): string {
   return line
-    .replace(/<!--.*?-->/g, '') // HTML comment on one line: invisible in the page, so never read
+    .replace(/<!--[\s\S]*?-->/g, '') // HTML comment on one line: invisible in the page, so never read
+    .replace(/<!--.*$/, '') // a comment opened here and closed on a later line
     .replace(/^#{1,6}\s+/, '') // heading marker (the text itself is kept)
     .replace(/!\[[^\]]*\]\([^)]+\)/g, '') // images
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links → label
