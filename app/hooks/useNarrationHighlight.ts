@@ -8,7 +8,7 @@
  */
 import { echoStore } from '@/ai/features/echo/store'
 import { usePlayingSegment } from '@/hooks/useEcho'
-import { findSentence } from '@/utils/narration-playback'
+import { autoScrollPaused, findSentence, occurrenceBefore, scrollDelta } from '@/utils/narration-playback'
 import { useEffect, useRef, type RefObject } from 'react'
 
 const ECHO_HIGHLIGHT = 'stashly-echo'
@@ -23,24 +23,43 @@ function textNodes(root: HTMLElement): Text[] {
   return out
 }
 
-/**
- * Scrolls `rect` to the middle of its scroll container when it is out of view.
- * The lower 40% counts as out of view: Echo's player floats over the bottom.
- */
-function keepInView(element: Element, rect: DOMRect) {
-  let scroller: Element | null = element.parentElement
-  while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /(auto|scroll)/.test(getComputedStyle(scroller).overflowY))) {
-    scroller = scroller.parentElement
+/** The nearest ancestor that scrolls (overflow auto/scroll), whether or not it overflows now; null when none does. */
+function scrollParent(element: Element): Element | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node
   }
-  const view = scroller?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight)
-  if (rect.top >= view.top + 24 && rect.bottom <= view.top + view.height * 0.6) return
-  const target = (scroller?.scrollTop ?? scrollY) + rect.top - view.top - view.height / 2 + rect.height / 2
-  ;(scroller ?? document.scrollingElement)?.scrollTo({ top: target, behavior: 'smooth' })
+  return null
+}
+
+/**
+ * Brings `rect` to the middle of what the player card leaves visible. Does
+ * nothing when no ancestor scrolls (the app page is never scrolled for it), or
+ * for a few seconds after the reader scrolled by hand.
+ */
+function keepInView(element: Element, rect: DOMRect, lastInputAt: number | null) {
+  const scroller = scrollParent(element)
+  if (!scroller || autoScrollPaused(Date.now(), lastInputAt)) return
+  const view = scroller.getBoundingClientRect()
+  const card = document.querySelector('[data-echo-card]')?.getBoundingClientRect()
+  const covered = card ? Math.max(0, Math.min(view.bottom, card.bottom) - Math.max(view.top, card.top)) : 0
+  const delta = scrollDelta(rect, view, covered)
+  if (delta !== null) scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: 'smooth' })
 }
 
 export function useNarrationHighlight(root: RefObject<HTMLElement | null>, itemId: string) {
   const segment = usePlayingSegment(itemId)
   const resume = useRef<{ segment: number; next: number } | null>(null)
+  const lastInputAt = useRef<number | null>(null)
+
+  // A wheel, touch or key press by the reader pauses auto-scroll; the player's own smooth scroll fires none of them.
+  useEffect(() => {
+    const container = root.current
+    if (!container) return
+    const note = () => (lastInputAt.current = Date.now())
+    const events = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const
+    events.forEach((name) => container.addEventListener(name, note, { passive: true }))
+    return () => events.forEach((name) => container.removeEventListener(name, note))
+  }, [root])
 
   useEffect(() => {
     const highlights = typeof CSS !== 'undefined' && 'highlights' in CSS ? CSS.highlights : null
@@ -53,10 +72,13 @@ export function useNarrationHighlight(root: RefObject<HTMLElement | null>, itemI
     const nodes = textNodes(container)
     // The next sentence is searched from where the last one ended, so a repeated line lands on the right copy.
     const from = resume.current && segment === resume.current.segment + 1 ? resume.current.next : 0
+    const segments = echoStore.get(itemId)?.meta.segments ?? []
+    // A seek lands on the right copy of a repeated line, not the first one.
     const match = findSentence(
       nodes.map((n) => n.data),
       sentence,
-      from
+      from,
+      occurrenceBefore(segments, segment!)
     )
     if (!match) {
       highlights.delete(ECHO_HIGHLIGHT)
@@ -70,7 +92,7 @@ export function useNarrationHighlight(root: RefObject<HTMLElement | null>, itemI
     const row = match.partial ? nodes[match.start.node].parentElement?.closest('tr') : null
     if (row && container.contains(row)) range.selectNodeContents(row)
     highlights.set(ECHO_HIGHLIGHT, new Highlight(range))
-    keepInView(nodes[match.start.node].parentElement ?? container, range.getBoundingClientRect())
+    keepInView(nodes[match.start.node].parentElement ?? container, range.getBoundingClientRect(), lastInputAt.current)
   }, [root, itemId, segment])
 
   useEffect(() => () => {
