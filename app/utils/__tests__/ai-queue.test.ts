@@ -1,5 +1,14 @@
-import { describe, it, expect, vi } from 'vitest'
-import { enqueue, aiQueueDepth, isDeviceLostError, createModelCache } from '@/workers/ai-queue'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import {
+  aiQueueDepth,
+  createModelCache,
+  enqueue,
+  GPU_BUDGET_MB,
+  gpuModelEnded,
+  isDeviceLostError,
+  loadedGpuModels,
+  type GpuModel,
+} from '@/workers/ai-queue'
 
 /** A job that resolves only when told to, so ordering is deterministic. */
 function gate() {
@@ -194,5 +203,85 @@ describe('createModelCache', () => {
     // Let the dispose run; an unhandled rejection would fail the run.
     await new Promise((resolve) => setTimeout(resolve, 0))
     await expect(cache.get()).resolves.toBe('model')
+  })
+})
+
+describe('the GPU memory budget', () => {
+  const made: GpuModel[] = []
+
+  /** A model client: `release` ends its worker, as the real ones do. */
+  function model(id: string, vramMB: number, busy?: () => boolean) {
+    const release = vi.fn(() => gpuModelEnded(m))
+    const m: GpuModel = { id, vramMB, release, busy }
+    made.push(m)
+    return m
+  }
+  const use = (m: GpuModel) => enqueue(async () => {}, 'default', m)
+  const loaded = () => loadedGpuModels().map((m) => m.id)
+
+  afterEach(() => {
+    for (const m of made.splice(0)) gpuModelEnded(m)
+  })
+
+  it('keeps models loaded side by side while they fit', async () => {
+    const ocr = model('ocr', 1406)
+    const embed = model('embed', 1328)
+    for (const m of [ocr, embed, ocr, embed]) await use(m)
+    expect(loaded()).toEqual(['ocr', 'embed'])
+    expect(ocr.release).not.toHaveBeenCalled()
+  })
+
+  it('ends the least recently used model first, and only as many as needed', async () => {
+    const a = model('a', 1000)
+    const b = model('b', 1000)
+    const c = model('c', 900)
+    for (const m of [a, b, c, a]) await use(m)
+    await use(model('d', 1000))
+    expect(b.release).toHaveBeenCalledTimes(1)
+    expect(loaded()).toEqual(['c', 'a', 'd'])
+  })
+
+  it('makes room before the job starts, not after', async () => {
+    const a = model('a', 2000)
+    await use(a)
+    let loadedAtStart: string[] = []
+    await enqueue(async () => void (loadedAtStart = loaded()), 'default', model('b', 2000))
+    expect(loadedAtStart).toEqual(['b'])
+  })
+
+  it('never ends a model that is still working outside the queue', async () => {
+    const reading = model('echo', 2000, () => true)
+    const idle = model('idle', 500)
+    await use(reading)
+    await use(idle)
+    await use(model('new', 1000))
+    expect(reading.release).not.toHaveBeenCalled()
+    expect(loaded()).toEqual(['echo', 'new'])
+  })
+
+  it('still runs a model bigger than the whole budget, alone', async () => {
+    const a = model('a', 500)
+    await use(a)
+    await use(model('huge', GPU_BUDGET_MB + 1))
+    expect(loaded()).toEqual(['huge'])
+  })
+
+  it('stops counting a model whose worker ended by itself', async () => {
+    const a = model('a', 2000)
+    await use(a)
+    gpuModelEnded(a)
+    await use(model('b', 2000))
+    expect(a.release).not.toHaveBeenCalled()
+    expect(loaded()).toEqual(['b'])
+  })
+
+  it('runs the job even when ending another model throws', async () => {
+    const stuck = model('stuck', 2000)
+    stuck.release = () => {
+      throw new Error('already gone')
+    }
+    await use(stuck)
+    await expect(use(model('b', 2000))).resolves.toBeUndefined()
+    expect(loaded()).toEqual(['b'])
   })
 })

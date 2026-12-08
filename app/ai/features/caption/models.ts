@@ -25,6 +25,8 @@ const text = { ...FLORENCE, backend: 'webgpu', dtype: null } as const
 export const CAPTION_MODEL: AiModel = {
   id: 'florence-2-base-ft',
   name: 'Florence-2 base',
+  /** Measured 8 Dec 2026, GTX 1650: one image; 918–1,139 as the browser's own use moved. */
+  vramMB: 1_140,
   variants: [
     [
       { ...weights, file: 'onnx/vision_encoder_fp16.onnx', bytes: 183_930_536, sha256: 'a7abcd77199c5d0089cf985ede4dd8089acd84f30fb3fb1462d5930345c688b3', dtype: 'fp16' },

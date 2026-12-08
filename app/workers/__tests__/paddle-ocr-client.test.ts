@@ -13,7 +13,11 @@ const record = {
   started: 0,
   terminated: 0,
   requests: [] as PaddleRequest['type'][],
+  backends: [] as PaddleRequest['backend'][],
   current: null as FakePaddleWorker | null,
+  /** While set, a CPU page replies only once this resolves. */
+  cpuHold: null as Promise<void> | null,
+  cpuWaiting: 0,
 }
 
 class FakePaddleWorker {
@@ -29,7 +33,11 @@ class FakePaddleWorker {
   }
 
   postMessage(request: PaddleRequest) {
-    queueMicrotask(() => {
+    queueMicrotask(async () => {
+      if (request.backend === 'wasm' && record.cpuHold) {
+        record.cpuWaiting++
+        await record.cpuHold
+      }
       if (this.crashOnNext) {
         const message = this.crashOnNext
         this.crashOnNext = null
@@ -43,6 +51,7 @@ class FakePaddleWorker {
         return
       }
       record.requests.push(request.type)
+      record.backends.push(request.backend)
       const loadMs = this.loaded ? undefined : 5
       this.loaded = true
       if (request.type === 'load') {
@@ -76,12 +85,23 @@ class FakePaddleWorker {
 
 vi.stubGlobal('Worker', FakePaddleWorker)
 
-const { paddleOcrPage, preloadPaddleOcr } = await import('../paddle-ocr.ai')
+type Client = typeof import('../paddle-ocr.ai')
+let paddleOcrPage: Client['paddleOcrPage']
+let preloadPaddleOcr: Client['preloadPaddleOcr']
+let idleMs: number
+let enqueue: typeof import('../ai-queue').enqueue
 
 const page = (pageNum: number) => ({ blob: new Blob(['png']), pageNum })
 
-beforeEach(() => {
+// A fresh client each time: a lost GPU is remembered for the life of the tab.
+beforeEach(async () => {
+  vi.resetModules()
+  ;({ paddleOcrPage, preloadPaddleOcr, PADDLE_IDLE_RELEASE_MS: idleMs } = await import('../paddle-ocr.ai'))
+  ;({ enqueue } = await import('../ai-queue'))
+  record.cpuHold = null
+  record.cpuWaiting = 0
   record.requests.length = 0
+  record.backends.length = 0
 })
 
 describe('paddleOcrPage', () => {
@@ -101,17 +121,75 @@ describe('paddleOcrPage', () => {
     expect(record.started - before).toBeLessThanOrEqual(1)
   })
 
-  it('ends a worker that reports an error, so the next page gets a fresh one', async () => {
+  it('reads the page again on the CPU when the GPU is lost, and stays there', async () => {
     await paddleOcrPage(page(1))
-    const started = record.started
-    const terminated = record.terminated
+    const { started, terminated } = record
     record.current!.failNext = "Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost."
 
-    await expect(paddleOcrPage(page(2))).rejects.toThrow('[Device] is lost')
+    expect((await paddleOcrPage(page(2))).text).toBe('Quarterly storage audit')
+    await paddleOcrPage(page(3))
+    expect(record.backends).toEqual(['webgpu', 'wasm', 'wasm'])
     expect(record.terminated).toBe(terminated + 1)
-
-    expect((await paddleOcrPage(page(3))).text).toBe('Quarterly storage audit')
     expect(record.started).toBe(started + 1)
+  })
+
+  it('leaves the GPU queue free while a page is read on the CPU', async () => {
+    await paddleOcrPage(page(1))
+    record.current!.failNext = '[Device] is lost.'
+    let finish!: () => void
+    record.cpuHold = new Promise((resolve) => (finish = resolve))
+    const read: number[] = []
+    const pages = [2, 3].map((n) => paddleOcrPage(page(n)).then(() => read.push(n)))
+
+    await vi.waitFor(() => expect(record.cpuWaiting).toBe(1))
+
+    // A search embedded meanwhile: a CPU page took 39 to 42 s (8 Dec 2026).
+    const search = enqueue(async () => 'embedded', 'interactive')
+    const first = await Promise.race([search, new Promise((resolve) => setTimeout(resolve, 200, 'blocked'))])
+    expect(first).toBe('embedded')
+    expect(read).toEqual([])
+
+    finish()
+    await Promise.all(pages)
+    expect(read).toEqual([2, 3])
+    expect(record.backends).toEqual(['webgpu', 'wasm', 'wasm'])
+  })
+
+  it('does not end the worker under a CPU page that outlasts the idle time', async () => {
+    vi.useFakeTimers()
+    try {
+      await paddleOcrPage(page(1))
+      record.current!.failNext = '[Device] is lost.'
+      await paddleOcrPage(page(2))
+      const { terminated } = record
+      let finish!: () => void
+      record.cpuHold = new Promise((resolve) => (finish = resolve))
+      const slow = paddleOcrPage(page(3))
+      await vi.advanceTimersByTimeAsync(idleMs + 10)
+      expect(record.terminated).toBe(terminated)
+      finish()
+      expect((await slow).lines).toBe(1)
+      await vi.advanceTimersByTimeAsync(idleMs + 10)
+      expect(record.terminated).toBe(terminated + 1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ends the worker a minute after the last page', async () => {
+    vi.useFakeTimers()
+    try {
+      await paddleOcrPage(page(1))
+      const { terminated } = record
+      await vi.advanceTimersByTimeAsync(idleMs - 1000)
+      await paddleOcrPage(page(2))
+      await vi.advanceTimersByTimeAsync(idleMs - 1000)
+      expect(record.terminated).toBe(terminated)
+      await vi.advanceTimersByTimeAsync(1010)
+      expect(record.terminated).toBe(terminated + 1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('replaces the worker after any error, not only a lost device', async () => {

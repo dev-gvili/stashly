@@ -15,7 +15,7 @@ import { detectAiDevice } from '@/ai/capabilities'
 import { modelUnavailableReason, type AiUnavailableReason } from '@/ai/models'
 import { createDebouncer } from '@/utils/debounce'
 import { PARALLAX_MODEL } from '@/utils/depth-map'
-import { enqueue, type AiPriority } from './ai-queue'
+import { enqueue, gpuModelEnded, type AiPriority, type GpuModel } from './ai-queue'
 import type { DepthRequest, DepthResponse, DepthTiming } from './depth.worker'
 
 /** How long the model stays loaded after its last image. Same as the caption model. */
@@ -51,6 +51,12 @@ const pending = new Map<number, PendingRequest>()
 let lastUsedAt = 0
 const idleRelease = createDebouncer()
 
+const gpuModel: GpuModel = {
+  id: PARALLAX_MODEL.id,
+  vramMB: PARALLAX_MODEL.vramMB!,
+  release: () => worker && endWorker(worker, new Error('Depth model ended to make room')),
+}
+
 function failPending(err: Error) {
   for (const request of pending.values()) request.reject(err)
   pending.clear()
@@ -58,7 +64,10 @@ function failPending(err: Error) {
 
 function endWorker(target: Worker, err: Error) {
   failPending(err)
-  if (worker === target) worker = null
+  if (worker === target) {
+    worker = null
+    gpuModelEnded(gpuModel)
+  }
   target.terminate()
 }
 
@@ -156,7 +165,7 @@ export async function estimateDepth(
         timing: reply.timing,
         totalMs: performance.now() - started,
       }
-    }, options.priority ?? 'background')
+    }, options.priority ?? 'background', gpuModel)
   } finally {
     idleRelease.call(() => void releaseDepthModel({ onlyIfIdle: true }), DEPTH_IDLE_RELEASE_MS)
   }

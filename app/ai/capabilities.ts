@@ -55,6 +55,14 @@ export type AiTier = 'T0' | 'T1' | 'T2' | 'T3'
 /** Graphics memory assumed until the person chooses theirs. */
 export const DEFAULT_GPU_MEMORY_GB = 4
 
+/**
+ * GPU memory the models may take together on a card of this size: all but
+ * about 1 GB, which the browser and the desktop need.
+ */
+export function gpuBudgetMB(memoryGB: number = DEFAULT_GPU_MEMORY_GB): number {
+  return (memoryGB - 1) * 1000
+}
+
 /** The device's tier. A size between two tiers counts as the lower one. */
 export function aiTier(
   { webgpu }: Pick<AiDevice, 'webgpu'>,

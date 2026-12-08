@@ -7,7 +7,7 @@
  * crashes, is ended and the next call starts a fresh one; it is also ended
  * after a minute without use, which frees its WebGPU memory.
  */
-import { ECHO_JOIN_SILENCE_S, ECHO_SAMPLE_RATE, type EchoVoice } from '@/ai/features/echo/models'
+import { BLUE_MODEL, ECHO_JOIN_SILENCE_S, ECHO_SAMPLE_RATE, type EchoVoice } from '@/ai/features/echo/models'
 import {
   detectEchoLanguage,
   packChunks,
@@ -17,7 +17,7 @@ import {
   type EchoLanguage,
   type EchoSpan,
 } from '@/utils/echo-text'
-import { enqueue, type AiPriority } from './ai-queue'
+import { enqueue, gpuModelEnded, type AiPriority, type GpuModel } from './ai-queue'
 import type { EchoProgress, EchoRequest, EchoResponse } from './echo.worker'
 
 export const ECHO_IDLE_RELEASE_MS = 60_000
@@ -31,9 +31,19 @@ const pending = new Map<number, { resolve: (r: EchoResponse) => void; reject: (e
 let idleTimer: ReturnType<typeof setTimeout> | null = null
 let downloadListener: ((progress: { loaded: number; total: number }) => void) | null = null
 
+const gpuModel: GpuModel = {
+  id: BLUE_MODEL.id,
+  vramMB: BLUE_MODEL.vramMB!,
+  release: () => worker && discardWorker(worker, 'room for another model'),
+  // G2P runs in the same worker but outside the queue: ending it then would
+  // fail the narration.
+  busy: () => pending.size > 0,
+}
+
 function discardWorker(ending: Worker, reason: string) {
   if (worker !== ending) return
   worker = null
+  gpuModelEnded(gpuModel)
   ending.terminate()
   for (const request of pending.values()) request.reject(new Error(`Echo worker ended: ${reason}`))
   pending.clear()
@@ -132,7 +142,7 @@ export async function readAloud(text: string, { voice, signal, priority = 'backg
       const start = cursor / ECHO_SAMPLE_RATE
       for (const [piece, ipa] of packChunks([g2p.ipa], (s) => taggedLength(s, lang)).entries()) {
         signal?.throwIfAborted()
-        const audio = await enqueue(() => send<'audio'>({ type: 'synthesize', ipa, lang, voice, seed: index * 1000 + piece + 1 }), priority)
+        const audio = await enqueue(() => send<'audio'>({ type: 'synthesize', ipa, lang, voice, seed: index * 1000 + piece + 1 }), priority, gpuModel)
         loadMs += audio.loadMs ?? 0
         parts.push(audio.samples, new Float32Array(silence))
         cursor += audio.samples.length + silence

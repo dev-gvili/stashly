@@ -29,6 +29,8 @@ const on = (backend: AiBackend): AiModelSpec[] =>
 export const OCR_MODEL: AiModel = {
   id: 'pp-ocrv6-small',
   name: 'PaddleOCR PP-OCRv6 small',
+  /** Measured 8 Dec 2026, GTX 1650: dense pages of a real scan. */
+  vramMB: 1_410,
   variants: [on('webgpu'), on('wasm')],
 }
 

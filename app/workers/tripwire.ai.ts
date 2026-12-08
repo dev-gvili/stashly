@@ -11,9 +11,10 @@
  * frees its WebGPU memory.
  */
 import { detectAiDevice } from '@/ai/capabilities'
+import { TRIPWIRE_MODEL } from '@/ai/features/tripwire/models'
 import { pickModel, type AiModelSpec } from '@/ai/models'
 import type { GlinerEntity } from '@/utils/gliner'
-import { enqueue, type AiPriority } from './ai-queue'
+import { enqueue, gpuModelEnded, type AiPriority, type GpuModel } from './ai-queue'
 import type { TripwireRequest, TripwireResponse } from './tripwire.worker'
 
 /** Ends the worker after this long without a request. */
@@ -31,6 +32,12 @@ let idleTimer: ReturnType<typeof setTimeout> | null = null
 /** Set once the WebGPU model failed to load: later calls go to WASM. */
 let webgpuFailed = false
 
+const gpuModel: GpuModel = {
+  id: TRIPWIRE_MODEL.id,
+  vramMB: TRIPWIRE_MODEL.vramMB!,
+  release: () => worker && discardWorker(worker, 'room for another model'),
+}
+
 function failPending(err: Error) {
   for (const request of pending.values()) request.reject(err)
   pending.clear()
@@ -39,6 +46,7 @@ function failPending(err: Error) {
 function discardWorker(ending: Worker, reason: string) {
   if (worker !== ending) return
   worker = null
+  gpuModelEnded(gpuModel)
   ending.terminate()
   console.warn(`[tripwire] worker ended after: ${reason}`)
 }
@@ -122,7 +130,8 @@ export async function detectEntities(
   try {
     const reply = await enqueue(
       () => send({ type: 'detect', model, texts: [text], labels, threshold }),
-      priority
+      priority,
+      model.backend === 'webgpu' ? gpuModel : undefined
     )
     if (reply.loadMs !== undefined) {
       console.info(

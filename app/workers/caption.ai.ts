@@ -18,7 +18,7 @@ import { CAPTION_MODEL } from '@/ai/features/caption/models'
 import { modelUnavailableReason, type AiUnavailableReason } from '@/ai/models'
 import { createDebouncer } from '@/utils/debounce'
 import { cleanCaption } from '@/utils/caption-text'
-import { enqueue, type AiPriority } from './ai-queue'
+import { enqueue, gpuModelEnded, type AiPriority, type GpuModel } from './ai-queue'
 import type { CaptionRequest, CaptionResponse, CaptionTiming } from './caption.worker'
 
 /** How long the model stays loaded after its last caption. Same as the embedding model. */
@@ -45,6 +45,12 @@ const pending = new Map<number, PendingRequest>()
 let lastUsedAt = 0
 const idleRelease = createDebouncer()
 
+const gpuModel: GpuModel = {
+  id: CAPTION_MODEL.id,
+  vramMB: CAPTION_MODEL.vramMB!,
+  release: () => worker && endWorker(worker, new Error('Caption model ended to make room')),
+}
+
 function failPending(err: Error) {
   for (const request of pending.values()) request.reject(err)
   pending.clear()
@@ -52,7 +58,10 @@ function failPending(err: Error) {
 
 function endWorker(target: Worker, err: Error) {
   failPending(err)
-  if (worker === target) worker = null
+  if (worker === target) {
+    worker = null
+    gpuModelEnded(gpuModel)
+  }
   target.terminate()
 }
 
@@ -147,7 +156,7 @@ export async function captionImage(
         timing: reply.timing,
         totalMs: performance.now() - started,
       }
-    }, options.priority ?? 'background')
+    }, options.priority ?? 'background', gpuModel)
   } finally {
     idleRelease.call(() => void releaseCaptionModel({ onlyIfIdle: true }), CAPTION_IDLE_RELEASE_MS)
   }

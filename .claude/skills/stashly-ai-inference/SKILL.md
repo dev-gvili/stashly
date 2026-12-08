@@ -25,7 +25,20 @@ FIFO within a priority; a waiting `interactive` job goes ahead of waiting `backg
 
 **Batch size is also a memory limit.** GPU memory grows with batch × sequence length²: MPNet's attention scores alone are batch × 12 heads × 512 × 512 × 4 bytes, about 12.6 MB per text. Unbatched, a 338-chunk file asked WebGPU for one 4,253,024,256-byte buffer, over its 2 GiB per-buffer limit; the call failed and **every later embedding in the tab failed with the same message**. A 170-chunk file fit and took the GPU process from about 5 GB to 10.9 GB, which it never gave back (measured 2 Oct 2026). Never pass a model an unbounded array.
 
-**Models hold their memory until disposed.** On integrated graphics (the dev machine is an Intel UHD with 0 MB dedicated) every byte the GPU holds is system RAM, and a loaded pipeline keeps its buffers until `dispose()` or the tab closes. `embedding.ai.ts` releases the embedding model after `EMBEDDING_IDLE_RELEASE_MS` (60 s) without use, as a `background` queue job so it never releases under a running inference; the next call reloads it. Measured: GPU process 1,551 → 199 MB about 60 s after the last batch (2 Oct, when the model still ran on the page). The image (ViT) and OCR models do not do this yet.
+**Models hold their memory until disposed.** On integrated graphics (the dev machine is an Intel UHD with 0 MB dedicated) every byte the GPU holds is system RAM, and a loaded pipeline keeps its buffers until `dispose()` or the tab closes. `embedding.ai.ts` releases the embedding model after `EMBEDDING_IDLE_RELEASE_MS` (60 s) without use, as a `background` queue job so it never releases under a running inference; the next call reloads it. Measured: GPU process 1,551 → 199 MB about 60 s after the last batch (2 Oct, when the model still ran on the page). Captions, depth, Echo, Tripwire and PaddleOCR (`PADDLE_IDLE_RELEASE_MS`, 8 Dec 2026) do the same; Florence-2 OCR, a dev switch, is only evicted.
+
+**Loaded models share a 3,000 MB budget** (8 Dec 2026; `GPU_BUDGET_MB` = `gpuBudgetMB(4)`, per tab). `enqueue(fn, priority, model)` takes a `GpuModel` (`{ id, vramMB, release, busy? }`) and first ends the least recently used models until the new one fits. Every client of a GPU model passes one, and calls `gpuModelEnded(model)` whenever its worker ends, for any reason, or the budget counts a model that is gone. `busy` protects a model that works outside the queue (Echo between sentences). `vramMB` is declared on the `AiModel`: the measured peak, null for a model with no WebGPU variant. A new model needs a measurement, not its file size:
+
+| Model | Peak on the GTX 1650, 8 Dec 2026 |
+|---|---|
+| PaddleOCR small | 1,406 MB |
+| MPNet embeddings | 1,328 MB (about 944 at rest) |
+| Florence-2 | 1,139 MB |
+| Depth Anything V3 | 680 MB |
+| GLiNER (Tripwire) | 605 MB |
+| BlueV3 (Echo) | 568 MB |
+
+Measured as the GPU process's committed memory (Windows counter "GPU Process Memory"), less its idle level. 3,000 MB keeps OCR and embeddings loaded together, which alternate on every scanned page: 0.55–0.63 s to embed a page's text, against 3.1–3.35 s when the model reloads each time. To read `loadedGpuModels()` in a dev page, import the `ai-queue.ts?t=…` URL that the clients import: the bare URL can be a second, empty copy after an edit.
 
 **The embedding model and PaddleOCR run in dedicated workers** (`app/workers/embedding.worker.ts` since 2026-10-09, `paddle-ocr.worker.ts` since 2026-10-31; see PDF OCR). `embedding.ai.ts` is only its main-thread client, and its API is unchanged. Each batch is still one `ai-queue` job, and that job awaits the worker's reply, so the one-GPU-job-at-a-time rule holds across the page and the worker even though the worker has its own WebGPU device. Release is `worker.terminate()`, which frees that whole device; a worker that errors is discarded and the next call starts a fresh one. Unit tests can't run a real `Worker` (Node env): `app/workers/__tests__/fake-embedding-worker.ts` speaks the same message protocol. The other models (saliency, OCR) still run on the page.
 
@@ -99,6 +112,8 @@ Recovers text from PDFs that have **no text layer**. Entry: `streamOcrPdf` (in `
 - Measured 31 Oct 2026 (NVIDIA Turing) on the real 12-page, 443-line "Stashly upload load audit.pdf": 17.5–17.8 s warm through `streamOcrPdf`. `PADDLE_MAX_PIXELS = 2_000_000` (≈A4 at 150 dpi), untuned.
 - **Small models, chosen on numbers (31 Oct 2026).** All four det/rec pairs of `PP-OCRv6_small_*_onnx` and `_medium_*_onnx` were run on the same 12 rendered pages of that scan (in-app browser, warm, two passes in opposite orders), scored against its source markdown (word precision / recall; recall is low for all because the markdown carries link URLs the page doesn't show). small/small 31 MB: 97.8% / 59.5%, 780 lines, 9.6–13.5 s. medium det: +6 lines, +0.3 pt precision, 15.1–24.7 s. medium rec: +0.1 pt, 20.1–24.8 s. medium/medium 139 MB: 98.2% / 59.9%, 33.9–41.7 s. About 0.4 pt of words for 2.5–3.5× the time and 4.5× the download, so small stays. Re-test medium on degraded scans or small print if those appear; the four medium/small files share the same `inference.yml` settings, so a swap is URLs and pins only.
 - **Cost grows with lines, not pixels.** Each page logs `detect / recognize / decode` and the recognizer output size. The recognizer emits ~18,000 class scores per step, so a dense page copies 120–370 MB back from the GPU, and that readback dominates. Lines are batched 8 per run, sorted by aspect ratio and zero-padded (`REC_BATCH_SIZE`): recognition 12.9 → 7.0 s on that file, total −25%. The next lever is an argmax on the GPU (an ONNX graph edit), not more batching. Measure on a real PDF, not a synthetic page: synthetic pages hid this speed-up.
+
+- **Lost GPU: the page is read again on the CPU**, and the tab's later pages stay there (8 Dec 2026). A CPU page gave the same text in 39–44 s against about 3 s, so CPU pages take turns among themselves and stay off the AI queue: searches took 24–65 ms while one was being read. Tested with a simulated lost device, not a real GPU reset.
 
 ### Dev switches (localStorage, not settings or env)
 

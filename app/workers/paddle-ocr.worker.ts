@@ -20,6 +20,7 @@
 import * as ort from 'onnxruntime-web/webgpu'
 import { PADDLE_FILES } from '@/ai/features/ocr/models'
 import { loadModelFile } from '@/ai/model-cache'
+import type { AiBackend } from '@/ai/models'
 import {
   cropRgba,
   ctcGreedyDecode,
@@ -63,9 +64,8 @@ export interface PageTiming {
   pixels: number
 }
 
-export type PaddleRequest =
-  | { id: number; type: 'load' }
-  | { id: number; type: 'read'; blob: Blob }
+/** `backend` counts for the request that loads the models: a worker keeps the one it started with. */
+export type PaddleRequest = { id: number; backend: AiBackend } & ({ type: 'load' } | { type: 'read'; blob: Blob })
 
 export type PaddleResponse =
   /** `loadMs` is set when this request loaded the models. */
@@ -82,14 +82,14 @@ interface Models {
 let modelsPromise: Promise<Models> | null = null
 
 /** Loads both models on first use; `loadMs` says whether this call did. */
-async function getModels(): Promise<{ models: Models; loadMs?: number }> {
+async function getModels(backend: AiBackend): Promise<{ models: Models; loadMs?: number }> {
   if (modelsPromise) return { models: await modelsPromise }
   const startedAt = performance.now()
   // ORT prints routine warnings (shape ops placed on the CPU) through
   // console.error, which reads as a failure.
   ort.env.logLevel = 'error'
   const options: ort.InferenceSession.SessionOptions = {
-    executionProviders: ['webgpu', 'wasm'],
+    executionProviders: backend === 'webgpu' ? ['webgpu', 'wasm'] : ['wasm'],
     graphOptimizationLevel: 'all',
   }
   modelsPromise = (async () => {
@@ -193,7 +193,7 @@ function post(message: PaddleResponse) {
 self.onmessage = async (event: MessageEvent<PaddleRequest>) => {
   const request = event.data
   try {
-    const { models, loadMs } = await getModels()
+    const { models, loadMs } = await getModels(request.backend)
     if (request.type === 'load') {
       post({ id: request.id, type: 'loaded', loadMs })
       return

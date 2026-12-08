@@ -39,6 +39,11 @@ export interface AiModel {
   /** What people see. */
   name: string
   /**
+   * Peak GPU memory in MB while its WebGPU variant runs, measured (the GPU
+   * process's committed memory). Null for a model that only runs on the CPU.
+   */
+  vramMB: number | null
+  /**
    * The ways to run it, best first. Each is the set of files loaded together,
    * and runs only where all of them can.
    */
@@ -92,6 +97,10 @@ export function assertModel(model: AiModel): void {
   for (const files of model.variants) {
     if (files.length === 0) throw new Error(`AI model ${model.id}: empty variant`)
     files.forEach(assertModelSpec)
+  }
+  const onGpu = model.variants.some((files) => files.some((file) => file.backend === 'webgpu'))
+  if (onGpu ? !model.vramMB || model.vramMB < 0 : model.vramMB !== null) {
+    throw new Error(`AI model ${model.id}: vramMB must be ${onGpu ? 'positive' : 'null without a WebGPU variant'}`)
   }
 }
 

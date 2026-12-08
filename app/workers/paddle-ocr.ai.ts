@@ -14,9 +14,16 @@
  * Each page is one job on the shared AI queue that waits for the worker's
  * reply. A worker that reports any error, or crashes, is ended, and the next
  * page starts a fresh one with its own ONNX Runtime and WebGPU device: after a
- * GPU reset the old runtime never recovers (31 Oct 2026).
+ * GPU reset the old runtime never recovers (31 Oct 2026). A page that loses
+ * the GPU is read again on the CPU, where the tab's later pages stay. Those
+ * leave the AI queue alone: one took 39 to 42 s against 3 s on the GPU (8 Dec
+ * 2026), and a search would wait behind it. The worker is also ended after a
+ * minute without a page.
  */
-import { enqueue } from './ai-queue'
+import { OCR_MODEL } from '@/ai/features/ocr/models'
+import type { AiBackend } from '@/ai/models'
+import { createDebouncer } from '@/utils/debounce'
+import { enqueue, gpuModelEnded, isDeviceLostError, type GpuModel } from './ai-queue'
 import type { PaddlePage, PaddleRequest, PaddleResponse, PageTiming } from './paddle-ocr.worker'
 
 /**
@@ -44,10 +51,16 @@ export const PADDLE_MAX_PIXELS = 2_000_000
  */
 export const PADDLE_FALLBACK_BELOW = 0.89
 
+/**
+ * How long the models stay loaded after their last page. They held about
+ * 1.1 GB of GPU memory until the tab closed before this (8 Dec 2026).
+ */
+export const PADDLE_IDLE_RELEASE_MS = 60_000
+
 type Reply = Exclude<PaddleResponse, { type: 'error' }>
 
 /** A request without its id; distributes so `read` keeps its `blob`. */
-type RequestBody = PaddleRequest extends infer R ? (R extends unknown ? Omit<R, 'id'> : never) : never
+type RequestBody = PaddleRequest extends infer R ? (R extends unknown ? Omit<R, 'id' | 'backend'> : never) : never
 
 interface PendingRequest {
   resolve: (reply: Reply) => void
@@ -58,6 +71,18 @@ interface PendingRequest {
 let worker: Worker | null = null
 let nextRequestId = 1
 const pending = new Map<number, PendingRequest>()
+let lastUsedAt = 0
+const idleRelease = createDebouncer()
+/** Set once a page lost the GPU: the tab reads on the CPU from then on. */
+let gpuLost = false
+/** Settles when the last CPU page does: the worker reads one page at a time. */
+let cpuTurn: Promise<unknown> = Promise.resolve()
+
+const gpuModel: GpuModel = {
+  id: OCR_MODEL.id,
+  vramMB: OCR_MODEL.vramMB!,
+  release: () => worker && endWorker(worker),
+}
 
 function failPending(err: Error) {
   for (const request of pending.values()) request.reject(err)
@@ -65,10 +90,15 @@ function failPending(err: Error) {
 }
 
 /** Ends the worker; the next request starts a fresh one. */
+function endWorker(ending: Worker) {
+  worker = null
+  gpuModelEnded(gpuModel)
+  ending.terminate()
+}
+
 function discardWorker(ending: Worker, reason: string) {
   if (worker !== ending) return
-  worker = null
-  ending.terminate()
+  endWorker(ending)
   console.warn(`[ocr] PaddleOCR worker restarted after: ${reason}`)
 }
 
@@ -97,14 +127,60 @@ function getWorker(): Worker {
   return started
 }
 
-/** Sends one request and waits for its reply. Must run inside an AI-queue job. */
-function request(message: RequestBody): Promise<Reply> {
+/** Sends one request and waits for its reply. Only `runJob`'s jobs call it. */
+function request(message: RequestBody, backend: AiBackend): Promise<Reply> {
   const target = getWorker()
   const id = nextRequestId++
   return new Promise<Reply>((resolve, reject) => {
     pending.set(id, { resolve, reject })
-    target.postMessage({ ...message, id } as PaddleRequest)
+    target.postMessage({ ...message, id, backend } as PaddleRequest)
   })
+}
+
+/** Ends an idle worker: as a queue job, so not under a GPU page, and not under a CPU page. */
+function releaseIfIdle(): Promise<void> {
+  return enqueue(async () => {
+    if (worker && pending.size === 0 && Date.now() - lastUsedAt >= PADDLE_IDLE_RELEASE_MS) endWorker(worker)
+  }, 'background')
+}
+
+/** Runs `job` as one queue job on the GPU. Null when the GPU is lost, now or before its turn. */
+function runOnGpu<T>(job: (backend: AiBackend) => Promise<T>): Promise<{ result: T } | null> {
+  return enqueue(
+    async () => {
+      if (!gpuLost) {
+        try {
+          return { result: await job('webgpu') }
+        } catch (error) {
+          if (!isDeviceLostError(error)) throw error
+          gpuLost = true
+          console.warn('[ocr] PaddleOCR lost the GPU, reading on the CPU from now on')
+        }
+      }
+      gpuModelEnded(gpuModel)
+      return null
+    },
+    'background',
+    gpuModel,
+  )
+}
+
+/** Runs `job` on the CPU once earlier CPU jobs are done, outside the AI queue. */
+function runOnCpu<T>(job: (backend: AiBackend) => Promise<T>): Promise<T> {
+  const turn = cpuTurn.then(() => job('wasm'))
+  cpuTurn = turn.catch(() => {})
+  return turn
+}
+
+/** Runs `job` on the GPU, and on the CPU once the GPU is lost. */
+async function runJob<T>(job: (backend: AiBackend) => Promise<T>): Promise<T> {
+  try {
+    const onGpu = gpuLost ? null : await runOnGpu(job)
+    return onGpu ? onGpu.result : await runOnCpu(job)
+  } finally {
+    lastUsedAt = Date.now()
+    idleRelease.call(() => void releaseIfIdle(), PADDLE_IDLE_RELEASE_MS)
+  }
 }
 
 function logLoad(loadMs: number | undefined) {
@@ -112,14 +188,14 @@ function logLoad(loadMs: number | undefined) {
 }
 
 /**
- * Loads both models as one queue job. A run calls this before its first page
+ * Loads both models as one job. A run calls this before its first page
  * so a model that cannot load fails the run once, not once per page.
  */
 export function preloadPaddleOcr(): Promise<void> {
-  return enqueue(async () => {
-    const reply = await request({ type: 'load' })
+  return runJob(async (backend) => {
+    const reply = await request({ type: 'load' }, backend)
     logLoad(reply.loadMs)
-  }, 'background')
+  })
 }
 
 function describe(page: PaddlePage, timing: PageTiming): string {
@@ -133,7 +209,7 @@ function describe(page: PaddlePage, timing: PageTiming): string {
 }
 
 /**
- * Reads one rendered page, as its own AI-queue job.
+ * Reads one rendered page, as its own job.
  *
  * @param page - The page render (from the compute worker's `pdfPageAt`).
  * @returns The page text in reading order, its confidence and line count.
@@ -145,9 +221,9 @@ export function paddleOcrPage(
   page: { blob: Blob; pageNum: number },
   options: { totalPages?: number } = {},
 ): Promise<PaddlePage> {
-  return enqueue(async () => {
+  return runJob(async (backend) => {
     const startedAt = performance.now()
-    const reply = await request({ type: 'read', blob: page.blob })
+    const reply = await request({ type: 'read', blob: page.blob }, backend)
     if (reply.type !== 'page') throw new Error(`Unexpected PaddleOCR reply: ${reply.type}`)
     logLoad(reply.loadMs)
     console.info(
@@ -155,5 +231,5 @@ export function paddleOcrPage(
         `in ${Math.round(performance.now() - startedAt)}ms: ${describe(reply.page, reply.timing)}`,
     )
     return reply.page
-  }, 'background')
+  })
 }

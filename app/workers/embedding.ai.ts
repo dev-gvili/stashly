@@ -14,8 +14,15 @@
  * other models and this one never use a GPU at the same time.
  */
 import type { ProgressCallback } from '@huggingface/transformers'
+import { EMBEDDING_MODEL } from '@/ai/embedding-model'
 import { createDebouncer } from '@/utils/debounce'
-import { enqueue, isDeviceLostError, type AiPriority } from './ai-queue'
+import {
+  enqueue,
+  gpuModelEnded,
+  isDeviceLostError,
+  type AiPriority,
+  type GpuModel,
+} from './ai-queue'
 import type { EmbeddingRequest, EmbeddingResponse } from './embedding.worker'
 
 export const EMBEDDING_DIM = 768
@@ -69,6 +76,22 @@ function failPending(err: Error) {
   pending.clear()
 }
 
+/** Ends the worker, which frees its whole GPU device, model and buffers alike. */
+function endWorker(ending: Worker, err: Error) {
+  failPending(err)
+  if (worker === ending) {
+    worker = null
+    gpuModelEnded(gpuModel)
+  }
+  ending.terminate()
+}
+
+const gpuModel: GpuModel = {
+  id: EMBEDDING_MODEL.id,
+  vramMB: EMBEDDING_MODEL.vramMB!,
+  release: () => worker && endWorker(worker, new Error('Embedding model ended to make room')),
+}
+
 /**
  * The embedding worker, started on first use. A worker that errors is
  * discarded, so the next call starts a fresh one.
@@ -101,17 +124,13 @@ function getWorker(): Worker {
     // starts a fresh worker.
     if (isDeviceLostError(err)) {
       console.warn('[embedding] WebGPU device lost — restarting the worker')
-      failPending(err)
-      if (worker === started) worker = null
-      started.terminate()
+      endWorker(started, err)
     }
   }
   started.onerror = (event) => {
     // A worker that failed to load, or threw outside a request, cannot be
     // trusted with the next one.
-    failPending(new Error(`Embedding worker failed: ${event.message}`))
-    if (worker === started) worker = null
-    started.terminate()
+    endWorker(started, new Error(`Embedding worker failed: ${event.message}`))
   }
   worker = started
   return started
@@ -139,13 +158,9 @@ export async function releaseEmbeddingModel(
     if (!worker) return
     const usedSince = Date.now() - lastUsedAt < EMBEDDING_IDLE_RELEASE_MS
     if (options.onlyIfIdle && usedSince) return
-    // Ending the worker frees its whole GPU device, model and buffers alike.
     // Nothing is in flight: this runs as a queue job, and every batch is one.
-    const ending = worker
-    worker = null
     lastUsedAt = 0
-    failPending(new Error('Embedding model released'))
-    ending.terminate()
+    endWorker(worker, new Error('Embedding model released'))
   }, 'background')
 }
 
@@ -180,6 +195,7 @@ export async function embedTexts(
       const batchVectors = await enqueue(
         () => embedOneBatch(batch, onProgress),
         priority,
+        gpuModel,
       )
       vectors.push(...batchVectors)
     }

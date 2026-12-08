@@ -51,7 +51,7 @@ import {
 } from '@huggingface/transformers'
 import { CAPTION_MODEL, FLORENCE, FLORENCE_DTYPE } from '@/ai/features/caption/models'
 import { withVerifiedFiles, type ModelDownload } from '@/ai/model-cache'
-import { createModelCache, enqueue } from './ai-queue'
+import { createModelCache, enqueue, gpuModelEnded, type GpuModel } from './ai-queue'
 
 const { repo: MODEL_ID, revision } = FLORENCE
 
@@ -117,6 +117,12 @@ const modelCache = createModelCache(
   ({ model }) => model.dispose(),
 )
 
+const gpuModel: GpuModel = {
+  id: `${CAPTION_MODEL.id}-ocr`,
+  vramMB: CAPTION_MODEL.vramMB!,
+  release: () => modelCache.drop(),
+}
+
 function getModel(onProgress?: (progress: ModelDownload) => void) {
   return modelCache.get(onProgress)
 }
@@ -127,6 +133,7 @@ function getModel(onProgress?: (progress: ModelDownload) => void) {
  */
 function discardModelIfDeviceLost(err: unknown): boolean {
   if (!modelCache.failed(err)) return false
+  gpuModelEnded(gpuModel)
   console.warn('[ocr:florence] WebGPU device lost — the model will reload on next use')
   return true
 }
@@ -204,7 +211,7 @@ export function ocrImageFlorence(
       discardModelIfDeviceLost(err)
       throw err
     }
-  }, 'background')
+  }, 'background', gpuModel)
 }
 
 /**
@@ -238,9 +245,8 @@ export function ocrPagesFlorence(
     )
     const startedAt = performance.now()
 
-    let loaded: Awaited<ReturnType<typeof getModel>>
     try {
-      loaded = await enqueue(() => getModel(onProgress), 'background')
+      await enqueue(() => getModel(onProgress), 'background', gpuModel)
     } catch (err) {
       console.error(
         `[ocr:florence] aborting — ${MODEL_ID} could not be loaded.`,
@@ -253,8 +259,13 @@ export function ocrPagesFlorence(
       const pageStart = performance.now()
       try {
         const { text, generated } = await enqueue(
-          () => transcribe(loaded.processor, loaded.model, page.blob),
+          // Asked for per page: another model may have needed the room in between.
+          async () => {
+            const { processor, model } = await getModel()
+            return transcribe(processor, model, page.blob)
+          },
           'background',
+          gpuModel,
         )
         if (text) {
           parts.push(text)
@@ -268,8 +279,7 @@ export function ocrPagesFlorence(
         )
       } catch (err) {
         console.error(`[ocr:florence] page ${page.pageNum} failed`, err)
-        // `loaded` is bound to the dead device, so every later page would fail
-        // the same way.
+        // Loading it again could hang the GPU again on the next page.
         if (discardModelIfDeviceLost(err)) break
       }
       onPage?.({ page: page.pageNum, totalPages: slice.length, charsSoFar: chars })

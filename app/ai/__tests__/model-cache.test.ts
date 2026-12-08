@@ -262,7 +262,7 @@ describe('modelStorage and evictModel', () => {
   const gpu = file('gpu weights', { file: 'gpu' })
   const cpu = file('cpu', { file: 'cpu', backend: 'wasm' })
   const shared = file('words', { file: 'vocab', dtype: null })
-  const model: AiModel = { id: 'm', name: 'M', variants: [[gpu, shared], [cpu, { ...shared, backend: 'wasm' }]] }
+  const model: AiModel = { id: 'm', name: 'M', vramMB: 100, variants: [[gpu, shared], [cpu, { ...shared, backend: 'wasm' }]] }
 
   it('counts each stored file once, old buckets included', async () => {
     fakeCaches({

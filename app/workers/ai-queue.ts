@@ -19,7 +19,12 @@
  * gives us no way to do that — which is why long jobs are also expected to
  * enqueue in small pieces (see `ocrPages`, which enqueues per page) so there
  * are frequent yield points.
+ *
+ * **It also keeps loaded models inside a GPU memory budget.** A model stays in
+ * memory after its job, so a job that names its `GpuModel` first makes the
+ * queue end the least recently used ones until it fits.
  */
+import { gpuBudgetMB } from '@/ai/capabilities'
 
 export type AiPriority =
   /** Someone is watching a spinner. Jumps the queue. */
@@ -67,12 +72,68 @@ function schedule() {
   task.run()
 }
 
+/** A model as the queue sees it: how much GPU memory it takes, and how to end it. */
+export interface GpuModel {
+  id: string
+  /** Peak GPU memory while it runs (`AiModel.vramMB`). */
+  vramMB: number
+  /**
+   * Frees the memory by ending the model's worker: dropping a reference to an
+   * ONNX Runtime session keeps its buffers. Called between queue jobs.
+   */
+  release: () => unknown
+  /** True while it works outside the queue and must not be ended. */
+  busy?: () => boolean
+}
+
+/**
+ * GPU memory the loaded models may take together in this tab: 3,000 MB, for a
+ * 4 GB card. Measured 8 Dec 2026 on a GTX 1650 with about 1.8 GB free: OCR and
+ * embeddings (2,734 MB) kept loaded together spilled into system memory but
+ * embedded a page's text in 0.55–0.63 s, against 3.1–3.35 s when a smaller
+ * budget would have reloaded the model for every page.
+ */
+export const GPU_BUDGET_MB = gpuBudgetMB()
+
+/** Loaded models, least recently used first. */
+const loaded: GpuModel[] = []
+
+/** The models holding GPU memory now, least recently used first. */
+export function loadedGpuModels(): readonly GpuModel[] {
+  return loaded
+}
+
+/** A client calls this whenever its worker ends, for any reason. */
+export function gpuModelEnded(model: GpuModel): void {
+  const index = loaded.indexOf(model)
+  if (index >= 0) loaded.splice(index, 1)
+}
+
+/** Ends models until `model` fits, then counts it as loaded and just used. */
+function makeRoomFor(model: GpuModel) {
+  gpuModelEnded(model)
+  const used = () => loaded.reduce((sum, { vramMB }) => sum + vramMB, 0)
+  for (const other of [...loaded]) {
+    if (used() + model.vramMB <= GPU_BUDGET_MB) break
+    if (other.busy?.()) continue
+    gpuModelEnded(other)
+    try {
+      other.release()
+    } catch (error) {
+      console.warn(`[ai] could not end ${other.id}`, error)
+    }
+  }
+  loaded.push(model)
+}
+
 /**
  * Run `fn` once the WebGPU context is free.
  *
  * @param fn The inference job.
  * @param priority Defaults to `'default'`. Pass `'interactive'` for work a
  *   user is waiting on, `'background'` for work nobody is blocked on.
+ * @param model The GPU model `fn` runs, so room is made for it first. Omit for
+ *   a job without one (a CPU model, a release).
  *
  * @example
  * // A search query — someone is watching a spinner.
@@ -85,7 +146,8 @@ function schedule() {
  */
 export function enqueue<T>(
   fn: () => Promise<T>,
-  priority: AiPriority = 'default'
+  priority: AiPriority = 'default',
+  model?: GpuModel
 ): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     waiting.push({
@@ -95,7 +157,10 @@ export function enqueue<T>(
         // A failure must settle the caller *and* free the queue — an
         // unreleased `running` flag would deadlock every later job.
         Promise.resolve()
-          .then(fn)
+          .then(() => {
+            if (model) makeRoomFor(model)
+            return fn()
+          })
           .then(resolve, reject)
           .finally(() => {
             running = false
@@ -154,9 +219,17 @@ export function createModelCache<T, A extends unknown[] = []>(
   get(...args: A): Promise<T>
   /** Drops the model if `err` is a lost device. True when it dropped one. */
   failed(err: unknown): boolean
+  /** Drops and disposes the model, if one is cached. */
+  drop(): void
 } {
   let current: Promise<T> | null = null
+  const drop = () => {
+    const dropped = current
+    current = null
+    void dropped?.then((model) => dispose(model)).catch(() => {})
+  }
   return {
+    drop,
     get(...args) {
       if (current) return current
       const loading = load(...args)
@@ -168,9 +241,7 @@ export function createModelCache<T, A extends unknown[] = []>(
     },
     failed(err) {
       if (!current || !isDeviceLostError(err)) return false
-      const lost = current
-      current = null
-      void lost.then((model) => dispose(model)).catch(() => {})
+      drop()
       return true
     },
   }

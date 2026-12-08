@@ -51,6 +51,8 @@ export const TRIPWIRE_TOKENIZER = {
 export const TRIPWIRE_MODEL: AiModel = {
   id: 'gliner-pii-edge',
   name: 'GLiNER PII Edge',
+  /** Measured 8 Dec 2026, GTX 1650: full 1,500-character chunks. */
+  vramMB: 610,
   variants: TRIPWIRE_MODELS.map((weights) => [weights, ...Object.values(TRIPWIRE_TOKENIZER)]),
 }
 

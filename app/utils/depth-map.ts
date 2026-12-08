@@ -33,6 +33,8 @@ export const DEPTH_MODEL: AiModelSpec = {
 export const PARALLAX_MODEL: AiModel = {
   id: 'depth-anything-3-mono',
   name: 'Depth Anything V3 Mono Large',
+  /** Measured 8 Dec 2026, GTX 1650: 252 px input. */
+  vramMB: 680,
   variants: [[DEPTH_MODEL]],
 }
 
