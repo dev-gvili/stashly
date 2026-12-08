@@ -43,7 +43,7 @@ function ModelRow({ model, library }: { model: LibraryModel; library: LibrarySna
   return (
     <SettingsInfoRow
       label={model.name}
-      description={library.failed.includes(model.id) ? "That didn't work. Try again" : model.use}
+      description={library.failed.includes(model.id) ? "That didn't work. Try again" : model.credit ? `${model.use} · ${model.credit}` : model.use}
     >
       {downloading ? (
         <DownloadStatus name={model.name} progress={library.downloads[model.id] ?? null} />

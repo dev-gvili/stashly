@@ -63,3 +63,9 @@ describe('libraryModels', () => {
     expect(ids).toEqual(expect.arrayContaining(['florence-2-base-ft', 'all-mpnet-base-v2', 'bluev3', 'tesseract']))
   })
 })
+
+describe('libraryModels credits', () => {
+  it("credits BlueV3's voices, as their CC BY 4.0 licence requires", () => {
+    expect(libraryModels.find((m) => m.id === 'bluev3')?.credit).toMatch(/LibriTTS-R.*CC BY 4\.0/)
+  })
+})

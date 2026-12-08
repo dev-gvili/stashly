@@ -40,6 +40,8 @@ export interface AiModel {
   name: string
   /** What it is for, shown under the name in Settings → AI & privacy. */
   use: string
+  /** Attribution a licence requires, shown beside the model in Settings → AI & privacy. */
+  credit?: string
   /**
    * Peak GPU memory in MB while its WebGPU variant runs, measured (the GPU
    * process's committed memory). Null for a model that only runs on the CPU.
