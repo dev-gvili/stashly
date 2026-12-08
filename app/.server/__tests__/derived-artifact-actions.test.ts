@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { madeBy, type AiModelUse } from '@/ai/results'
 import { prisma } from '@/services/db'
-import { findAiBackfillRow, recordAiResult } from '@/services/derived-artifact-actions'
+import { findAiBackfillRow, listAiBackfill, recordAiResult } from '@/services/derived-artifact-actions'
 import { appendSearchPage, saveImageCaption, upsertSearchChunks } from '@/services/search-actions'
 import { getSensitiveScan, saveSensitiveScan } from '@/services/sensitivity-actions'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
@@ -149,6 +149,8 @@ describe('the backfill', () => {
     // The database orders ids by its own collation.
     expect((await left('caption')).sort()).toEqual([a, b].sort())
     expect(await left('caption', strangerId)).toEqual([])
+    expect((await listAiBackfill(backfillOwnerId)).caption.sort()).toEqual([a, b].sort())
+    expect(await listAiBackfill(strangerId)).toEqual({ caption: [], ocr: [], tripwire: [] })
 
     await saveImageCaption(backfillOwnerId, { itemId: a, caption: 'A white lighthouse.', madeBy: madeBy('caption', [gpu]) })
     // Nothing worth saying: recorded, so it isn't captioned again and again.

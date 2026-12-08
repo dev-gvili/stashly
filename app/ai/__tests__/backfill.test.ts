@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AiGates } from '@/machines/indexing/ai-gates'
 import type { AiBackfillCandidate } from '@/types/api.types'
-import { attemptStore, drainBackfill, MAX_ATTEMPTS, type BackfillDeps } from '../backfill'
+import { attemptStore, countBackfill, drainBackfill, MAX_ATTEMPTS, type BackfillDeps } from '../backfill'
 import { defineAiFeature, type AiFeature } from '../feature'
 
 const file = (id: string, mimeType = 'image/png'): AiBackfillCandidate => ({
@@ -175,6 +175,20 @@ describe('drainBackfill', () => {
     controller.abort()
     await expect(drain(controller.signal)).rejects.toThrow()
     expect(runs).toEqual([])
+  })
+})
+
+describe('countBackfill', () => {
+  it('drops finished files, and counts those finished before the list was made as skipped', () => {
+    const { attempts } = setup({}).deps
+    attempts.set('caption:b', MAX_ATTEMPTS)
+    attempts.set('caption:c', MAX_ATTEMPTS - 1)
+    attempts.set('ocr:c', MAX_ATTEMPTS)
+    const skipped = attempts.finished('caption')
+    expect(skipped).toEqual(new Set(['b']))
+    expect(countBackfill(['a', 'b', 'c'], skipped, skipped)).toEqual({ left: 2, skipped: 1 })
+    attempts.set('caption:a', MAX_ATTEMPTS)
+    expect(countBackfill(['a', 'b', 'c'], skipped, attempts.finished('caption'))).toEqual({ left: 1, skipped: 1 })
   })
 })
 

@@ -19,6 +19,9 @@ export type MediaMetadataInput = Omit<
 /** The AI features that work through files saved earlier (`app/ai/backfill.ts`). */
 export type AiBackfillFeatureId = z.infer<typeof aiBackfillQuery>['featureId']
 
+/** Ids of the files each feature still has to do (`listAiBackfill`). */
+export type AiBackfillWaiting = Record<AiBackfillFeatureId, string[]>
+
 /** A file an AI feature has no current result for. */
 export interface AiBackfillCandidate {
   id: string

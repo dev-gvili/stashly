@@ -14,6 +14,9 @@ import { SERVER_WRITE_RETRY, retryAsync } from './retry'
  */
 export const AI_RESULT_VERSIONS = { caption: 1, ocr: 1, parallax: 1, echo: 1 } as const
 
+/** Most waiting files listed per feature in Settings. A full list is shown as "5,000+". */
+export const AI_BACKFILL_LIST_LIMIT = 5_000
+
 export type RecordedFeatureId = keyof typeof AI_RESULT_VERSIONS
 
 /** One weight file that ran. */

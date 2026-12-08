@@ -8,13 +8,13 @@
  * browser finishes by itself: objects it put in S3, and the end of an OCR run.
  * `findAiBackfillCandidate` finds the files that have no row yet.
  */
-import { AI_RESULT_VERSIONS, type MadeBy, type RecordedFeatureId } from '@/ai/results'
+import { AI_BACKFILL_LIST_LIMIT, AI_RESULT_VERSIONS, type MadeBy, type RecordedFeatureId } from '@/ai/results'
 import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { assertItemAccess } from '@/services/permission-actions'
 import { getPresignedUrl } from '@/services/s3'
 import { track } from '@/services/vinktar'
-import type { AiBackfillCandidate, AiBackfillFeatureId } from '@/types/api.types'
+import type { AiBackfillCandidate, AiBackfillFeatureId, AiBackfillWaiting } from '@/types/api.types'
 import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
 import { CAPTIONABLE_TYPES } from '@/utils/caption-text'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
@@ -142,26 +142,51 @@ const BACKFILL_WORK: Record<AiBackfillFeatureId, { version: number; where: Prism
   },
 }
 
+/** The owner's files a feature has no current result for. A partial result counts as none. */
+function backfillWhere(ownerId: string, featureId: AiBackfillFeatureId): Prisma.ItemWhereInput {
+  const { version, where } = BACKFILL_WORK[featureId]
+  return {
+    ...where,
+    ownerId,
+    status: 'normal',
+    type: 'file',
+    createdAt: { lt: new Date(Date.now() - AI_BACKFILL_MIN_AGE_MS) },
+    derivedArtifacts: {
+      none: { featureId, schemaVersion: { gte: version }, status: { not: 'partial' } },
+    },
+  }
+}
+
+/**
+ * The ids of every file each feature still has to do, at most
+ * {@link AI_BACKFILL_LIST_LIMIT} each. Ids rather than counts, because only the
+ * browser knows which of them it has tried already.
+ *
+ * @example
+ * const { caption } = await listAiBackfill(userId)
+ */
+export async function listAiBackfill(ownerId: string): Promise<AiBackfillWaiting> {
+  const ids = async (featureId: AiBackfillFeatureId) =>
+    (
+      await prisma.item.findMany({
+        where: backfillWhere(ownerId, featureId),
+        select: { id: true },
+        take: AI_BACKFILL_LIST_LIMIT,
+      })
+    ).map(({ id }) => id)
+  const [caption, ocr, tripwire] = await Promise.all([ids('caption'), ids('ocr'), ids('tripwire')])
+  return { caption, ocr, tripwire }
+}
+
 /**
  * The caller's next file that a feature has no current result for, by id after
- * `afterId`. A partial result counts as none. The database half of
+ * `afterId`. The database half of
  * {@link findAiBackfillCandidate}, kept apart so it runs without storage
  * credentials.
  */
 export async function findAiBackfillRow(ownerId: string, featureId: AiBackfillFeatureId, afterId?: string) {
-  const { version, where } = BACKFILL_WORK[featureId]
   return prisma.item.findFirst({
-    where: {
-      ...where,
-      ownerId,
-      status: 'normal',
-      type: 'file',
-      createdAt: { lt: new Date(Date.now() - AI_BACKFILL_MIN_AGE_MS) },
-      ...(afterId ? { id: { gt: afterId } } : {}),
-      derivedArtifacts: {
-        none: { featureId, schemaVersion: { gte: version }, status: { not: 'partial' } },
-      },
-    },
+    where: { ...backfillWhere(ownerId, featureId), ...(afterId ? { id: { gt: afterId } } : {}) },
     orderBy: { id: 'asc' },
     select: { id: true, name: true, file: { select: { bucket: true, key: true, mimeType: true } } },
   })

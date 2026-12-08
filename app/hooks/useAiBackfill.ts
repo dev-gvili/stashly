@@ -3,24 +3,26 @@
  * nobody is using the app and nothing is uploading or indexing.
  *
  * The tabs share a Web Lock that the others wait for, so when the working tab
- * closes the next one takes over.
+ * closes the next one takes over. Settings → AI & privacy reaches the working
+ * tab over a `BroadcastChannel` (`wakeBackfill`).
  */
 import { useEffect } from 'react'
 import {
   attemptStore,
+  BACKFILL_LOCK,
   downloadCandidate,
   drainBackfill,
+  featureLock,
   fetchBackfillCandidate,
   isBackfillReady,
   type BackfillDeps,
+  type BackfillMessage,
 } from '@/ai/backfill'
 import { aiFeatures } from '@/ai/registry'
-import { getAiGates } from '@/machines/indexing/ai-gates'
+import { getAiGates, setAiGates } from '@/machines/indexing/ai-gates'
 import { isIndexingIdle, runFeatureNow } from '@/machines/indexing/client'
 import { isConnectionTooSlow } from '@/utils/thumbnail-backfill'
 import { aiQueueDepth } from '@/workers/ai-queue'
-
-const LOCK = 'stashly:ai-backfill'
 
 /** How long since the last input before the app counts as idle. */
 const IDLE_AFTER_MS = 30_000
@@ -49,8 +51,38 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-async function keepDraining(deps: BackfillDeps, signal: AbortSignal): Promise<void> {
+/** Remembers a wake-up that comes while nobody waits for one. */
+function createAlarm() {
+  let rung = false
+  let onRing = () => {}
+  return {
+    ring() {
+      rung = true
+      onRing()
+    },
+    /** Resolves after `ms`, or at once when it rang since the last `reset`. */
+    async wait(ms: number, signal: AbortSignal) {
+      if (rung) return
+      const timer = new AbortController()
+      const ringing = new Promise<void>((resolve) => {
+        onRing = resolve
+      })
+      await Promise.race([sleep(ms, AbortSignal.any([signal, timer.signal])), ringing])
+      timer.abort()
+    },
+    reset() {
+      rung = false
+    },
+  }
+}
+
+async function keepDraining(
+  deps: BackfillDeps,
+  alarm: ReturnType<typeof createAlarm>,
+  signal: AbortSignal
+): Promise<void> {
   for (;;) {
+    alarm.reset()
     const { connection } = navigator as Navigator & {
       connection?: { saveData?: boolean; effectiveType?: string }
     }
@@ -63,7 +95,7 @@ async function keepDraining(deps: BackfillDeps, signal: AbortSignal): Promise<vo
         console.warn('[ai backfill] stopped, trying again later', error)
       }
     }
-    await sleep(REPEAT_EVERY_MS, signal)
+    await alarm.wait(REPEAT_EVERY_MS, signal)
   }
 }
 
@@ -88,6 +120,13 @@ export function useAiBackfill(): void {
       window.addEventListener(type, onInput, { capture: true, passive: true, signal })
     }
 
+    const alarm = createAlarm()
+    const channel = new BroadcastChannel(BACKFILL_LOCK)
+    channel.onmessage = ({ data }: MessageEvent<BackfillMessage>) => {
+      if (data.gates) setAiGates(data.gates)
+      alarm.ring()
+    }
+
     const deps: BackfillDeps = {
       features: aiFeatures,
       gates: getAiGates,
@@ -104,15 +143,19 @@ export function useAiBackfill(): void {
       download: downloadCandidate,
       needsOcr: async (file) =>
         (await (await import('@/utils/media-metadata')).extractMediaMetadata(file)).needsOcr === true,
-      run: (feature, input) => runFeatureNow(feature, input, 'backfill'),
+      run: (feature, input) =>
+        navigator.locks.request(featureLock(feature.id), () => runFeatureNow(feature, input, 'backfill')),
       attempts: attemptStore(localStorage),
     }
 
     navigator.locks
-      .request(LOCK, { signal }, () => keepDraining(deps, signal))
+      .request(BACKFILL_LOCK, { signal }, () => keepDraining(deps, alarm, signal))
       .catch((error: unknown) => {
         if (!signal.aborted) console.error('[ai backfill]', error)
       })
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      channel.close()
+    }
   }, [])
 }

@@ -36,6 +36,8 @@ const MAX_REMEMBERED = 1_000
 export interface AttemptStore {
   get: (key: string) => number
   set: (key: string, attempts: number) => void
+  /** The files of a feature this browser is finished with, whatever came of them. */
+  finished: (featureId: AiBackfillFeatureId) => Set<string>
 }
 
 /** Attempts per feature and file, kept in this browser. */
@@ -50,6 +52,14 @@ export function attemptStore(storage: Pick<Storage, 'getItem' | 'setItem'>): Att
   }
   return {
     get: (key) => new Map(read()).get(key) ?? 0,
+    finished: (featureId) => {
+      const prefix = attemptKey(featureId, '')
+      return new Set(
+        read()
+          .filter(([key, attempts]) => attempts >= MAX_ATTEMPTS && key.startsWith(prefix))
+          .map(([key]) => key.slice(prefix.length))
+      )
+    },
     set: (key, attempts) => {
       const all = new Map(read())
       all.delete(key)
@@ -61,6 +71,51 @@ export function attemptStore(storage: Pick<Storage, 'getItem' | 'setItem'>): Att
       }
     },
   }
+}
+
+export interface BackfillCount {
+  /** Still to be tried in this browser. */
+  left: number
+  /** Tried here before, without a result the server counts. */
+  skipped: number
+}
+
+/**
+ * What is left of `listed`, the files the server had no result for.
+ *
+ * @param skipped - Files this browser was finished with when the list was made.
+ * @param finished - Files it is finished with now.
+ */
+export function countBackfill(
+  listed: readonly string[],
+  skipped: ReadonlySet<string>,
+  finished: ReadonlySet<string>
+): BackfillCount {
+  return {
+    left: listed.filter((id) => !skipped.has(id) && !finished.has(id)).length,
+    skipped: listed.filter((id) => skipped.has(id)).length,
+  }
+}
+
+// ── Between tabs ──────────────────────────────────────────────────────────
+
+/** The lock the working tab holds, and the name of the channel that reaches it. */
+export const BACKFILL_LOCK = 'stashly:ai-backfill'
+
+/** Held in whichever tab runs the feature, while it runs. It ends with the tab, so it can't go stale. */
+export const featureLock = (featureId: string) => `${BACKFILL_LOCK}:${featureId}`
+
+export interface BackfillMessage {
+  /** Switches that were just saved: the working tab may be another one. */
+  gates?: Partial<AiGates>
+}
+
+/** Tells the working tab to look again now instead of at its next pass. */
+export function wakeBackfill(message: BackfillMessage = {}): void {
+  if (typeof BroadcastChannel === 'undefined') return
+  const channel = new BroadcastChannel(BACKFILL_LOCK)
+  channel.postMessage(message)
+  channel.close()
 }
 
 // ── What a run needs ──────────────────────────────────────────────────────
