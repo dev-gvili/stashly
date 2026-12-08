@@ -20,7 +20,7 @@
 import { CAPTION_MODEL } from '@/ai/features/caption/models'
 import { OCR_MODEL } from '@/ai/features/ocr/models'
 import { modelUse, type AiModelUse } from '@/ai/results'
-import { classifyDegradation, reportDegraded } from '@/utils/report-degraded'
+import { reportAiFailure } from '@/utils/report-degraded'
 import { isDeviceLostError } from '@/workers/ai-queue'
 import { compute } from '@/utils/compute-worker'
 
@@ -215,7 +215,7 @@ export async function streamOcrPdf(
     return { characters: totalChars, complete: pagesRead === pageCount, models }
   } catch (err) {
     console.error('[ocr] streaming pdf fallback failed', file.name, err)
-    reportDegraded('ocr', classifyDegradation(err))
+    void reportAiFailure('ocr', err, { notice: true })
     reportOcrProgress(file.name, null)
     return { characters: totalChars, complete: false, models }
   }

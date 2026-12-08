@@ -48,6 +48,14 @@ Dependencies: 5 → 9, 11, 12 · 6 → 11 · 1 → 10, 11 · 7 → 12 · 3 may l
 
 ## Foundations: the shared platform that makes all 12 cheap
 
+> **Built on 8 Dec 2026.** The text below is the original proposal; the `stashly-ai-inference` skill describes what exists. Decided differently:
+>
+> - Models are in Cache Storage, not OPFS. Their SHA-256 is checked before they are stored.
+> - The browser doesn't report graphics memory, so the person chooses it (default 4 GB).
+> - `DerivedArtifact` has no file version, device tier or result JSON.
+> - No COOP/COEP headers, so WASM stays single-threaded.
+> - No "use larger model" switch. OCR was the one candidate: the medium models gave 98.2% word precision against 97.8%, took about three times as long and are 139 MB instead of 31 MB.
+
 **1. Feature registry contract.** Each feature declares its triggers, inputs, VRAM cost and output sinks, so the queue can schedule it and the item panel can render its button with no special-case code.
 
 ```ts

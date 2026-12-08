@@ -1,7 +1,10 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
+import { clientDegradedReport } from '@/schemas/api.schemas'
+import { parseFormData } from '@/utils/parsers'
 import {
   classifyDegradation,
   isCapabilityDegraded,
+  reportAiFailure,
   reportDegraded,
   resetDegradedReports,
   subscribeCapabilityDegraded,
@@ -106,6 +109,30 @@ describe('reportDegraded', () => {
       },
     })
     expect(() => reportDegraded('thumbnail_stage1', 'unknown')).not.toThrow()
+  })
+})
+
+describe('reportAiFailure', () => {
+  it('sends the feature, a closed reason and the device tier, never the message', async () => {
+    const sendBeacon = beaconMock()
+    stubNavigator({ gpu: {}, sendBeacon })
+    await reportAiFailure('caption', 'family.jpg: [Device] is lost')
+    const body = sendBeacon.mock.calls[0][1] as FormData
+    // `gpu: {}` gives no adapter, which counts as no WebGPU.
+    expect(Object.fromEntries(body)).toEqual({ stage: 'caption', reason: 'device_lost', tier: 'T0' })
+    const request = new Request('http://localhost/api/metrics', { method: 'POST', body })
+    expect(await parseFormData({ request, schema: clientDegradedReport })).toEqual({ stage: 'caption', reason: 'device_lost', tier: 'T0' })
+  })
+
+  it('reports no feature it does not know', async () => {
+    expect(await reportAiFailure('someone-elses', 'boom')).toBe(false)
+  })
+
+  it('shows the notice only when asked to', async () => {
+    await reportAiFailure('caption', 'failed to load onnx model')
+    expect(isCapabilityDegraded()).toBe(false)
+    await reportAiFailure('ocr', 'failed to load onnx model', { notice: true })
+    expect(isCapabilityDegraded()).toBe(true)
   })
 })
 

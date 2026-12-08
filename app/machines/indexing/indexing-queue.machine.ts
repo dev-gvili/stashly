@@ -33,6 +33,7 @@ import { featureMachine, type FeatureEmitted, type FeatureOutput } from '@/ai/fe
 import { aiFeatures, featureJobKey, selectFeatures } from '@/ai/registry'
 import { isRegistryFeatureEnabled } from '@/ai/registry-switch'
 import { isCaptionableImage } from '@/utils/caption-text'
+import { reportAiFailure } from '@/utils/report-degraded'
 import type {
   CaptionEmitted,
   DeferredJob,
@@ -227,9 +228,10 @@ export const indexingQueueMachine = setup({
           feature.on('chunks', (e: Extract<FeatureEmitted, { type: 'chunks' }>) =>
             self.send({ type: 'deferred.chunks', itemId: e.itemId, chunks: e.chunks })
           )
-          feature.on('failed', (e: Extract<FeatureEmitted, { type: 'failed' }>) =>
+          feature.on('failed', (e: Extract<FeatureEmitted, { type: 'failed' }>) => {
             console.error(`[${e.featureId}] failed`, e.itemId, e.reason)
-          )
+            void reportAiFailure(e.featureId, e.reason)
+          })
           // A caller waiting on this run (a button) gets the output when it ends.
           feature.subscribe({
             complete: () =>
@@ -241,9 +243,10 @@ export const indexingQueueMachine = setup({
           caption.on('captionChunks', (e: Extract<CaptionEmitted, { type: 'captionChunks' }>) =>
             self.send({ type: 'deferred.chunks', itemId: e.itemId, chunks: e.chunks })
           )
-          caption.on('failed', (e: Extract<CaptionEmitted, { type: 'failed' }>) =>
+          caption.on('failed', (e: Extract<CaptionEmitted, { type: 'failed' }>) => {
             console.error('[caption] failed', e.itemId, e.reason)
-          )
+            void reportAiFailure('caption', e.reason)
+          })
           ref = caption
         } else {
           const ocr = spawn('ocr', { id: next.key, input: next.job })
@@ -254,9 +257,10 @@ export const indexingQueueMachine = setup({
               chunks: e.chunks,
             })
           )
-          ocr.on('failed', (e: Extract<OcrEmitted, { type: 'failed' }>) =>
+          ocr.on('failed', (e: Extract<OcrEmitted, { type: 'failed' }>) => {
             console.error('[ocr] failed', e.itemId, e.reason)
-          )
+            void reportAiFailure('ocr', e.reason)
+          })
           ref = ocr
         }
         ref.subscribe({

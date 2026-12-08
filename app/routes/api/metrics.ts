@@ -1,6 +1,7 @@
 import { recordDegraded, renderPrometheus } from '@/services/metrics'
 import { clientDegradedReport } from '@/schemas/api.schemas'
 import { auth } from '@/services/auth'
+import { track } from '@/services/vinktar'
 import { parseFormData } from '@/utils/parsers'
 import type { Route } from './+types/metrics'
 
@@ -60,6 +61,13 @@ export async function action({ request }: Route.ActionArgs) {
       schema: clientDegradedReport,
     })
     recordDegraded(report.stage, report.reason)
+    if (report.tier) {
+      track(
+        'ai_run_failed',
+        { feature: report.stage, reason: report.reason, device_tier: report.tier },
+        { userId: session.user.id }
+      )
+    }
   } catch {
     // Malformed or unknown enum value — drop it. Telemetry must never turn
     // into a second failure on a client that is already degraded.

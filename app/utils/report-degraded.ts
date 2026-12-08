@@ -11,7 +11,9 @@
  * This sends one counter increment per occurrence — no stack traces, no item
  * ids, no filenames, and nothing that blocks the main thread.
  */
+import { aiTier, chosenGpuMemoryGB, detectAiDevice, type AiTier } from '@/ai/capabilities'
 import type { DegradedReason, DegradedStage } from '@/schemas/api.schemas'
+import { isDeviceLostError } from '@/workers/ai-queue'
 
 /** Capability-level reasons: the whole session is degraded, not one file. */
 const CAPABILITY_REASONS: ReadonlySet<DegradedReason> = new Set([
@@ -93,11 +95,42 @@ export function classifyDegradation(error: unknown): DegradedReason {
  * }
  */
 export function reportDegraded(stage: DegradedStage, reason: DegradedReason): boolean {
+  noteCapability(reason)
+  return send(stage, reason)
+}
+
+function noteCapability(reason: DegradedReason) {
   if (CAPABILITY_REASONS.has(reason) && !capabilityDegraded) {
     capabilityDegraded = true
     for (const listener of listeners) listener()
   }
+}
 
+/** The features whose failed runs are counted. Others are only logged. */
+const AI_FEATURES: readonly string[] = ['caption', 'ocr', 'tripwire', 'parallax', 'echo'] satisfies DegradedStage[]
+
+/**
+ * Reports that an AI feature's run failed, with the device's tier.
+ *
+ * @param options.notice - Also show the "limited browser" notice when the reason
+ *   is the browser's. Off by default: one failed run says little about it.
+ *
+ * @example
+ * await reportAiFailure('caption', reason)
+ */
+export async function reportAiFailure(
+  featureId: string,
+  error: unknown,
+  { notice = false }: { notice?: boolean } = {}
+): Promise<boolean> {
+  if (!AI_FEATURES.includes(featureId)) return false
+  const reason = isDeviceLostError(error) ? 'device_lost' : classifyDegradation(error)
+  if (notice) noteCapability(reason)
+  return send(featureId as DegradedStage, reason, aiTier(await detectAiDevice(), chosenGpuMemoryGB()))
+}
+
+/** One report per stage and reason in a page load. */
+function send(stage: DegradedStage, reason: DegradedReason, tier?: AiTier): boolean {
   const key = `${stage}|${reason}`
   if (reported.has(key)) return false
   reported.add(key)
@@ -107,6 +140,7 @@ export function reportDegraded(stage: DegradedStage, reason: DegradedReason): bo
   const fd = new FormData()
   fd.append('stage', stage)
   fd.append('reason', reason)
+  if (tier) fd.append('tier', tier)
 
   try {
     if (typeof navigator.sendBeacon === 'function') {

@@ -26,11 +26,18 @@ export const DEGRADED_STAGES = [
   // scanned document stays unsearchable by content — the one stage whose
   // failure produces no partial result at all.
   'ocr',
+  // The other AI features (`app/ai/registry.ts`), by feature id.
+  'caption',
+  'tripwire',
+  'parallax',
+  'echo',
 ] as const
 
 /** Why the step was skipped. Coarse on purpose — see the note below. */
 export const DEGRADED_REASONS = [
   'webgpu_unavailable',
+  // Windows reset the GPU, or its driver crashed, under a running model.
+  'device_lost',
   'model_load_failed',
   'render_failed',
   'unsupported_input',
@@ -42,7 +49,7 @@ export type DegradedReason = (typeof DEGRADED_REASONS)[number]
 
 /**
  * Body of `POST /api/metrics`, sent by the browser when an optional stage
- * degrades. Both fields are closed enums rather than free strings: they become
+ * degrades. All fields are closed enums rather than free strings: they become
  * Prometheus label values, so an open vocabulary would let a caller explode
  * series cardinality and inject characters into the exposition format. It also
  * keeps the report free of anything identifying — no item ids, no filenames,
@@ -51,6 +58,8 @@ export type DegradedReason = (typeof DEGRADED_REASONS)[number]
 export const clientDegradedReport = z.object({
   stage: z.enum(DEGRADED_STAGES),
   reason: z.enum(DEGRADED_REASONS),
+  /** `aiTier`, sent with a failed AI run only. */
+  tier: z.enum(['T0', 'T1', 'T2', 'T3']).optional(),
 })
 
 export type ClientDegradedReport = z.infer<typeof clientDegradedReport>
