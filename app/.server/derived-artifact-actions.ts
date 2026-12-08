@@ -6,16 +6,21 @@
  * Captions, OCR pages and Tripwire scans write their row in the transaction
  * that saves the result (`artifactUpsert`). `recordAiResult` is for what the
  * browser finishes by itself: objects it put in S3, and the end of an OCR run.
+ * `findAiBackfillCandidate` finds the files that have no row yet.
  */
-import type { MadeBy, RecordedFeatureId } from '@/ai/results'
+import { AI_RESULT_VERSIONS, type MadeBy, type RecordedFeatureId } from '@/ai/results'
 import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { assertItemAccess } from '@/services/permission-actions'
+import { getPresignedUrl } from '@/services/s3'
 import { track } from '@/services/vinktar'
+import type { AiBackfillCandidate, AiBackfillFeatureId } from '@/types/api.types'
 import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
+import { CAPTIONABLE_TYPES } from '@/utils/caption-text'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { depthColorKey, depthMapKey } from '@/utils/depth-map'
 import { narrationAudioKey, narrationMetaKey } from '@/utils/narration'
+import { SENSITIVE_DETECTORS_VERSION } from '@/utils/sensitive-detectors'
 
 export interface ArtifactInput {
   itemId: string
@@ -99,4 +104,90 @@ export async function recordAiResult(
     },
     { userId }
   )
+}
+
+/** Largest file handed to the backfill: the browser holds all of it in memory. */
+export const AI_BACKFILL_MAX_BYTES = 50 * 1024 * 1024
+
+/** How old a file must be: the tab that uploaded it may still be working on it. */
+export const AI_BACKFILL_MIN_AGE_MS = 60 * 60 * 1000
+
+/** What each feature still has to do, besides having no current result. */
+const BACKFILL_WORK: Record<AiBackfillFeatureId, { version: number; where: Prisma.ItemWhereInput }> = {
+  caption: {
+    version: AI_RESULT_VERSIONS.caption,
+    where: {
+      size: { gt: 0, lte: AI_BACKFILL_MAX_BYTES },
+      file: { is: { mimeType: { in: CAPTIONABLE_TYPES } } },
+      OR: [{ description: null }, { description: '' }],
+    },
+  },
+  // Only PDFs with no indexed text at all: OCR adds pages, so it would repeat
+  // text that is already there.
+  ocr: {
+    version: AI_RESULT_VERSIONS.ocr,
+    where: {
+      size: { gt: 0, lte: AI_BACKFILL_MAX_BYTES },
+      file: { is: { mimeType: 'application/pdf' } },
+      searchChunks: { none: {} },
+    },
+  },
+  tripwire: {
+    version: SENSITIVE_DETECTORS_VERSION,
+    where: {
+      category: { notIn: ['image', 'video', 'audio'] },
+      file: { isNot: null },
+      searchChunks: { some: {} },
+    },
+  },
+}
+
+/**
+ * The caller's next file that a feature has no current result for, by id after
+ * `afterId`. A partial result counts as none. The database half of
+ * {@link findAiBackfillCandidate}, kept apart so it runs without storage
+ * credentials.
+ */
+export async function findAiBackfillRow(ownerId: string, featureId: AiBackfillFeatureId, afterId?: string) {
+  const { version, where } = BACKFILL_WORK[featureId]
+  return prisma.item.findFirst({
+    where: {
+      ...where,
+      ownerId,
+      status: 'normal',
+      type: 'file',
+      createdAt: { lt: new Date(Date.now() - AI_BACKFILL_MIN_AGE_MS) },
+      ...(afterId ? { id: { gt: afterId } } : {}),
+      derivedArtifacts: {
+        none: { featureId, schemaVersion: { gte: version }, status: { not: 'partial' } },
+      },
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true, name: true, file: { select: { bucket: true, key: true, mimeType: true } } },
+  })
+}
+
+/**
+ * {@link findAiBackfillRow} with a 10-minute signed GET. One file per call,
+ * because the browser may wait a long time for a quiet moment between two.
+ *
+ * @returns Null when nothing is left after `afterId`.
+ *
+ * @example
+ * const next = await findAiBackfillCandidate(userId, 'caption', previous?.id)
+ */
+export async function findAiBackfillCandidate(
+  ownerId: string,
+  featureId: AiBackfillFeatureId,
+  afterId?: string
+): Promise<AiBackfillCandidate | null> {
+  const row = await findAiBackfillRow(ownerId, featureId, afterId)
+  if (!row?.file) return null
+  const { bucket, key, mimeType } = row.file
+  return {
+    id: row.id,
+    name: row.name,
+    mimeType: mimeType ?? '',
+    url: bucket && key ? await getPresignedUrl(bucket, 'get', key, 600) : null,
+  }
 }

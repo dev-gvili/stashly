@@ -142,6 +142,20 @@ export function pickModel(
   return models.find((model) => canRun(model, support)) ?? null
 }
 
+/**
+ * The files of the first variant that runs its weights on this browser's GPU,
+ * or null when none can.
+ */
+export function gpuFiles(model: AiModel, support: AiBackendSupport): readonly AiModelSpec[] | null {
+  return (
+    model.variants.find(
+      (files) =>
+        files.every((file) => canRun(file, support)) &&
+        files.some((file) => file.dtype !== null && file.backend === 'webgpu')
+    ) ?? null
+  )
+}
+
 /** The download URL of a pinned model file. */
 export function modelUrl(spec: AiModelSpec): string {
   const path = spec.file.split('/').map(encodeURIComponent).join('/')

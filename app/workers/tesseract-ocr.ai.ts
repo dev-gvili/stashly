@@ -37,6 +37,33 @@ export const TESSERACT_FILES: AiModelUse[] = LANGUAGES.map((lang) => ({
   backend: 'wasm',
 }))
 
+/**
+ * Whether tesseract.js has its language data already, so a page needs no
+ * download. It keeps the data with idb-keyval, in that library's default store.
+ */
+export function isTesseractDataStored(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const opening = indexedDB.open('keyval-store')
+    // No such database: don't leave an empty one, idb-keyval would never add its store.
+    opening.onupgradeneeded = () => opening.transaction?.abort()
+    opening.onerror = () => resolve(false)
+    opening.onsuccess = () => {
+      const db = opening.result
+      const done = (stored: boolean) => {
+        db.close()
+        resolve(stored)
+      }
+      try {
+        const keys = db.transaction('keyval').objectStore('keyval').getAllKeys()
+        keys.onerror = () => done(false)
+        keys.onsuccess = () => done(LANGUAGES.every((lang) => keys.result.includes(`./${lang}.traineddata`)))
+      } catch {
+        done(false)
+      }
+    }
+  })
+}
+
 export interface TesseractPage {
   text: string
   /** Tesseract's mean word confidence, 0–1; null when it read nothing. */

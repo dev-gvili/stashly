@@ -17,6 +17,7 @@ import { Upload } from '@/components/upload'
 import { UploadActorContext } from '@/machines/upload/upload.context'
 import { UploadThumbnailRunner } from '@/components/upload/upload-thumbnail-runner'
 import { sessionContext } from '@/.server/middleware/context'
+import { useAiBackfill } from '@/hooks/useAiBackfill'
 import { useEmbeddingBackfill } from '@/hooks/useEmbeddingBackfill'
 import { useMetadataBackfill } from '@/hooks/useMetadataBackfill'
 import { identifyUser } from '@/.client/vinktar'
@@ -93,6 +94,8 @@ export default function StashlyLayout({ loaderData }: Route.ComponentProps) {
   useEmbeddingBackfill()
   // Reads the metadata of videos and audio whose upload-time step never ran.
   useMetadataBackfill()
+  // Captions, OCR and scans that files saved earlier never got, while the app is idle.
+  useAiBackfill()
   // Every signed-in page passes here: covers sign-in, sign-up and a restored session.
   useEffect(() => identifyUser(user.id), [user.id])
   return (

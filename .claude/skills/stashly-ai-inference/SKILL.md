@@ -80,6 +80,18 @@ The contract (`app/ai/feature.ts`): `id`, an optional `gate` (an `AiGates` key),
 
 Retry server writes inside `run` with `retryAsync` (`app/ai/retry.ts`). A model that failed once won't succeed on a second try. Note: `feature.ts` points at an `app/ai/README.md` that doesn't exist.
 
+## The backfill: files saved earlier
+
+`app/ai/backfill.ts` (pure, tested) with `useAiBackfill` in the layout runs a feature that declares `backfill` on the person's own files that have no current `DerivedArtifact` row: an upload from a phone, a closed tab, a raised version. Captions, OCR and Tripwire have it; depth maps and narrations stay button-only. It follows the AI & privacy switches.
+
+- **What is left comes from the server**, one file per request (`GET /api/items?intent=ai_backfill_candidate`, `findAiBackfillCandidate`): `BACKFILL_WORK` holds each feature's condition. A file must be an hour old (its upload tab may still be working) and, where the browser reads it, at most 50 MB. A partial row counts as not done.
+- **When:** 30 s without input, AI queue and indexing queue empty, nothing uploading; checked before each download and each run. A running file finishes. One tab holds the `stashly:ai-backfill` lock, the others wait for it. A pass repeats every 15 minutes.
+- **It never downloads a model.** `isBackfillReady` needs the WebGPU files of every model in `backfill.models` stored already. OCR also needs Tesseract's `heb` and `eng` data in IndexedDB, which a browser gets the first time it reads a low-confidence page, so **OCR stays off in a browser that never has**. Tripwire gets only its WebGPU model here.
+- **A file that ended, however it ended, isn't run again in this browser**; one cut short gets three tries (`stashly:ai-backfill-attempts` in localStorage). To run one again, remove it there.
+- `appendSearchPage` skips a page the item already has, so two devices reading one PDF don't repeat its text.
+- Not covered: OCR cut short (its saved pages count as text), and a PDF with a text layer that was never indexed.
+- Measured 8 Dec 2026, GTX 1650: 40 real images captioned in about 3.5 minutes; a 12-page scan read in about 15 s; Tripwire 8 to 25 s a file with another browser on the same GPU.
+
 ## Parallax (depth map)
 
 `app/ai/features/parallax/`, manual button only ("Depth map", never queued after an upload). Depth Anything V3 Mono Large q4f16 (`DEPTH_MODEL`, pinned commit) in `app/workers/depth.worker.ts`, WebGPU only, input 252 px (`DEPTH_INPUT_SIZE`), map 256 px long edge (`DEPTH_MAP_LONG_EDGE`), 8-bit grey PNG with nearest = white. The image stage draws it as a forward-warped mesh (`parallax-canvas.tsx`, `PARALLAX_MAX_SHIFT` 0.015).

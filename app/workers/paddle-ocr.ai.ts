@@ -79,6 +79,11 @@ let gpuLost = false
 /** Settles when the last CPU page does: the worker reads one page at a time. */
 let cpuTurn: Promise<unknown> = Promise.resolve()
 
+/** False once this tab lost the GPU: its pages are then read on the CPU. */
+export function canReadOnGpu(): boolean {
+  return !gpuLost
+}
+
 const gpuModel: GpuModel = {
   id: OCR_MODEL.id,
   vramMB: OCR_MODEL.vramMB!,

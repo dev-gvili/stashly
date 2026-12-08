@@ -89,11 +89,13 @@ export function fitLongEdge(
 }
 
 /**
- * Whether an upload is an image the browser can decode for captioning.
- * SVG is left out: it is drawing instructions, often icons, and
- * `createImageBitmap` can't decode it from a Blob in a worker.
+ * The image types the browser can decode for captioning. SVG is left out: it
+ * is drawing instructions, often icons, and `createImageBitmap` can't decode
+ * it from a Blob in a worker.
  */
+export const CAPTIONABLE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp']
+
+/** Whether a file is one of {@link CAPTIONABLE_TYPES}. */
 export function isCaptionableImage(mimeType: string | null | undefined): boolean {
-  if (!mimeType) return false
-  return /^image\/(?:jpeg|png|webp|gif|avif|bmp)$/i.test(mimeType)
+  return !!mimeType && CAPTIONABLE_TYPES.includes(mimeType.toLowerCase())
 }

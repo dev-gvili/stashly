@@ -11,13 +11,16 @@
  *
  * Upload runs skip scanned PDFs (OCR rewrites their text afterwards, which
  * would drop the scan) and media files (images are captioned, not read for
- * text here); those are scanned when shared.
+ * text here). The backfill scans those PDFs once OCR has read them; media
+ * files are scanned when shared.
  */
 import { defineAiFeature } from '../../feature'
 import { TRIPWIRE_MODEL, TRIPWIRE_MODELS } from './models'
 import { runTripwire } from './run'
 
 export { TRIPWIRE_MODELS }
+
+const GPU_MODELS = TRIPWIRE_MODELS.filter((model) => model.backend === 'webgpu')
 
 const MEDIA_TYPE = /^(image|video|audio)\//
 
@@ -26,11 +29,20 @@ export const tripwireFeature = defineAiFeature({
   gate: 'shareScan',
   models: [TRIPWIRE_MODEL],
   appliesTo: ({ file, needsOcr }) => !needsOcr && !MEDIA_TYPE.test(file.type),
-  run: ({ itemId, signal }) =>
+  backfill: {
+    id: 'tripwire',
+    input: 'none',
+    models: [TRIPWIRE_MODEL],
+    // False once the WebGPU model failed in this tab.
+    ready: async () =>
+      (await (await import('@/workers/tripwire.ai')).chooseTripwireModel(GPU_MODELS)) !== null,
+  },
+  run: ({ itemId, signal, trigger }) =>
     runTripwire({
       itemId,
       signal,
-      models: TRIPWIRE_MODELS,
+      // The WASM model may not be stored, and a backfill never downloads.
+      models: trigger === 'backfill' ? GPU_MODELS : TRIPWIRE_MODELS,
       priority: 'background',
     }),
   share: {

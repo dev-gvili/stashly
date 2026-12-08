@@ -1,8 +1,8 @@
-import { cardItemOutput, itemsApiRouteInput } from '@/schemas/api.schemas'
+import { aiBackfillQuery, cardItemOutput, itemsApiRouteInput } from '@/schemas/api.schemas'
 import { authMiddleware } from '@/services/middleware/auth'
 import { sessionContext } from '@/services/middleware/context'
 import { track } from '@/services/vinktar'
-import { recordAiResult } from '@/services/derived-artifact-actions'
+import { findAiBackfillCandidate, recordAiResult } from '@/services/derived-artifact-actions'
 import { log } from '@/services/log'
 import { headUploadedObject } from '@/services/s3'
 import {
@@ -39,10 +39,10 @@ import {
   getSensitiveScanText,
   saveSensitiveScan,
 } from '@/services/sensitivity-actions'
-import { rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
+import { parseOrRespond, rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
 import { toTrashRedirectUrl } from '@/utils/trash-urls'
 import { clampPendingLimit } from '@/utils/embedding-backfill'
-import { parseFormData } from '@/utils/parsers'
+import { parseFormData, parseSearchParams } from '@/utils/parsers'
 import { removeQueryParam, removeQueryParamValue } from '@/utils/query-params'
 import { data, redirect } from 'react-router'
 import type { Route } from './+types/items'
@@ -129,6 +129,15 @@ export async function loader({ request, context }: Route.LoaderArgs) {
       limit
     )
     return data({ candidates })
+  }
+
+  // The caller's next file an AI feature has no current result for; see
+  // `useAiBackfill`.
+  if (intent === 'ai_backfill_candidate') {
+    const { featureId, after } = parseOrRespond(() =>
+      parseSearchParams({ request, schema: aiBackfillQuery })
+    )
+    return data({ candidate: await findAiBackfillCandidate(user.id, featureId, after) })
   }
 
   // Text documents whose index is missing or was truncated by an older

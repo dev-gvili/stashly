@@ -353,7 +353,10 @@ export async function saveMediaMetadata(
  * Needs `write` on the item: without it any signed-in user holding an item id
  * could append text to someone else's index (tech-debt item 32).
  *
- * @returns The created chunks, so the caller can embed them immediately.
+ * A page the item already has is not added again: a retried save, or a second
+ * device reading the same file, would otherwise repeat its text.
+ *
+ * @returns The page's chunks, so the caller can embed them immediately.
  *
  * @example
  * const chunks = await appendSearchPage(userId, { itemId, pageNum: 3, text })
@@ -379,6 +382,13 @@ export async function appendSearchPage(
     )
     return []
   }
+
+  const saved = await prisma.searchChunk.findMany({
+    where: { itemId, pageNum },
+    orderBy: { ord: 'asc' },
+    select: { id: true, ord: true, content: true },
+  })
+  if (saved.length > 0) return saved
 
   // Document-level fallback content grows page by page. Separated by blank
   // lines to match how `extractPdfText` joins pages, so both paths produce the

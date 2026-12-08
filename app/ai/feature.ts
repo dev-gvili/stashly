@@ -11,6 +11,7 @@
  */
 import type { AiGates } from '@/machines/indexing/ai-gates'
 import type { SearchChunkDraft } from '@/machines/indexing/indexing.types'
+import type { AiBackfillFeatureId } from '@/types/api.types'
 import { assertModel, type AiModel } from './models'
 
 /**
@@ -28,11 +29,12 @@ export interface AiFeatureTarget {
 
 /**
  * Why a feature is running: automatically after an upload, because someone
- * pressed its button (`manual`), or because the item is about to be shared
- * (`share`, see `AiFeature.share`). A feature may behave differently, e.g. a
+ * pressed its button (`manual`), because the item is about to be shared
+ * (`share`, see `AiFeature.share`), or on a file saved earlier while the app is
+ * idle (`backfill`, see `AiFeature.backfill`). A feature may behave differently, e.g. a
  * manual run is explicit, so it can skip a cheap pre-check an upload would do.
  */
-export type AiTrigger = 'upload' | 'manual' | 'share'
+export type AiTrigger = 'upload' | 'manual' | 'share' | 'backfill'
 
 /** What the runner hands to a feature's `run`. */
 export interface AiFeatureRun extends AiFeatureTarget {
@@ -125,6 +127,25 @@ export interface AiFeature {
    */
   share?: {
     run: (run: AiShareRun) => Promise<AiFeatureOutcome | AiFeatureResult>
+  }
+  /**
+   * Makes this feature work through files saved earlier that it has no current
+   * result for, one at a time while the app is idle (`backfill.ts`). Gated by
+   * `gate` like an upload run. The server decides which files those are
+   * (`BACKFILL_WORK` in `derived-artifact-actions.ts`).
+   */
+  backfill?: {
+    id: AiBackfillFeatureId
+    /** `file` is downloaded from storage; `none` for a feature that reads what the server stored. */
+    input: 'file' | 'none'
+    /**
+     * The models a run uses, the embedder included when it saves passages. It
+     * runs only where the WebGPU files of all of them are stored already: a
+     * backfill never starts a download.
+     */
+    models: readonly AiModel[]
+    /** Anything else that must hold before each file. */
+    ready?: () => Promise<boolean>
   }
   /**
    * Every model this feature may load, each with its variants best first.

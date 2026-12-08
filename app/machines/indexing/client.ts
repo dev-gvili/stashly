@@ -91,18 +91,21 @@ const runsNow = new Map<string, Promise<FeatureOutput>>()
  * A second call for the same feature and item while one is in flight returns
  * the first run's promise.
  *
+ * @param trigger - `backfill` for a file saved earlier, when nobody is waiting.
+ *
  * @example
  * const { outcome, data } = await runFeatureNow(captionFeature, { itemId, file })
  */
 export function runFeatureNow(
   feature: AiFeature,
-  input: { itemId: string; file: File }
+  input: { itemId: string; file: File; needsOcr?: boolean },
+  trigger: 'manual' | 'backfill' = 'manual'
 ): Promise<FeatureOutput> {
-  const key = `${featureJobKey(feature, input.itemId)}-manual`
+  const key = `${featureJobKey(feature, input.itemId)}-${trigger}`
   const running = runsNow.get(key)
   if (running) return running
   // Someone just asked for a model: the moment to ask the browser to keep it.
-  if (feature.models) void keepModelsStored()
+  if (feature.models && trigger === 'manual') void keepModelsStored()
   const promise = new Promise<FeatureOutput>((resolve) => {
     indexingQueue.send({
       type: 'deferred.runNow',
@@ -113,8 +116,8 @@ export function runFeatureNow(
           feature,
           itemId: input.itemId,
           file: input.file,
-          needsOcr: false,
-          trigger: 'manual',
+          needsOcr: input.needsOcr ?? false,
+          trigger,
           onDone: resolve,
         },
       },
@@ -122,4 +125,17 @@ export function runFeatureNow(
   }).finally(() => runsNow.delete(key))
   runsNow.set(key, promise)
   return promise
+}
+
+/**
+ * Whether the queue has nothing to do and may use the GPU: no file or job
+ * waiting or running, and no upload holding the deferred lane back.
+ */
+export function isIndexingIdle(): boolean {
+  const snapshot = indexingQueue.getSnapshot()
+  const { queue, running, deferred, deferredRunning } = snapshot.context
+  return (
+    queue.length + running.size + deferred.length + deferredRunning.size === 0 &&
+    snapshot.matches({ deferred: 'running' })
+  )
 }

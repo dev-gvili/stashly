@@ -181,6 +181,12 @@ async function isStored(spec: AiModelSpec): Promise<boolean> {
   return (await oldCopies(spec)).length > 0
 }
 
+/** Whether loading `files` would download nothing. */
+export async function areStored(files: readonly AiModelSpec[]): Promise<boolean> {
+  for (const spec of files) if (!(await isStored(spec))) return false
+  return true
+}
+
 /** At most one report per this many ms: a 352 MB download has thousands of chunks. */
 const REPORT_INTERVAL_MS = 100
 

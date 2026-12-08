@@ -1120,6 +1120,12 @@ export const thumbnailApiRouteQuery = z.object({
 })
 
 // GET /api/depth-map/:itemId — the Parallax feature's saved depth map.
+/** GET /api/items `intent=ai_backfill_candidate`. `after` is the last file's id. */
+export const aiBackfillQuery = z.object({
+  featureId: z.enum(['caption', 'ocr', 'tripwire']),
+  after: z.string().nonempty().optional(),
+})
+
 export const depthMapApiRouteQuery = z.object({
   intent: z.enum(['presign']),
 })

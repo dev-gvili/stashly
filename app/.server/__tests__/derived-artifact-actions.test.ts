@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { madeBy, type AiModelUse } from '@/ai/results'
 import { prisma } from '@/services/db'
-import { recordAiResult } from '@/services/derived-artifact-actions'
+import { findAiBackfillRow, recordAiResult } from '@/services/derived-artifact-actions'
 import { appendSearchPage, saveImageCaption, upsertSearchChunks } from '@/services/search-actions'
 import { getSensitiveScan, saveSensitiveScan } from '@/services/sensitivity-actions'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
@@ -91,6 +91,93 @@ describe('OCR', () => {
     await appendSearchPage(ownerId, { itemId, pageNum: 1, text: 'First page' })
     await upsertSearchChunks(itemId, [{ content: 'A text layer', charStart: 0, charEnd: 12, pageNum: null }])
     expect(await rows(itemId)).toEqual([])
+  })
+})
+
+describe('a page saved twice', () => {
+  it('keeps its text once and answers with the passages it has', async () => {
+    const itemId = await makeItem()
+    const first = await appendSearchPage(ownerId, { itemId, pageNum: 1, text: 'First page' })
+    expect(await appendSearchPage(ownerId, { itemId, pageNum: 1, text: 'First page' })).toEqual(first)
+    expect(await prisma.searchChunk.count({ where: { itemId } })).toBe(1)
+    expect(await prisma.search.findUnique({ where: { itemId }, select: { content: true } })).toEqual({ content: 'First page' })
+  })
+})
+
+describe('the backfill', () => {
+  const DAY = 24 * 60 * 60 * 1000
+
+  async function makeFile(mimeType: string, category: 'image' | 'pdf' | 'text', extra: object = {}) {
+    const id = uid('Item')
+    await prisma.item.create({
+      data: {
+        id, name: 'old file', type: 'file', category, status: 'normal', ownerId: backfillOwnerId, driveId, size: 1000,
+        createdAt: new Date(Date.now() - DAY),
+        file: { create: { id: uid('File'), mimeType, bucket: 'test', key: id, uploadPath: '' } },
+        ...extra,
+      },
+    })
+    return id
+  }
+  /** Every file the feature still has to do, walked the way the browser does. */
+  async function left(featureId: 'caption' | 'ocr' | 'tripwire', owner: string = backfillOwnerId) {
+    const ids: string[] = []
+    for (;;) {
+      const row = await findAiBackfillRow(owner, featureId, ids.at(-1))
+      if (!row) return ids
+      ids.push(row.id)
+    }
+  }
+  const backfillOwnerId = uid('User')
+  beforeAll(async () => {
+    await prisma.user.create({
+      data: { id: backfillOwnerId, name: 'Backfill test', email: `backfill-${backfillOwnerId}@test.local`, emailVerified: true },
+    })
+  })
+  afterAll(async () => {
+    await wipeTestUsers([backfillOwnerId])
+    await prisma.user.deleteMany({ where: { id: backfillOwnerId } })
+  })
+
+  it('finds images with no description until they have been captioned', async () => {
+    const [a, b] = [await makeFile('image/png', 'image'), await makeFile('image/jpeg', 'image')]
+    await makeFile('image/svg+xml', 'image')
+    await makeFile('image/png', 'image', { description: 'Written by a person.' })
+    await makeFile('image/png', 'image', { createdAt: new Date() })
+    await makeFile('image/png', 'image', { status: 'trashed' })
+    await makeFile('image/png', 'image', { size: 60 * 1024 * 1024 })
+    // The database orders ids by its own collation.
+    expect((await left('caption')).sort()).toEqual([a, b].sort())
+    expect(await left('caption', strangerId)).toEqual([])
+
+    await saveImageCaption(backfillOwnerId, { itemId: a, caption: 'A white lighthouse.', madeBy: madeBy('caption', [gpu]) })
+    // Nothing worth saying: recorded, so it isn't captioned again and again.
+    await recordAiResult(backfillOwnerId, { itemId: b, featureId: 'caption', madeBy: madeBy('caption', [gpu]), s3Keys: [] })
+    expect(await left('caption')).toEqual([])
+  })
+
+  it('finds PDFs with no text for OCR, then hands their text to Tripwire', async () => {
+    const pdf = await makeFile('application/pdf', 'pdf')
+    expect([await left('ocr'), await left('tripwire')]).toEqual([[pdf], []])
+    await appendSearchPage(backfillOwnerId, { itemId: pdf, pageNum: 1, text: 'First page' })
+    expect([await left('ocr'), await left('tripwire')]).toEqual([[], [pdf]])
+  })
+
+  it('scans again what an older version scanned, or a scan that was cut short', async () => {
+    const note = await makeFile('text/plain', 'text')
+    await upsertSearchChunks(note, [{ content: 'A note', charStart: 0, charEnd: 6, pageNum: null }])
+    const artifact = (schemaVersion: number, status: string) =>
+      prisma.derivedArtifact.upsert({
+        where: { itemId_featureId: { itemId: note, featureId: 'tripwire' } },
+        create: { id: uid('DerivedArtifact'), itemId: note, featureId: 'tripwire', schemaVersion, status },
+        update: { schemaVersion, status },
+      })
+    await artifact(1, 'complete')
+    expect(await left('tripwire')).toContain(note)
+    await artifact(2, 'partial')
+    expect(await left('tripwire')).toContain(note)
+    await artifact(2, 'complete')
+    expect(await left('tripwire')).not.toContain(note)
   })
 })
 
