@@ -37,7 +37,7 @@ export function useStoredNarration(itemId: string, stored: Promise<StoredNarrati
         const response = await fetch(found.metaUrl)
         if (!response.ok) throw new Error(`narration sidecar answered ${response.status}`)
         const meta = narrationMetaSchema.parse(await response.json())
-        if (!cancelled) echoStore.publish({ itemId, source: 'saved', audioUrl: found.audioUrl, meta })
+        if (!cancelled) echoStore.publish({ itemId, source: 'saved', audioUrl: found.audioUrl, downloadUrl: found.downloadUrl, meta })
       })
       .catch((error) => console.warn('[echo] saved narration not loaded', error))
     return () => {

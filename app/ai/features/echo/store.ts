@@ -13,6 +13,8 @@ export interface PlayableNarration {
   source: 'made' | 'saved'
   /** An object URL (made) or a signed GET (saved) of the Ogg Opus audio. */
   audioUrl: string
+  /** A signed GET that downloads (saved); one made here downloads from `audioUrl`. */
+  downloadUrl?: string
   meta: NarrationMeta
   /** Whether a narration made here was kept for later; absent for a saved one. */
   saved?: 'saved' | 'view-only' | 'failed'

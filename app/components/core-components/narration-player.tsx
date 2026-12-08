@@ -18,6 +18,7 @@ import { useNarration, useStoredNarration } from '@/hooks/useEcho'
 import type { StoredNarration } from '@/types/stash.types'
 import { Badge } from '@/ui/badge'
 import { Button } from '@/ui/button'
+import { narrationFileName } from '@/utils/narration'
 import { formatClock, segmentAt } from '@/utils/narration-playback'
 import { cn } from '@/utils/styles'
 import { useEffect, useRef, useState, type JSX, type KeyboardEvent, type PointerEvent } from 'react'
@@ -64,9 +65,9 @@ function Scrubber({ value, max, onSeek }: { value: number; max: number; onSeek: 
         if (event.currentTarget.hasPointerCapture(event.pointerId)) seekAt(event)
       }}
       onKeyDown={onKeyDown}
-      className="relative h-2 w-full cursor-pointer rounded-[4px] bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      className="relative h-2 w-full cursor-pointer rounded-sm bg-background outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
-      <div className="absolute inset-y-0 left-0 rounded-[4px] bg-primary" style={{ width: `${percent}%` }} />
+      <div className="absolute inset-y-0 left-0 rounded-sm bg-primary" style={{ width: `${percent}%` }} />
     </div>
   )
 }
@@ -87,7 +88,6 @@ export function NarrationPlayer({
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [downloading, setDownloading] = useState(false)
   const [minimized, setMinimized] = useState(false)
 
   const segments = narration?.meta.segments ?? []
@@ -119,23 +119,6 @@ export function NarrationPlayer({
   const seek = (seconds: number) => {
     if (audio.current) audio.current.currentTime = seconds
     setTime(seconds)
-  }
-  // A signed GET from another origin ignores `download`, so the bytes come through a blob.
-  const download = async () => {
-    setDownloading(true)
-    try {
-      const blob = await (await fetch(narration.audioUrl)).blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${name.replace(/\.[^.]+$/, '')} (narration).ogg`
-      a.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    } catch (error) {
-      console.warn('[echo] narration download failed', error)
-    } finally {
-      setDownloading(false)
-    }
   }
 
   const sentence = current !== null ? segments[current]?.text : segments[0]?.text
@@ -221,9 +204,17 @@ export function NarrationPlayer({
             <Scrubber value={time} max={total} onSeek={seek} />
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="rounded-sm" onClick={download} disabled={downloading}>
-              <DownloadIcon className="size-4" />
-              Download for offline
+            <Button variant="outline" size="sm" className="rounded-sm" asChild>
+              {/* A new tab, so a link that has expired can't replace the page. */}
+              <a
+                href={narration.downloadUrl ?? narration.audioUrl}
+                download={narrationFileName(name)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <DownloadIcon className="size-4" />
+                Download for offline
+              </a>
             </Button>
           </div>
         </section>

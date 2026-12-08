@@ -62,8 +62,9 @@ describe('getStoredNarration', () => {
       return { LastModified: new Date(1_700_000_000_000) } as never
     })
 
-    expect(await getStoredNarration('usr_1', ITEM)).toEqual({
+    expect(await getStoredNarration('usr_1', ITEM, 'דוח (1).md')).toEqual({
       audioUrl: `https://signed/get/narration/${ITEM}.ogg`,
+      downloadUrl: `https://signed/get/narration/${ITEM}.ogg`,
       metaUrl: `https://signed/get/narration/${ITEM}.json`,
     })
     expect(resolveThumbnailBucket).toHaveBeenCalledWith('usr_1', ITEM)
@@ -72,6 +73,8 @@ describe('getStoredNarration', () => {
     expect((sent[0] as HeadObjectCommand).input).toEqual({ Bucket: BUCKET, Key: `narration/${ITEM}.json` })
     const names = getPresignedUrl.mock.calls.map((c) => c[4].responseContentDisposition)
     expect(names.sort()).toEqual([
+      // Saved under the document's name, whatever its script (RFC 6266).
+      `attachment; filename="___ (1) (narration).ogg"; filename*=UTF-8''%D7%93%D7%95%D7%97%20%281%29%20%28narration%29.ogg`,
       `inline; filename="${ITEM}-narration-1700000000000.json"`,
       `inline; filename="${ITEM}-narration-1700000000000.ogg"`,
     ])

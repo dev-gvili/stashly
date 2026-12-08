@@ -208,7 +208,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   // kinds the item page shows text for.
   const narration =
     kind === 'pdf' || kind === 'markdown' || kind === 'text'
-      ? getStoredNarration(session.user.id, item.id).catch(() => null)
+      ? getStoredNarration(session.user.id, item.id, item.name).catch(() => null)
       : null
 
   return { item, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap, narration }

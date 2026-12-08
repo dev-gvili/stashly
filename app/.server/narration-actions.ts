@@ -9,7 +9,7 @@ import {
   thumbnailSigningDate,
 } from '@/services/thumbnail-actions'
 import type { StoredNarration } from '@/types/stash.types'
-import { narrationAudioKey, narrationMetaKey } from '@/utils/narration'
+import { narrationAudioKey, narrationFileName, narrationMetaKey } from '@/utils/narration'
 
 // ===================================================== //
 // ================= Saved narrations ================== //
@@ -49,10 +49,21 @@ export async function presignNarrationUpload(
 }
 
 /**
+ * Makes the browser save the response as `name`: a plain ASCII name, then the
+ * real one percent-encoded (RFC 6266), since a header can't carry Hebrew.
+ */
+function attachment(name: string): string {
+  const ascii = name.replace(/[^ -~]|["\\]/g, '_')
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
+}
+
+/**
  * `itemId`'s saved narration, or null when there is none. One item read plus
  * one `HeadObject` on the sidecar. The sidecar's last-modified time goes into
  * both signed file names, so a narration made again isn't served from the
- * browser's cache.
+ * browser's cache. The download link is named after the document (`name`) and
+ * isn't cached.
  *
  * An S3 failure other than "not found" is logged and answers null: the page
  * then offers to make one, as it would with none.
@@ -60,7 +71,11 @@ export async function presignNarrationUpload(
  * @throws `FORBIDDEN` (403) when `userId` can't read the item, or it doesn't exist.
  * @throws {StashlyError} `ITEM_NOT_FOUND` when the item has no file bucket.
  */
-export async function getStoredNarration(userId: string, itemId: string): Promise<StoredNarration | null> {
+export async function getStoredNarration(
+  userId: string,
+  itemId: string,
+  name = itemId
+): Promise<StoredNarration | null> {
   const bucket = await resolveThumbnailBucket(userId, itemId)
   let lastModified: Date | undefined
   try {
@@ -77,9 +92,13 @@ export async function getStoredNarration(userId: string, itemId: string): Promis
       responseCacheControl: THUMBNAIL_CACHE_CONTROL,
       signingDate: thumbnailSigningDate(),
     })
-  const [audioUrl, metaUrl] = await Promise.all([
+  const [audioUrl, downloadUrl, metaUrl] = await Promise.all([
     sign(narrationAudioKey(itemId), `${itemId}-narration-${version}.ogg`),
+    getPresignedUrl(bucket, 'get', narrationAudioKey(itemId), THUMBNAIL_URL_EXPIRES_IN_S, {
+      responseContentDisposition: attachment(narrationFileName(name)),
+      responseCacheControl: 'no-store',
+    }),
     sign(narrationMetaKey(itemId), `${itemId}-narration-${version}.json`),
   ])
-  return { audioUrl, metaUrl }
+  return { audioUrl, downloadUrl, metaUrl }
 }

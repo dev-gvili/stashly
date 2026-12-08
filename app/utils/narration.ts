@@ -22,6 +22,11 @@ export function narrationMetaKey(itemId: string): string {
   return `narration/${itemId}.json`
 }
 
+/** @example narrationFileName('report.pdf') // → 'report (narration).ogg' */
+export function narrationFileName(name: string): string {
+  return `${name.replace(/\.[^.]+$/, '')} (narration).ogg`
+}
+
 const NARRATION_KEY = /^narration\/(.+)\.(ogg|json)$/
 
 /** The item id a narration key belongs to, or null for any other key. */

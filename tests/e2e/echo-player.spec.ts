@@ -1,6 +1,6 @@
 import '@dotenvx/dotenvx/config'
-import { writeFile } from 'node:fs/promises'
-import type { Locator, Page, TestInfo } from '@playwright/test'
+import { readFile, writeFile } from 'node:fs/promises'
+import type { Download, Locator, Page, TestInfo } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { TEST_USER_ID } from './constants'
 import type { PrismaClient } from '../../app/prisma/client'
@@ -235,6 +235,29 @@ test.describe("Echo's player card", () => {
     await reopen.click()
     await expect(card).toBeVisible()
     await expect(card.getByRole('button', { name: 'Pause', exact: true })).toBeVisible()
+  })
+
+  test('a saved narration downloads under the document’s name and leaves the page open', async ({
+    page,
+  }, testInfo) => {
+    const name = `דוח ${uniqueName('md')}`
+    const { folderId, ids } = await uploadNarrated(page, testInfo, [
+      { name, type: 'text/markdown', content: markdown },
+    ])
+    const card = await openFile(page, folderId, ids[0])
+    const url = page.url()
+
+    // The link opens in a new tab, which the download may belong to.
+    const downloads: Download[] = []
+    page.on('download', (d) => downloads.push(d))
+    page.context().on('page', (tab) => tab.on('download', (d) => downloads.push(d)))
+    await card.getByText('Download for offline').click()
+    await expect.poll(() => downloads.length, { message: 'downloads started', timeout: 15_000 }).toBe(1)
+    const [download] = downloads
+    expect(download.suggestedFilename()).toBe(`${name.replace(/\.md$/, '')} (narration).ogg`)
+    expect((await readFile(await download.path())).equals(silentOgg(60))).toBe(true)
+    expect(page.url()).toBe(url)
+    await expect(card).toBeVisible()
   })
 
   test('a file reached from a minimized one shows its player open', async ({ page }, testInfo) => {

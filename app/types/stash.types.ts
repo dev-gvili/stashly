@@ -775,6 +775,8 @@ export interface WorkspacesSidebarItem {
 export interface StoredNarration {
   /** `narration/{itemId}.ogg`, Ogg Opus. */
   audioUrl: string
+  /** The same audio, answered as an attachment named after the document. */
+  downloadUrl: string
   /** `narration/{itemId}.json`, a `NarrationMeta`. */
   metaUrl: string
 }
