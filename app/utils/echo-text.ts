@@ -217,6 +217,21 @@ export interface IndexedChunk {
 }
 
 /**
+ * How much of a passage's start repeats the end of the text so far. A stored
+ * passage is trimmed but its `charStart` is not, so `end - charStart` can be a
+ * few characters too long and would drop real letters ("code-viewer.md" read
+ * "code-viewer.d"). The longest start that really repeats the text's end,
+ * within a little of that estimate, is the overlap.
+ */
+function overlapLength(text: string, content: string, estimate: number): number {
+  if (estimate <= 0) return 0
+  for (let k = Math.min(content.length, text.length, estimate + 16); k > 0; k--) {
+    if (text.endsWith(content.slice(0, k))) return k
+  }
+  return 0
+}
+
+/**
  * The document's text rebuilt from its search passages, which overlap (by
  * 250 characters today): each passage contributes only what lies past the
  * previous one's end. Pages are joined with a line break, so a sentence never
@@ -235,7 +250,7 @@ export function textFromChunks(chunks: readonly IndexedChunk[]): string {
     for (const chunk of pages.get(page)!.sort((a, b) => a.charStart - b.charStart)) {
       // A gap between passages (trimmed whitespace) must not glue the words on either side.
       if (text && chunk.charStart > end && !/\s$/.test(text)) text += ' '
-      const skip = Math.max(0, end - chunk.charStart)
+      const skip = overlapLength(text, chunk.content, end - chunk.charStart)
       if (skip < chunk.content.length) text += chunk.content.slice(skip)
       end = Math.max(end, chunk.charStart + chunk.content.length)
     }
