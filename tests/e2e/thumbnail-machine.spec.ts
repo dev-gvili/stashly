@@ -370,9 +370,9 @@ test.describe('thumbnail machine — scheduling', () => {
   test('download lane caps at two and starts the most recent requests first', async ({
     page,
   }) => {
-    const uploadPage = new UploadPage(page)
-    await uploadPage.goto(TEST_USER_ID)
-    await installProbe(page)
+    // An empty folder: on the home page, earlier tests' cards without a
+    // thumbnail can take both download slots before these four are queued.
+    await openEmptyFolder(page)
 
     // Four downloads enqueued in one turn. These ids do not resolve to files,
     // so each job legitimately ends in `sourceUnavailable` after a real round trip to
