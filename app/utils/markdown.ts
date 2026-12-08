@@ -234,11 +234,24 @@ function stripFencedCode(body: string): {
   return { withoutFences: out.join('\n'), codeBlockCount }
 }
 
+/**
+ * A line without its HTML comments: invisible in the rendered page, so never
+ * read aloud. A comment opened here and closed on a later line loses the rest
+ * of this line. Plain text search rather than a pattern, so nothing is left
+ * half-matched.
+ */
+function withoutHtmlComments(line: string): string {
+  let out = line
+  for (let open = out.indexOf('<!--'); open !== -1; open = out.indexOf('<!--')) {
+    const close = out.indexOf('-->', open + 4)
+    out = close === -1 ? out.slice(0, open) : out.slice(0, open) + out.slice(close + 3)
+  }
+  return out
+}
+
 /** Strip markdown syntax from a single line, leaving readable prose. */
-function stripLineSyntax(line: string): string {
-  return line
-    .replace(/<!--[\s\S]*?-->/g, '') // HTML comment on one line: invisible in the page, so never read
-    .replace(/<!--.*$/, '') // a comment opened here and closed on a later line
+function stripLineSyntax(rawLine: string): string {
+  return withoutHtmlComments(rawLine)
     .replace(/^#{1,6}\s+/, '') // heading marker (the text itself is kept)
     .replace(/!\[[^\]]*\]\([^)]+\)/g, '') // images
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links → label
