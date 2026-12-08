@@ -233,6 +233,8 @@ export function textFromChunks(chunks: readonly IndexedChunk[]): string {
     let text = ''
     let end = 0
     for (const chunk of pages.get(page)!.sort((a, b) => a.charStart - b.charStart)) {
+      // A gap between passages (trimmed whitespace) must not glue the words on either side.
+      if (text && chunk.charStart > end && !/\s$/.test(text)) text += ' '
       const skip = Math.max(0, end - chunk.charStart)
       if (skip < chunk.content.length) text += chunk.content.slice(skip)
       end = Math.max(end, chunk.charStart + chunk.content.length)

@@ -167,3 +167,13 @@ describe('markdownIndexLines', () => {
     }
   })
 })
+
+describe('markdownIndexLines — emphasis markers', () => {
+  const text = (raw: string) => markdownIndexLines(raw).map((l) => l.text).join('\n')
+  it('keeps underscores and asterisks inside words', () => {
+    expect(text('See data_profile_stashly and 2*3*4 for details.')).toBe('See data_profile_stashly and 2*3*4 for details.')
+  })
+  it('still strips real emphasis', () => {
+    expect(text('This is **bold**, _italic_ and ~~gone~~.')).toBe('This is bold, italic and gone.')
+  })
+})
