@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autoScrollPaused, findSentence, formatClock, highlightSegment, occurrenceBefore, scrollDelta, segmentAt } from '../narration-playback'
+import { autoScrollPaused, coveredByCard, findSentence, formatClock, highlightSegment, occurrenceBefore, scrollDelta, segmentAt } from '../narration-playback'
 
 const segments = [
   { start: 0, end: 4.6 },
@@ -111,5 +111,24 @@ describe('autoScrollPaused', () => {
     expect(autoScrollPaused(10_000, 8_000)).toBe(true)
     expect(autoScrollPaused(20_000, 8_000)).toBe(false)
     expect(autoScrollPaused(1_000, null)).toBe(false)
+  })
+})
+
+describe('findSentence — repeated table rows', () => {
+  // Two tables share a header row; "Pages" in running text must not count as a copy of the cell "Page".
+  const nodes = ['Pages were last checked on main.', 'Page', 'What it covers', 'a.md', 'Page', 'What it covers']
+  it('lands on each copy of a row by its whole first cell', () => {
+    expect(findSentence(nodes, 'Page, What it covers.', 0, 0)?.start).toEqual({ node: 1, offset: 0 })
+    expect(findSentence(nodes, 'Page, What it covers.', 0, 1)?.start).toEqual({ node: 4, offset: 0 })
+  })
+})
+
+describe('coveredByCard', () => {
+  it('counts everything from the card top to the bottom of the view, its gap included', () => {
+    expect(coveredByCard({ top: 0, bottom: 500 }, { top: 200 })).toBe(300)
+  })
+  it('is zero without a card or when the card is below the view', () => {
+    expect(coveredByCard({ top: 0, bottom: 500 }, null)).toBe(0)
+    expect(coveredByCard({ top: 0, bottom: 500 }, { top: 700 })).toBe(0)
   })
 })

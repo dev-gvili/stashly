@@ -8,7 +8,7 @@
  */
 import { echoStore } from '@/ai/features/echo/store'
 import { usePlayingSegment } from '@/hooks/useEcho'
-import { autoScrollPaused, findSentence, occurrenceBefore, scrollDelta } from '@/utils/narration-playback'
+import { autoScrollPaused, coveredByCard, findSentence, occurrenceBefore, scrollDelta } from '@/utils/narration-playback'
 import { useEffect, useRef, type RefObject } from 'react'
 
 const ECHO_HIGHLIGHT = 'stashly-echo'
@@ -41,7 +41,7 @@ function keepInView(element: Element, rect: DOMRect, lastInputAt: number | null)
   if (!scroller || autoScrollPaused(Date.now(), lastInputAt)) return
   const view = scroller.getBoundingClientRect()
   const card = document.querySelector('[data-echo-card]')?.getBoundingClientRect()
-  const covered = card ? Math.max(0, Math.min(view.bottom, card.bottom) - Math.max(view.top, card.top)) : 0
+  const covered = coveredByCard(view, card ?? null)
   const delta = scrollDelta(rect, view, covered)
   if (delta !== null) scroller.scrollTo({ top: scroller.scrollTop + delta, behavior: 'smooth' })
 }
