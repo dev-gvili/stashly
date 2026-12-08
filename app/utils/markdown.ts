@@ -241,7 +241,9 @@ function stripLineSyntax(line: string): string {
     .replace(/!\[[^\]]*\]\([^)]+\)/g, '') // images
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links → label
     .replace(/`([^`]+)`/g, '$1') // inline code
-    .replace(/[*_~]{1,3}([^*_~]+)[*_~]{1,3}/g, '$1') // emphasis
+    // Emphasis only where the marker opens and closes a word group: snake_case, 2*3*4 and file_names_like_this stay as written.
+    .replace(/(?<!\w)([*~]{1,3})(?=\S)([^*~]*[^*~\s])\1(?!\w)/g, '$2')
+    .replace(/(?<!\w)(_{1,3})(?=\S)([^_]*[^_\s])\1(?!\w)/g, '$2')
     .replace(/^\s{0,3}>\s?/, '') // blockquote marker
     .replace(/^\s*[-*+]\s+\[[ xX]\]\s+/, '') // task marker
     .replace(/^\s*[-*+]\s+/, '') // list bullet

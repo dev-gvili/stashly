@@ -128,4 +128,12 @@ describe('textFromChunks', () => {
       ])
     ).toBe('Page one.\nPage two.')
   })
+  it('keeps words apart where passages leave a gap between them', () => {
+    expect(
+      textFromChunks([
+        { content: 'Hello world.', pageNum: null, charStart: 0 },
+        { content: 'Next one.', pageNum: null, charStart: 13 },
+      ])
+    ).toBe('Hello world. Next one.')
+  })
 })
