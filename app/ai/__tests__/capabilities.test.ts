@@ -87,3 +87,29 @@ describe('aiTier', () => {
     expect(aiTier({ webgpu: true }, memoryGB)).toBe(tier)
   })
 })
+
+describe('the chosen graphics memory', () => {
+  it('is kept in the browser, and 4 GB without a valid choice', async () => {
+    const { chooseGpuMemoryGB, chosenGpuMemoryGB } = await import('../capabilities')
+    const values = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+    })
+    expect(chosenGpuMemoryGB()).toBe(4)
+    expect(chooseGpuMemoryGB(8)).toBe(true)
+    expect(chosenGpuMemoryGB()).toBe(8)
+    chooseGpuMemoryGB(1_000)
+    expect(chosenGpuMemoryGB()).toBe(4)
+  })
+
+  it('says when the browser refuses to keep it', async () => {
+    const { chooseGpuMemoryGB, chosenGpuMemoryGB } = await import('../capabilities')
+    const blocked = () => {
+      throw new DOMException('blocked', 'SecurityError')
+    }
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked })
+    expect(chooseGpuMemoryGB(8)).toBe(false)
+    expect(chosenGpuMemoryGB()).toBe(4)
+  })
+})

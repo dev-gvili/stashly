@@ -24,7 +24,7 @@
  * memory after its job, so a job that names its `GpuModel` first makes the
  * queue end the least recently used ones until it fits.
  */
-import { gpuBudgetMB } from '@/ai/capabilities'
+import { chosenGpuMemoryGB, gpuBudgetMB } from '@/ai/capabilities'
 
 export type AiPriority =
   /** Someone is watching a spinner. Jumps the queue. */
@@ -87,13 +87,14 @@ export interface GpuModel {
 }
 
 /**
- * GPU memory the loaded models may take together in this tab: 3,000 MB, for a
- * 4 GB card. Measured 8 Dec 2026 on a GTX 1650 with about 1.8 GB free: OCR and
+ * GPU memory the loaded models may take together in this tab: 3,000 MB for a
+ * 4 GB card, the default. Read for every job, so a new choice in Settings
+ * applies at once. Measured 8 Dec 2026 on a GTX 1650 with about 1.8 GB free: OCR and
  * embeddings (2,734 MB) kept loaded together spilled into system memory but
  * embedded a page's text in 0.55–0.63 s, against 3.1–3.35 s when a smaller
  * budget would have reloaded the model for every page.
  */
-export const GPU_BUDGET_MB = gpuBudgetMB()
+const budgetMB = () => gpuBudgetMB(chosenGpuMemoryGB())
 
 /** Loaded models, least recently used first. */
 const loaded: GpuModel[] = []
@@ -112,9 +113,10 @@ export function gpuModelEnded(model: GpuModel): void {
 /** Ends models until `model` fits, then counts it as loaded and just used. */
 function makeRoomFor(model: GpuModel) {
   gpuModelEnded(model)
+  const budget = budgetMB()
   const used = () => loaded.reduce((sum, { vramMB }) => sum + vramMB, 0)
   for (const other of [...loaded]) {
-    if (used() + model.vramMB <= GPU_BUDGET_MB) break
+    if (used() + model.vramMB <= budget) break
     if (other.busy?.()) continue
     gpuModelEnded(other)
     try {

@@ -3,12 +3,12 @@ import {
   aiQueueDepth,
   createModelCache,
   enqueue,
-  GPU_BUDGET_MB,
   gpuModelEnded,
   isDeviceLostError,
   loadedGpuModels,
   type GpuModel,
 } from '@/workers/ai-queue'
+import { gpuBudgetMB } from '@/ai/capabilities'
 
 /** A job that resolves only when told to, so ordering is deterministic. */
 function gate() {
@@ -262,8 +262,18 @@ describe('the GPU memory budget', () => {
   it('still runs a model bigger than the whole budget, alone', async () => {
     const a = model('a', 500)
     await use(a)
-    await use(model('huge', GPU_BUDGET_MB + 1))
+    await use(model('huge', gpuBudgetMB() + 1))
     expect(loaded()).toEqual(['huge'])
+  })
+
+  it('keeps more models loaded once a bigger card was chosen', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => '8' })
+    const a = model('a', 2000)
+    for (const m of [a, model('b', 2000), model('c', 2000)]) await use(m)
+    expect(loaded()).toEqual(['a', 'b', 'c'])
+    vi.unstubAllGlobals()
+    await use(model('d', 1000))
+    expect(loaded()).toEqual(['c', 'd'])
   })
 
   it('stops counting a model whose worker ended by itself', async () => {

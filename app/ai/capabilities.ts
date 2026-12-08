@@ -4,7 +4,8 @@
  *
  * WebGPU doesn't report how much memory a card has (`maxBufferSize` is the
  * largest single buffer, not the card), so the tier takes the memory size as
- * an argument and assumes a 4 GB card until someone says otherwise.
+ * an argument and assumes a 4 GB card until someone chooses theirs in Settings →
+ * AI & privacy (kept in this browser: another device has another card).
  */
 import type { AiBackendSupport } from './models'
 
@@ -54,6 +55,31 @@ export type AiTier = 'T0' | 'T1' | 'T2' | 'T3'
 
 /** Graphics memory assumed until the person chooses theirs. */
 export const DEFAULT_GPU_MEMORY_GB = 4
+
+/** The sizes offered. The last one means that much or more. */
+export const GPU_MEMORY_CHOICES: readonly number[] = [4, 6, 8, 12]
+
+const GPU_MEMORY_KEY = 'stashly:gpu-memory-gb'
+
+/** The graphics memory chosen in this browser, or the default. Page only: workers can't read it. */
+export function chosenGpuMemoryGB(): number {
+  try {
+    const chosen = Number(localStorage.getItem(GPU_MEMORY_KEY))
+    return GPU_MEMORY_CHOICES.includes(chosen) ? chosen : DEFAULT_GPU_MEMORY_GB
+  } catch {
+    return DEFAULT_GPU_MEMORY_GB
+  }
+}
+
+/** Keeps the choice in this browser. Every tab uses it from its next AI job on. False when it couldn't. */
+export function chooseGpuMemoryGB(memoryGB: number): boolean {
+  try {
+    localStorage.setItem(GPU_MEMORY_KEY, String(memoryGB))
+    return true
+  } catch {
+    return false
+  }
+}
 
 /**
  * GPU memory the models may take together on a card of this size: all but
