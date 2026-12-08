@@ -73,24 +73,30 @@ export function findSentence(texts: readonly string[], sentence: string, from = 
   const whole = squash(sentence)
   const bare = whole.replace(/[.!?…]$/, '')
   const candidates = [whole, bare, whole.split(', ')[0], whole.slice(0, 60)].filter((c, i, a) => c.length >= 3 && a.indexOf(c) === i)
-  /** The `skip`th match at or after `start`, or -1. */
-  const nth = (needle: string, start: number, skip: number) => {
+  const clause = whole.split(', ')[0]
+  // A first clause stands for a table row only as a whole cell; "Page" inside "Pages were…" is neither a match nor a copy to count.
+  const accepts = (needle: string, i: number, at: number) => {
+    if (!(i > 0 && needle !== bare && needle === clause)) return true
+    const first = points[at]
+    const last = points[at + needle.length - 1]
+    return first.node === last.node && squash(texts[first.node]) === needle
+  }
+  /** The `skip`th accepted match at or after `start`, or -1. */
+  const nth = (needle: string, i: number, start: number, skip: number) => {
     let at = text.indexOf(needle, start)
-    for (let n = 0; at >= 0 && n < skip; n++) at = text.indexOf(needle, at + 1)
-    return at
+    for (let n = 0; at >= 0; at = text.indexOf(needle, at + 1)) {
+      if (!accepts(needle, i, at)) continue
+      if (n++ === skip) return at
+    }
+    return -1
   }
   for (const [i, needle] of candidates.entries()) {
-    let at = nth(needle, from, from > 0 ? 0 : occurrence)
-    if (at < 0 && from > 0) at = nth(needle, 0, occurrence)
+    let at = nth(needle, i, from, from > 0 ? 0 : occurrence)
+    if (at < 0 && from > 0) at = nth(needle, i, 0, occurrence)
     if (at < 0) continue
     const last = points[at + needle.length - 1]
-    const start = points[at]
-    const end = { node: last.node, offset: last.offset + 1 }
-    // The first clause of a sentence is only a table row's first cell when it is a whole text node; anywhere else it would paint a different sentence.
-    const firstCell = i > 0 && needle !== bare && needle === whole.split(', ')[0]
-    if (firstCell && !(start.node === end.node && squash(texts[start.node]) === needle)) continue
     const partial = i > 0 && needle !== bare
-    return { start, end, next: at + needle.length, partial }
+    return { start: points[at], end: { node: last.node, offset: last.offset + 1 }, next: at + needle.length, partial }
   }
   return null
 }
@@ -126,6 +132,12 @@ export function autoScrollPaused(now: number, lastInputAt: number | null): boole
  * the part of `view` the player card leaves visible; null when it is already
  * there. `covered` is how much of the view's bottom the card hides.
  */
+/** How much of `view`'s bottom the player card hides: everything from the card's top edge down, its gap below included. */
+export function coveredByCard(view: { top: number; bottom: number }, card: { top: number } | null): number {
+  if (!card) return 0
+  return Math.max(0, view.bottom - Math.max(view.top, card.top))
+}
+
 export function scrollDelta(rect: { top: number; bottom: number; height: number }, view: { top: number; height: number }, covered: number): number | null {
   const visible = Math.max(0, view.height - covered)
   if (rect.top >= view.top + 24 && rect.bottom <= view.top + visible - 16) return null
