@@ -31,4 +31,13 @@ describe('Echo read-back of real docs', () => {
     expect(text).not.toContain('vinktar')
     expect(splitSentences(text).some((s) => s.includes('vinktar'))).toBe(false)
   })
+
+  it('keeps a comment shown as inline code, which the page does show', () => {
+    const raw = readFileSync(
+      join(process.cwd(), '.claude/skills/stashly-ai-inference/SKILL.md'),
+      'utf8',
+    )
+    expect(raw).toContain('(`<!-- like this -->`)')
+    expect(parseMarkdownMetadata(raw).text).toContain('(<!-- like this -->) is page text')
+  })
 })
