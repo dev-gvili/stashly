@@ -55,6 +55,7 @@ export const BLUE_MODEL: AiModel = {
   id: 'bluev3',
   name: 'BlueV3',
   use: 'Read aloud',
+  credit: 'Voices Noa and Adam trained on LibriTTS-R (CC BY 4.0)',
   /** Measured 8 Dec 2026, GTX 1650: sentences up to 14 s. */
   vramMB: 570,
   variants: ECHO_VOICES.map((voice) => [...Object.values(ECHO_BLUE), voiceSpec(voice)]),
