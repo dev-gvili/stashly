@@ -25,6 +25,8 @@ export interface LibraryModel {
   id: string
   name: string
   use: string
+  /** Attribution the model's licence requires. */
+  credit?: string
   /** The feature that needs it without declaring it as an `AiModel`. */
   neededBy?: string
   read: () => Promise<ModelState>
@@ -38,6 +40,7 @@ function libraryModel(model: AiModel): LibraryModel {
     id: model.id,
     name: model.name,
     use: model.use,
+    credit: model.credit,
     read: async () => ({
       storedBytes: await storedBytes(model),
       missingBytes: await missingBytes((await files()) ?? []),
