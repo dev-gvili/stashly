@@ -20,6 +20,8 @@ import { PAGE_PARAM } from '@/utils/search-evidence'
 import { SidebarTrigger, useSidebar } from '@/components/ui'
 import { usePdfDocument } from '@/hooks/usePdfDocument'
 import { useLazyPageCanvas } from '@/hooks/useLazyPageCanvas'
+import { usePdfNarrationHighlight, type PdfHighlight } from '@/hooks/usePdfNarrationHighlight'
+import { pdfBoxToPercent } from '@/utils/pdf-highlight'
 import { ZOOM_LEVELS, toSteppedZoom } from '@/utils/converters'
 import type { StashItemPdf } from '@/types/stash.types'
 import { StageSkeletonLoader } from './stage-skeleton-loader'
@@ -111,6 +113,7 @@ function PdfPageView({
   estimate,
   registerEl,
   landing = false,
+  narration = null,
 }: {
   doc: PDFDocumentProxy
   pageNumber: number
@@ -119,6 +122,8 @@ function PdfPageView({
   registerEl: (pageNumber: number, el: HTMLDivElement | null) => void
   /** The page a search permalink (`?page=`) opened: tinted for a moment. */
   landing?: boolean
+  /** Where Echo's player is reading, when it is on this page. */
+  narration?: PdfHighlight | null
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const { canvasRef, rendered } = useLazyPageCanvas({
@@ -168,6 +173,19 @@ function PdfPageView({
       {landing && (
         <div aria-hidden className="animate-stashly-line-flash pointer-events-none absolute inset-0 rounded-md" />
       )}
+      {/* The sentence being read: boxes over the canvas, one per line. */}
+      {narration?.rects.map((rect, i) => {
+        const box = pdfBoxToPercent(rect, narration.pageWidth, narration.pageHeight)
+        return (
+          <div
+            key={i}
+            aria-hidden
+            data-echo-highlight
+            className="pointer-events-none absolute rounded-[4px] bg-primary/25"
+            style={{ left: `${box.left}%`, top: `${box.top}%`, width: `${box.width}%`, height: `${box.height}%` }}
+          />
+        )
+      })}
     </div>
   )
 }
@@ -190,6 +208,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
   const { doc, baseSize, error } = usePdfDocument(src)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pageEls = useRef(new Map<number, HTMLDivElement>())
+  const narration = usePdfNarrationHighlight(doc, item.id, pageEls, scrollRef)
   const thumbEls = useRef(new Map<number, HTMLButtonElement>())
   const [zoom, setZoom] = useState(1)
   const [currentPage, setCurrentPage] = useState(1)
@@ -402,6 +421,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
                 estimate={baseSize}
                 registerEl={registerPageEl}
                 landing={flashPage === i + 1}
+                narration={narration?.find((part) => part.page === i + 1)}
               />
             ))}
           </div>
