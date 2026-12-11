@@ -5,8 +5,9 @@
  * run, so each candidate's GPU memory is freed before the next one loads.
  *
  * In: one `BenchRequest` with the candidate, the clips (mono, already at the
- * candidate's sample rate) and the queries. Out: `progress` messages, then one
- * `result` or `error`.
+ * candidate's sample rate) and the queries; or one `TranslateRequest` with a
+ * translator and the Hebrew queries. Out: `progress` messages, then one
+ * `result`, `translation` or `error`.
  *
  * Every model file is checked before it runs: weight files by the SHA-256
  * Hugging Face lists, small files by their Git blob id. The result reports
@@ -20,15 +21,18 @@ import {
   ClapAudioModelWithProjection,
   ClapTextModelWithProjection,
   env,
+  pipeline,
   type PreTrainedModel,
   type Processor,
   type Tensor,
 } from '@huggingface/transformers'
 import {
   BENCH_CANDIDATES,
+  BENCH_TRANSLATORS,
   type BenchCandidate,
   type BenchCandidateId,
   type BenchFile,
+  type BenchTranslatorId,
 } from '@/ai/features/earmark/bench-models'
 import { areStored, MODEL_CACHE, withVerifiedFiles } from '@/ai/model-cache'
 import { modelUrl, type AiModelSpec } from '@/ai/models'
@@ -43,7 +47,8 @@ export interface BenchQuery {
   text: string
   /** The clip this query should find, by name; null for a query with no right answer. */
   expected: string | null
-  language: 'en' | 'he' | 'other'
+  /** A translator's id for a Hebrew query that it translated to English. */
+  language: 'en' | 'he' | 'other' | BenchTranslatorId
 }
 
 export interface BenchRequest {
@@ -52,6 +57,25 @@ export interface BenchRequest {
   queries: BenchQuery[]
   windowSeconds: number
   hopSeconds: number
+}
+
+export interface TranslateRequest {
+  translator: BenchTranslatorId
+  texts: string[]
+}
+
+export interface BenchTranslation {
+  text: string
+  english: string
+  ms: number
+}
+
+export interface TranslationResult {
+  translator: BenchTranslatorId
+  wasStored: boolean
+  loadMs: number
+  translations: BenchTranslation[]
+  files: BenchFileReport[]
 }
 
 export interface BenchFileReport {
@@ -85,7 +109,6 @@ export interface BenchResult {
   /** Per window, in ms, in clip order. */
   windowMs: number[]
   audioSeconds: number
-  /** Seconds of audio embedded per second of work, after the first window. */
   /** First query and first window, run on dummy input before timing: shader compilation and buffer set-up. */
   warmupMs: number
   /** Seconds of audio encoded per second of compute, over every timed window (with the hop, most audio is encoded twice). */
@@ -95,12 +118,45 @@ export interface BenchResult {
   scores: BenchScore[]
   userAgent: string
   adapter: string | null
+  /**
+   * WebGPU buffer memory this worker allocated, counted at `createBuffer` and
+   * `destroy`. Null for a candidate that ran on WASM. It counts the model's own
+   * buffers only, not the driver's or the browser's overhead.
+   */
+  gpuBuffers: { afterLoadMB: number; peakMB: number } | null
 }
 
 export type BenchResponse =
   | { type: 'progress'; stage: string; loaded?: number; total?: number }
   | { type: 'result'; result: BenchResult }
+  | { type: 'translation'; result: TranslationResult }
   | { type: 'error'; message: string }
+
+/**
+ * Counts the WebGPU buffers this worker allocates. Browsers expose no GPU
+ * memory figure, so the test wraps `createBuffer` before ONNX Runtime gets a
+ * device and keeps a running total and its peak.
+ */
+const gpuMemory = { live: 0, peak: 0, used: false }
+if (typeof GPUDevice !== 'undefined') {
+  const liveBuffers = new WeakSet<GPUBuffer>()
+  const createBuffer = GPUDevice.prototype.createBuffer
+  GPUDevice.prototype.createBuffer = function (this: GPUDevice, descriptor: GPUBufferDescriptor) {
+    const buffer = createBuffer.call(this, descriptor)
+    liveBuffers.add(buffer)
+    gpuMemory.used = true
+    gpuMemory.live += buffer.size
+    gpuMemory.peak = Math.max(gpuMemory.peak, gpuMemory.live)
+    return buffer
+  }
+  const destroy = GPUBuffer.prototype.destroy
+  GPUBuffer.prototype.destroy = function (this: GPUBuffer) {
+    if (liveBuffers.delete(this)) gpuMemory.live -= this.size
+    return destroy.call(this)
+  }
+}
+
+const toMB = (bytes: number) => Math.round(bytes / 2 ** 20)
 
 function post(message: BenchResponse) {
   ;(self as unknown as Worker).postMessage(message)
@@ -122,10 +178,10 @@ async function gitBlobId(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
  * Fetches a small file kept in Git, checks its blob id and stores it where
  * `withVerifiedFiles` looks first. Returns it as a full `AiModelSpec`.
  *
- * @throws When the file isn't the one the candidate pins, or the browser has no Cache Storage.
+ * @throws When the file isn't the one the source pins, or the browser has no Cache Storage.
  */
-async function checkGitFile(candidate: BenchCandidate, file: BenchFile): Promise<AiModelSpec> {
-  const spec = { repo: candidate.repo, revision: candidate.revision, file: file.file, bytes: file.bytes, backend: file.backend, dtype: file.dtype, sha256: '' }
+async function checkGitFile(source: ModelSource, file: BenchFile): Promise<AiModelSpec> {
+  const spec = { repo: source.repo, revision: source.revision, file: file.file, bytes: file.bytes, backend: file.backend, dtype: file.dtype, sha256: '' }
   const url = modelUrl(spec)
   const cache = await caches.open(MODEL_CACHE)
   const stored = await cache.match(url)
@@ -142,6 +198,35 @@ async function checkGitFile(candidate: BenchCandidate, file: BenchFile): Promise
     new Response(bytes, { headers: { 'content-type': 'application/octet-stream', 'content-length': String(bytes.length) } })
   )
   return { ...spec, sha256: hex(await crypto.subtle.digest('SHA-256', bytes)) }
+}
+
+type ModelSource = Pick<BenchCandidate, 'repo' | 'revision' | 'files'>
+
+/**
+ * Checks a source's Git-kept files and lists its weight files for
+ * `withVerifiedFiles`, which checks those by SHA-256 when they load.
+ */
+async function checkSmallFiles(source: ModelSource) {
+  const { repo, revision } = source
+  post({ type: 'progress', stage: 'Checking model files' })
+  const lfs: AiModelSpec[] = []
+  const gitSpecs: AiModelSpec[] = []
+  const reports: BenchFileReport[] = []
+  for (const file of source.files) {
+    if (file.sha256) {
+      lfs.push({ repo, revision, file: file.file, bytes: file.bytes, sha256: file.sha256, backend: file.backend, dtype: file.dtype })
+    } else {
+      const spec = await checkGitFile(source, file)
+      gitSpecs.push(spec)
+      reports.push({ file: file.file, bytes: file.bytes, sha256: spec.sha256, checkedBy: 'git-blob-id' })
+    }
+  }
+  return { lfs, gitSpecs, reports, wasStored: await areStored(lfs) }
+}
+
+/** `withVerifiedFiles` refuses a weight file that doesn't match, so once loaded each one passed. */
+function weightReports(lfs: AiModelSpec[]): BenchFileReport[] {
+  return lfs.map((spec) => ({ file: spec.file, bytes: spec.bytes, sha256: spec.sha256, checkedBy: 'sha256' }))
 }
 
 interface Loaded {
@@ -245,23 +330,9 @@ async function adapterName(): Promise<string | null> {
 async function run(request: BenchRequest): Promise<BenchResult> {
   const candidate = BENCH_CANDIDATES.find(({ id }) => id === request.candidate)
   if (!candidate) throw new Error(`Unknown candidate ${request.candidate}`)
-  const { repo, revision } = candidate
 
   const filesStart = performance.now()
-  post({ type: 'progress', stage: 'Checking model files' })
-  const lfs: AiModelSpec[] = []
-  const gitSpecs: AiModelSpec[] = []
-  const reports: BenchFileReport[] = []
-  for (const file of candidate.files) {
-    if (file.sha256) {
-      lfs.push({ repo, revision, file: file.file, bytes: file.bytes, sha256: file.sha256, backend: file.backend, dtype: file.dtype })
-    } else {
-      const spec = await checkGitFile(candidate, file)
-      gitSpecs.push(spec)
-      reports.push({ file: file.file, bytes: file.bytes, sha256: spec.sha256, checkedBy: 'git-blob-id' })
-    }
-  }
-  const wasStored = await areStored(lfs)
+  const { lfs, gitSpecs, reports, wasStored } = await checkSmallFiles(candidate)
 
   let loadStart = 0
   const loaded = await withVerifiedFiles(
@@ -275,11 +346,9 @@ async function run(request: BenchRequest): Promise<BenchResult> {
     }
   )
   const loadMs = performance.now() - loadStart
+  const afterLoadBytes = gpuMemory.live
   const filesMs = loadStart - filesStart
-  for (const spec of lfs) {
-    // `withVerifiedFiles` refused anything that didn't match.
-    reports.push({ file: spec.file, bytes: spec.bytes, sha256: spec.sha256, checkedBy: 'sha256' })
-  }
+  reports.push(...weightReports(lfs))
 
   try {
     // Warm up both encoders on dummy input, so the first timed query and window
@@ -350,15 +419,57 @@ async function run(request: BenchRequest): Promise<BenchResult> {
       scores,
       userAgent: navigator.userAgent,
       adapter: await adapterName(),
+      gpuBuffers: gpuMemory.used ? { afterLoadMB: toMB(afterLoadBytes), peakMB: toMB(gpuMemory.peak) } : null,
     }
   } finally {
     await loaded.dispose()
   }
 }
 
-self.addEventListener('message', (event: MessageEvent<BenchRequest>) => {
-  run(event.data).then(
-    (result) => post({ type: 'result', result }),
-    (error: unknown) => post({ type: 'error', message: error instanceof Error ? error.message : String(error) })
+/** Translates each Hebrew query once, on the CPU, greedily. */
+async function translate(request: TranslateRequest): Promise<TranslationResult> {
+  const translator = BENCH_TRANSLATORS.find(({ id }) => id === request.translator)
+  if (!translator) throw new Error(`Unknown translator ${request.translator}`)
+  const { lfs, gitSpecs, reports, wasStored } = await checkSmallFiles(translator)
+  let loadStart = 0
+  const translatorPipeline = await withVerifiedFiles(
+    env,
+    [...lfs, ...gitSpecs],
+    ({ loaded, total }) => post({ type: 'progress', stage: 'Downloading', loaded, total }),
+    () => {
+      loadStart = performance.now()
+      post({ type: 'progress', stage: 'Creating sessions' })
+      return pipeline('translation', translator.repo, { revision: translator.revision, device: 'wasm', dtype: 'q8' })
+    }
   )
+  const loadMs = performance.now() - loadStart
+  try {
+    const translations: BenchTranslation[] = []
+    for (const [index, text] of request.texts.entries()) {
+      post({ type: 'progress', stage: 'Translating', loaded: index, total: request.texts.length })
+      const start = performance.now()
+      const [output] = await translatorPipeline(text, { max_new_tokens: 64 })
+      translations.push({ text, english: output?.translation_text.trim() ?? '', ms: performance.now() - start })
+    }
+    return { translator: translator.id, wasStored, loadMs, translations, files: [...reports, ...weightReports(lfs)] }
+  } finally {
+    await translatorPipeline.dispose()
+  }
+}
+
+const describe = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+self.addEventListener('message', (event: MessageEvent<BenchRequest | TranslateRequest>) => {
+  const request = event.data
+  if ('translator' in request) {
+    translate(request).then(
+      (result) => post({ type: 'translation', result }),
+      (error: unknown) => post({ type: 'error', message: describe(error) })
+    )
+  } else {
+    run(request).then(
+      (result) => post({ type: 'result', result }),
+      (error: unknown) => post({ type: 'error', message: describe(error) })
+    )
+  }
 })

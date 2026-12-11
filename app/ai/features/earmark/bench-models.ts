@@ -1,5 +1,6 @@
 /**
- * The three models Earmark's model test compares (plan v2, phase 0). Test only:
+ * The models Earmark's model test compares (plan v2, phase 0), and the
+ * Hebrew-to-English translators it can put in front of them. Test only:
  * the feature itself declares its chosen model as an `AiModel` once the test
  * has picked one.
  *
@@ -168,8 +169,60 @@ export const BENCH_CANDIDATES: readonly BenchCandidate[] = [
   },
 ]
 
-/** Each file once across all candidates, for the download total. */
-export function uniqueBenchFiles(candidates: readonly BenchCandidate[]) {
+export type BenchTranslatorId = 'opus-tc-big-he-en' | 'opus-mul-en'
+
+/**
+ * A Hebrew-to-English model the test can put in front of a candidate's text
+ * encoder: each Hebrew query is translated once and searched again in English.
+ * Both are Marian models, int8 on the CPU. Read from the Hugging Face API on
+ * 11 Dec 2026; each value was read twice.
+ */
+export interface BenchTranslator {
+  id: BenchTranslatorId
+  name: string
+  repo: string
+  revision: string
+  licence: string
+  files: readonly BenchFile[]
+}
+
+export const BENCH_TRANSLATORS: readonly BenchTranslator[] = [
+  {
+    id: 'opus-tc-big-he-en',
+    name: 'OPUS-MT tc-big Hebrew to English (int8)',
+    repo: 'sivelsguy/opus-mt-tc-big-he-en-onnx',
+    revision: '12ea8a2c09c6b445b616ecc601ec74a86086bb15',
+    // A community ONNX conversion of Helsinki-NLP/opus-mt-tc-big-he-en; the
+    // licence asks for credit to Helsinki-NLP if the feature ships it.
+    licence: 'CC-BY-4.0 (Helsinki-NLP upstream)',
+    files: [
+      { file: 'onnx/encoder_model_quantized.onnx', bytes: 138_724_310, sha256: 'ce843cbb8abbf79ed08a4918b69be5bf8de8046148ed8f5e1dbcee56bf76893d', dtype: 'q8', backend: 'wasm' },
+      { file: 'onnx/decoder_model_merged_quantized.onnx', bytes: 226_519_278, sha256: '2d00a33f3dcb02bde2dcefb544da8a9783e23ed5fd41db6ab033513e31a6204c', dtype: 'q8', backend: 'wasm' },
+      config('config.json', 1_076, 'f31bacc4141b0ab54d4b81b957c599309905d64b'),
+      config('generation_config.json', 301, 'e769f735c2f4f18645bcfe83c739f6a0a47d5a85'),
+      config('tokenizer.json', 2_180_219, 'f1b1f2bd96738f65b72fdf9532d82d3ae9a559a5'),
+      config('tokenizer_config.json', 337, 'f765abe96d1856b73c6bbd9a1b5f191c6ec756ff'),
+    ],
+  },
+  {
+    id: 'opus-mul-en',
+    name: 'OPUS-MT many languages to English (int8)',
+    repo: 'Xenova/opus-mt-mul-en',
+    revision: '72a05e47cee89c718a9db4dc70d02fef3bc39de8',
+    licence: 'Apache-2.0 (Helsinki-NLP upstream)',
+    files: [
+      { file: 'onnx/encoder_model_quantized.onnx', bytes: 52_475_294, sha256: '5ce609a524375dbdd9c66b62b82b41abc667799022667ce424f20c245bd56925', dtype: 'q8', backend: 'wasm' },
+      { file: 'onnx/decoder_model_merged_quantized.onnx', bytes: 59_785_040, sha256: '6add167a0cd3f78aa298b8f927d2e8645e33cb17df11e92967f0c5b5703c8c4d', dtype: 'q8', backend: 'wasm' },
+      config('config.json', 1_390, '8eb78d90e099333fa5871c9f1deb99b65a837524'),
+      config('generation_config.json', 293, '1539d3988a8fb964c3ebe374f272874301f02cf7'),
+      config('tokenizer.json', 6_089_424, 'be3b3f13def8d6ebc899f71b55d86928062394f0'),
+      config('tokenizer_config.json', 282, '386703f191a7fde448dd8819f8b5400a89f02967'),
+    ],
+  },
+]
+
+/** Each file once across all candidates and translators, for the download total. */
+export function uniqueBenchFiles(candidates: readonly Pick<BenchCandidate, 'repo' | 'revision' | 'files'>[]) {
   const files = new Map<string, BenchFile & { repo: string }>()
   for (const { repo, revision, files: list } of candidates) {
     for (const file of list) files.set(`${repo}@${revision}/${file.file}`, { ...file, repo })

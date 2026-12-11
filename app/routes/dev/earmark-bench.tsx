@@ -5,16 +5,34 @@
  * Add a few labelled clips, describe what is in each in English and Hebrew,
  * and run each candidate in turn. Each run happens in its own worker
  * (`earmark-bench.worker.ts`), which ends after the run so the GPU memory is
- * freed before the next candidate. GPU memory can't be read from a page, so
- * the page asks for the peak shown in the operating system's GPU monitor
- * (Windows: Task Manager → Performance → GPU → Dedicated GPU memory).
+ * freed before the next candidate. Browsers report no GPU memory, so the
+ * worker counts the WebGPU buffers it allocates; the operating system's GPU
+ * monitor (Windows: Task Manager → Performance → GPU → Dedicated GPU memory)
+ * can be typed in as well, for what the driver adds.
+ *
+ * Optionally, each Hebrew query is translated to English by one or both
+ * translators first; every candidate then searches with those translations
+ * too, scored as their own language.
  *
  * "Copy results" puts everything measured on the clipboard as JSON.
  */
 import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { BENCH_CANDIDATES, uniqueBenchFiles, type BenchCandidateId } from '@/ai/features/earmark/bench-models'
-import type { BenchQuery, BenchResponse, BenchResult } from '@/workers/earmark-bench.worker'
+import {
+  BENCH_CANDIDATES,
+  BENCH_TRANSLATORS,
+  uniqueBenchFiles,
+  type BenchCandidateId,
+  type BenchTranslatorId,
+} from '@/ai/features/earmark/bench-models'
+import type {
+  BenchQuery,
+  BenchRequest,
+  BenchResponse,
+  BenchResult,
+  TranslateRequest,
+  TranslationResult,
+} from '@/workers/earmark-bench.worker'
 
 export function loader() {
   if (process.env.NODE_ENV === 'production') throw new Response('Not found', { status: 404 })
@@ -59,9 +77,32 @@ interface Run {
   total?: number
   error?: string
   result?: BenchResult
-  /** Typed in from the GPU monitor. */
+  /** Typed in from the operating system's GPU monitor. */
   peakGpuMB?: number
   idleGpuMB?: number
+}
+
+interface Translation {
+  status: 'running' | 'done' | 'failed'
+  stage?: string
+  loaded?: number
+  total?: number
+  error?: string
+  result?: TranslationResult
+}
+
+/** What the worker answers to each kind of request. */
+interface WorkerAnswers {
+  result: BenchResult
+  translation: TranslationResult
+}
+
+const LANGUAGE_LABELS: Record<BenchQuery['language'], string> = {
+  en: 'English',
+  he: 'Hebrew',
+  other: 'Other',
+  'opus-tc-big-he-en': 'Hebrew translated by tc-big',
+  'opus-mul-en': 'Hebrew translated by mul-en',
 }
 
 /** Decodes to mono at `rate`. The context resamples while decoding. */
@@ -76,12 +117,28 @@ async function decodeMono(file: File, rate: number): Promise<Float32Array> {
   return mono
 }
 
-function queriesOf(clips: Clip[]): BenchQuery[] {
-  return clips.flatMap((clip) => [
+/**
+ * Each clip's English and Hebrew queries, then each translator's English for
+ * the Hebrew. A Hebrew query edited after translating has no translation until
+ * it is translated again.
+ */
+function queriesOf(clips: Clip[], translations: Partial<Record<BenchTranslatorId, Translation>>): BenchQuery[] {
+  const own = clips.flatMap((clip) => [
     ...(clip.english.trim() ? [{ text: clip.english.trim(), expected: clip.name, language: 'en' as const }] : []),
     ...(clip.hebrew.trim() ? [{ text: clip.hebrew.trim(), expected: clip.name, language: 'he' as const }] : []),
   ])
+  const translated = BENCH_TRANSLATORS.flatMap(({ id }) => {
+    const done = translations[id]?.result?.translations ?? []
+    return clips.flatMap((clip) => {
+      const english = done.find(({ text }) => text === clip.hebrew.trim())?.english
+      return english ? [{ text: english, expected: clip.name, language: id }] : []
+    })
+  })
+  return [...own, ...translated]
 }
+
+/** The same text from two sources (a translation that matches the English) is embedded once. */
+const uniqueTexts = (queries: BenchQuery[]) => [...new Map(queries.map((query) => [query.text, query])).values()]
 
 /** Per language: how many queries ranked their own clip first, and the mean lead over the runner-up. */
 function summarize(result: BenchResult, queries: BenchQuery[], key: 'score' | 'score512' = 'score') {
@@ -119,14 +176,64 @@ const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`
 export default function EarmarkBench() {
   const [clips, setClips] = useState<Clip[]>([])
   const [runs, setRuns] = useState<Partial<Record<BenchCandidateId, Run>>>({})
+  const [translations, setTranslations] = useState<Partial<Record<BenchTranslatorId, Translation>>>({})
   const [copied, setCopied] = useState(false)
-  const running = Object.values(runs).some((run) => run?.status === 'running')
-  const queries = useMemo(() => queriesOf(clips), [clips])
+  const running =
+    Object.values(runs).some((run) => run?.status === 'running') ||
+    Object.values(translations).some((translation) => translation?.status === 'running')
+  const queries = useMemo(() => queriesOf(clips, translations), [clips, translations])
+  const hebrewTexts = useMemo(() => [...new Set(clips.map((clip) => clip.hebrew.trim()).filter(Boolean))], [clips])
   const worker = useRef<Worker | null>(null)
-  const totalBytes = useMemo(() => uniqueBenchFiles(BENCH_CANDIDATES).reduce((sum, file) => sum + file.bytes, 0), [])
+  const totalBytes = useMemo(
+    () => uniqueBenchFiles([...BENCH_CANDIDATES, ...BENCH_TRANSLATORS]).reduce((sum, file) => sum + file.bytes, 0),
+    []
+  )
 
   const update = (id: BenchCandidateId, change: Partial<Run>) =>
     setRuns((current) => ({ ...current, [id]: { status: 'idle', ...current[id], ...change } }))
+  const updateTranslation = (id: BenchTranslatorId, change: Partial<Translation>) =>
+    setTranslations((current) => ({ ...current, [id]: { status: 'running', ...current[id], ...change } }))
+
+  /**
+   * Runs one request in a fresh worker and ends the worker after, so its
+   * memory is freed before the next model loads.
+   */
+  async function inWorker<T extends keyof WorkerAnswers>(
+    request: BenchRequest | TranslateRequest,
+    transfer: Transferable[],
+    answer: T,
+    onProgress: (progress: { stage: string; loaded?: number; total?: number }) => void
+  ): Promise<WorkerAnswers[T]> {
+    const started = new Worker(new URL('../../workers/earmark-bench.worker.ts', import.meta.url), { type: 'module' })
+    worker.current = started
+    try {
+      return await new Promise<WorkerAnswers[T]>((resolve, reject) => {
+        started.onmessage = ({ data }: MessageEvent<BenchResponse>) => {
+          if (data.type === 'progress') onProgress(data)
+          else if (data.type === answer) resolve((data as unknown as { result: WorkerAnswers[T] }).result)
+          else if (data.type === 'error') reject(new Error(data.message))
+        }
+        started.onerror = (event) => reject(new Error(event.message || 'The worker stopped'))
+        started.postMessage(request, transfer)
+      })
+    } finally {
+      started.terminate()
+      worker.current = null
+    }
+  }
+
+  async function runTranslator(id: BenchTranslatorId) {
+    setCopied(false)
+    updateTranslation(id, { status: 'running', stage: 'Starting', error: undefined, result: undefined })
+    try {
+      const result = await inWorker({ translator: id, texts: hebrewTexts }, [], 'translation', (progress) =>
+        updateTranslation(id, progress)
+      )
+      updateTranslation(id, { status: 'done', result })
+    } catch (error) {
+      updateTranslation(id, { status: 'failed', error: error instanceof Error ? error.message : String(error) })
+    }
+  }
 
   async function addFiles(files: FileList | null) {
     for (const file of Array.from(files ?? [])) {
@@ -152,26 +259,15 @@ export default function EarmarkBench() {
       const decoded = await Promise.all(
         clips.map(async (clip) => ({ name: clip.name, samples: await decodeMono(clip.file, candidate.sampleRate) }))
       )
-      const started = new Worker(new URL('../../workers/earmark-bench.worker.ts', import.meta.url), { type: 'module' })
-      worker.current = started
-      const result = await new Promise<BenchResult>((resolve, reject) => {
-        started.onmessage = ({ data }: MessageEvent<BenchResponse>) => {
-          if (data.type === 'progress') update(id, { stage: data.stage, loaded: data.loaded, total: data.total })
-          else if (data.type === 'result') resolve(data.result)
-          else reject(new Error(data.message))
-        }
-        started.onerror = (event) => reject(new Error(event.message || 'The worker stopped'))
-        started.postMessage(
-          { candidate: id, clips: decoded, queries, windowSeconds: WINDOW_SECONDS, hopSeconds: HOP_SECONDS },
-          decoded.map(({ samples }) => samples.buffer)
-        )
-      })
+      const result = await inWorker(
+        { candidate: id, clips: decoded, queries: uniqueTexts(queries), windowSeconds: WINDOW_SECONDS, hopSeconds: HOP_SECONDS },
+        decoded.map(({ samples }) => samples.buffer),
+        'result',
+        (progress) => update(id, progress)
+      )
       update(id, { status: 'done', result })
     } catch (error) {
       update(id, { status: 'failed', error: error instanceof Error ? error.message : String(error) })
-    } finally {
-      worker.current?.terminate()
-      worker.current = null
     }
   }
 
@@ -181,12 +277,18 @@ export default function EarmarkBench() {
       windowSeconds: WINDOW_SECONDS,
       hopSeconds: HOP_SECONDS,
       clips: clips.map(({ name, seconds, english, hebrew }) => ({ name, seconds, english, hebrew })),
+      translations: Object.values(translations).map((translation) => ({
+        status: translation?.status,
+        error: translation?.error,
+        ...translation?.result,
+      })),
       runs: Object.entries(runs).map(([id, run]) => ({
         id,
         status: run?.status,
         error: run?.error,
         idleGpuMB: run?.idleGpuMB ?? null,
         peakGpuMB: run?.peakGpuMB ?? null,
+        gpuBuffers: run?.result?.gpuBuffers ?? null,
         summary: run?.result ? summarize(run.result, queries) : undefined,
         summary512: run?.result && id.startsWith('gemma2') ? summarize(run.result, queries, 'score512') : undefined,
         result: run?.result,
@@ -245,7 +347,56 @@ export default function EarmarkBench() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-medium">2. Candidates</h2>
+        <h2 className="font-medium">2. Translate the Hebrew (optional)</h2>
+        <p className="text-sm text-muted-foreground">
+          Each translator turns the Hebrew queries into English once. Candidates run after this also search with
+          those translations, scored on their own line.
+        </p>
+        {BENCH_TRANSLATORS.map((translator) => {
+          const translation = translations[translator.id]
+          const done = translation?.result?.translations ?? []
+          return (
+            <div key={translator.id} className="flex flex-col gap-2 rounded-md border border-border p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">{translator.name}</span>
+                <Button size="sm" disabled={running || hebrewTexts.length === 0} onClick={() => void runTranslator(translator.id)}>
+                  {translation?.status === 'done' ? 'Translate again' : 'Translate'}
+                </Button>
+              </div>
+              <span className="text-muted-foreground">
+                {mb(translator.files.reduce((sum, file) => sum + file.bytes, 0))} · {translator.licence}
+              </span>
+              {translation?.status === 'running' && (
+                <span>
+                  {translation.stage}
+                  {translation.total ? ` ${Math.round(((translation.loaded ?? 0) / translation.total) * 100)}%` : ''}
+                </span>
+              )}
+              {translation?.status === 'failed' && <span className="text-destructive">{translation.error}</span>}
+              {translation?.result && (
+                <span>
+                  Load {(translation.result.loadMs / 1000).toFixed(1)} s · median{' '}
+                  {median(done.map(({ ms }) => ms)).toFixed(0)} ms per query
+                </span>
+              )}
+              {done.length > 0 && (
+                <ul className="flex flex-col gap-1">
+                  {done.map(({ text, english }) => (
+                    <li key={text} className="flex flex-wrap gap-x-2">
+                      <span dir="rtl">{text}</span>
+                      <span className="text-muted-foreground">→</span>
+                      <span>{english}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )
+        })}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-medium">3. Candidates</h2>
         {clips.length < 2 && (
           <p className="text-sm text-muted-foreground">
             Add at least two clips. With one, every model finds it first, so the ranking says nothing.
@@ -282,9 +433,14 @@ export default function EarmarkBench() {
                     Load {(result.loadMs / 1000).toFixed(1)} s · warm-up {(result.warmupMs / 1000).toFixed(1)} s · median window {median(result.windowMs).toFixed(0)} ms ·{' '}
                     {result.realtimeFactor.toFixed(1)}× real time · median query {median(result.queryMs).toFixed(0)} ms
                   </span>
+                  <span>
+                    {result.gpuBuffers
+                      ? `GPU buffers: ${result.gpuBuffers.afterLoadMB} MB after loading, ${result.gpuBuffers.peakMB} MB at peak`
+                      : 'GPU buffers: none (ran on the CPU)'}
+                  </span>
                   {summarize(result, queries).map(({ language, hits, total, meanLead }) => (
                     <span key={language}>
-                      {language === 'he' ? 'Hebrew' : 'English'}: {hits} of {total} queries found their clip first
+                      {LANGUAGE_LABELS[language as BenchQuery['language']] ?? language}: {hits} of {total} queries found their clip first
                       {meanLead === null ? '' : `, lead ${meanLead.toFixed(3)}`}
                     </span>
                   ))}
@@ -292,7 +448,7 @@ export default function EarmarkBench() {
               )}
               <div className="flex flex-wrap gap-3 text-sm">
                 <label className="flex items-center gap-2">
-                  GPU memory before (MB)
+                  Task Manager GPU memory before (MB, optional)
                   <input
                     type="number"
                     className="w-24 rounded-md border border-input bg-transparent px-2 py-1"
@@ -301,7 +457,7 @@ export default function EarmarkBench() {
                   />
                 </label>
                 <label className="flex items-center gap-2">
-                  Peak during the run (MB)
+                  Task Manager peak (MB, optional)
                   <input
                     type="number"
                     className="w-24 rounded-md border border-input bg-transparent px-2 py-1"
@@ -316,9 +472,9 @@ export default function EarmarkBench() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="font-medium">3. Results</h2>
+        <h2 className="font-medium">4. Results</h2>
         <div>
-          <Button variant="outline" disabled={!Object.values(runs).some((run) => run?.result)} onClick={() => void copyResults()}>
+          <Button variant="outline" disabled={!Object.values(runs).some((run) => run?.result) && !Object.values(translations).some((t) => t?.result)} onClick={() => void copyResults()}>
             {copied ? 'Copied' : 'Copy results'}
           </Button>
         </div>
