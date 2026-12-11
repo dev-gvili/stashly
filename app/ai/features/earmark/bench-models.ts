@@ -22,7 +22,7 @@ export interface BenchFile {
   backend: AiBackend
 }
 
-export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16'
+export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16' | 'gemma2-q8-audio'
 
 export interface BenchCandidate {
   id: BenchCandidateId
@@ -72,6 +72,18 @@ const CLAP_B_TEXT: BenchFile[] = [
 ]
 
 const clap = { family: 'clap', licence: 'Apache-2.0 (LAION upstream)', sampleRate: 48_000, textDtype: 'q8' } as const
+
+/** Text side and configs, shared by both EmbeddingGemma 2 candidates so that only the audio encoder differs. */
+const GEMMA2_TEXT: BenchFile[] = [
+  { file: 'onnx/model_q4f16.onnx', bytes: 495_298, sha256: '53feeced79582d661e30adeaa9829cea90d92b1c78347e26fd123773580f71d0', dtype: 'q4f16', backend: 'webgpu' },
+  { file: 'onnx/model_q4f16.onnx_data', bytes: 156_862_464, sha256: 'c39fbaa1fb4221f04beb82786a06b81999c514fd39e84fcd58ef79413c87fa56', dtype: 'q4f16', backend: 'webgpu' },
+  { file: 'tokenizer.json', bytes: 32_170_510, sha256: '4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4', dtype: null, backend: 'webgpu' },
+  config('config.json', 5_031, 'b267dcb270ba41f67a8d14001bf470f23a9525fb'),
+  config('preprocessor_config.json', 560, '97ebeb96191bcc96d5ea299ad16c2952eb9e36c9'),
+  config('processor_config.json', 1_788, '63043a5a2fd2e25a2fc5336fcdaf24e515d12289'),
+  config('tokenizer_config.json', 1_599, 'a9afd12fb3ca2c418fd405320ace85ad46748d03'),
+  config('chat_template.jinja', 1_016, '8df4ab8961aa08b66b470c5adbdc51374aabb63b'),
+]
 
 export const BENCH_CANDIDATES: readonly BenchCandidate[] = [
   {
@@ -135,14 +147,23 @@ export const BENCH_CANDIDATES: readonly BenchCandidate[] = [
     files: [
       { file: 'onnx/audio_encoder_q4f16.onnx', bytes: 252_538, sha256: 'e61ee0d27a4ee2b13cfa4f6492d6bc9e18d23f998992b31e9c7355be6c028d58', dtype: 'q4f16', backend: 'webgpu' },
       { file: 'onnx/audio_encoder_q4f16.onnx_data', bytes: 170_348_800, sha256: '356991f24ed4daee4728997a71fe11b72ebf5c053410ac29c7ce27d0f3fc7655', dtype: 'q4f16', backend: 'webgpu' },
-      { file: 'onnx/model_q4f16.onnx', bytes: 495_298, sha256: '53feeced79582d661e30adeaa9829cea90d92b1c78347e26fd123773580f71d0', dtype: 'q4f16', backend: 'webgpu' },
-      { file: 'onnx/model_q4f16.onnx_data', bytes: 156_862_464, sha256: 'c39fbaa1fb4221f04beb82786a06b81999c514fd39e84fcd58ef79413c87fa56', dtype: 'q4f16', backend: 'webgpu' },
-      { file: 'tokenizer.json', bytes: 32_170_510, sha256: '4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4', dtype: null, backend: 'webgpu' },
-      config('config.json', 5_031, 'b267dcb270ba41f67a8d14001bf470f23a9525fb'),
-      config('preprocessor_config.json', 560, '97ebeb96191bcc96d5ea299ad16c2952eb9e36c9'),
-      config('processor_config.json', 1_788, '63043a5a2fd2e25a2fc5336fcdaf24e515d12289'),
-      config('tokenizer_config.json', 1_599, 'a9afd12fb3ca2c418fd405320ace85ad46748d03'),
-      config('chat_template.jinja', 1_016, '8df4ab8961aa08b66b470c5adbdc51374aabb63b'),
+      ...GEMMA2_TEXT,
+    ],
+  },
+  {
+    ...GEMMA2,
+    id: 'gemma2-q8-audio',
+    name: 'EmbeddingGemma 2, q8 audio (as the model card advises) and q4f16 text on the GPU',
+    family: 'gemma2',
+    licence: 'Apache-2.0',
+    sampleRate: 16_000,
+    audioBackend: 'webgpu',
+    audioDtype: 'q8',
+    textDtype: 'q4f16',
+    files: [
+      { file: 'onnx/audio_encoder_quantized.onnx', bytes: 249_330, sha256: '04a9a9094ba76fb169e4c69be45a4b621580188654d6be59eab860eadcd42d3c', dtype: 'q8', backend: 'webgpu' },
+      { file: 'onnx/audio_encoder_quantized.onnx_data', bytes: 340_058_624, sha256: 'aa6361d898e1f1d6303f8dd2b5fabf4fd3629e15fd709e9cb06ac5cb9416a030', dtype: 'q8', backend: 'webgpu' },
+      ...GEMMA2_TEXT,
     ],
   },
 ]
