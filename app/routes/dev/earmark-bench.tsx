@@ -28,6 +28,22 @@ const HOP_SECONDS = 5
 /** Clips are decoded whole here; streaming is phase 2. Longer clips are refused. */
 const MAX_CLIP_SECONDS = 600
 
+/**
+ * Queries for the six CC0 test clips, keyed by Freesound sound id, so that a
+ * clip dropped in from the list gets its descriptions without retyping them.
+ */
+const KNOWN_CLIPS: Record<string, { english: string; hebrew: string }> = {
+  '274471': { english: 'a dog barking', hebrew: 'כלב נובח' },
+  '371302': { english: 'a baby laughing', hebrew: 'תינוק צוחק' },
+  '630424': { english: 'heavy rain', hebrew: 'גשם כבד' },
+  '440870': { english: 'a doorbell ringing', hebrew: 'צלצול בדלת' },
+  '203368': { english: 'glass breaking', hebrew: 'זכוכית נשברת' },
+  '462362': { english: 'people clapping', hebrew: 'מחיאות כפיים' },
+}
+
+/** Freesound downloads are named `<id>__<user>__<title>`. */
+const knownQueries = (fileName: string) => KNOWN_CLIPS[/^(\d+)__/.exec(fileName)?.[1] ?? ''] ?? { english: '', hebrew: '' }
+
 interface Clip {
   name: string
   file: File
@@ -121,7 +137,7 @@ export default function EarmarkBench() {
           window.alert(`${file.name} is ${Math.round(seconds)} s; the test takes clips up to ${MAX_CLIP_SECONDS} s.`)
           continue
         }
-        setClips((current) => [...current, { name: file.name, file, seconds, english: '', hebrew: '' }])
+        setClips((current) => [...current, { name: file.name, file, seconds, ...knownQueries(file.name) }])
       } catch (error) {
         window.alert(`${file.name} could not be decoded: ${String(error)}`)
       }
@@ -272,28 +288,28 @@ export default function EarmarkBench() {
                       {meanLead === null ? '' : `, lead ${meanLead.toFixed(3)}`}
                     </span>
                   ))}
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    <label className="flex items-center gap-2">
-                      GPU memory before (MB)
-                      <input
-                        type="number"
-                        className="w-24 rounded-md border border-input bg-transparent px-2 py-1"
-                        value={run.idleGpuMB ?? ''}
-                        onChange={(event) => update(candidate.id, { idleGpuMB: Number(event.target.value) || undefined })}
-                      />
-                    </label>
-                    <label className="flex items-center gap-2">
-                      Peak during the run (MB)
-                      <input
-                        type="number"
-                        className="w-24 rounded-md border border-input bg-transparent px-2 py-1"
-                        value={run.peakGpuMB ?? ''}
-                        onChange={(event) => update(candidate.id, { peakGpuMB: Number(event.target.value) || undefined })}
-                      />
-                    </label>
-                  </div>
                 </div>
               )}
+              <div className="flex flex-wrap gap-3 text-sm">
+                <label className="flex items-center gap-2">
+                  GPU memory before (MB)
+                  <input
+                    type="number"
+                    className="w-24 rounded-md border border-input bg-transparent px-2 py-1"
+                    value={run?.idleGpuMB ?? ''}
+                    onChange={(event) => update(candidate.id, { idleGpuMB: Number(event.target.value) || undefined })}
+                  />
+                </label>
+                <label className="flex items-center gap-2">
+                  Peak during the run (MB)
+                  <input
+                    type="number"
+                    className="w-24 rounded-md border border-input bg-transparent px-2 py-1"
+                    value={run?.peakGpuMB ?? ''}
+                    onChange={(event) => update(candidate.id, { peakGpuMB: Number(event.target.value) || undefined })}
+                  />
+                </label>
+              </div>
             </div>
           )
         })}
