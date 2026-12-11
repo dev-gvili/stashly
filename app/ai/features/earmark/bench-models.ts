@@ -23,7 +23,7 @@ export interface BenchFile {
   backend: AiBackend
 }
 
-export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16' | 'gemma2-q8-audio' | 'gemma2-fp16' | 'gemma2-q4-text'
+export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16' | 'gemma2-q8-audio' | 'gemma2-fp16' | 'gemma2-q4-text' | 'clap-m-q8'
 
 export interface BenchCandidate {
   id: BenchCandidateId
@@ -38,11 +38,19 @@ export interface BenchCandidate {
   audioBackend: AiBackend
   audioDtype: AiDtype
   textDtype: AiDtype
+  /**
+   * A fused CLAP: its audio encoder takes four stacked mel spectrograms and an
+   * `is_longer` flag, which transformers.js's CLAP feature extractor doesn't
+   * build, so the worker builds them.
+   */
+  fusedAudio?: true
   files: readonly BenchFile[]
 }
 
 const CLAP_A = { repo: 'Xenova/clap-htsat-unfused', revision: 'c28f2883575e590e04d3146ff0713c2448d691ba' } as const
 const CLAP_B = { repo: 'Xenova/larger_clap_general', revision: 'd78c3994912c441f0151a5cc44d86f6b7bf4c861' } as const
+/** Multilingual text tower on LAION's htsat-fused audio, by Northlight. Read from the Hugging Face API on 11 Dec 2026; each value was read twice. */
+const CLAP_M = { repo: 'northlight-ai/clap-htsat-multilingual-onnx', revision: '3fb19a238ad659b29172a38e8af8da9805618a59' } as const
 const GEMMA2 = { repo: 'onnx-community/embeddinggemma-2-ONNX', revision: 'daa72c51243991dfcaf9f9137d2c573d8f7790c0' } as const
 
 const config = (file: string, bytes: number, gitSha1: string): BenchFile => ({
@@ -202,6 +210,27 @@ export const BENCH_CANDIDATES: readonly BenchCandidate[] = [
       { file: 'onnx/model_q4.onnx', bytes: 490_742, sha256: 'f9eeba97acddf139b8ee2ddf04bc30dceafa88de93fadf74d7644e0d61a477a9', dtype: 'q4', backend: 'webgpu' },
       { file: 'onnx/model_q4.onnx_data', bytes: 174_028_800, sha256: 'c3975f2d1ab7a1878ae31a7d7a9b7804a827aff3800b60dfceafce21cac3df49', dtype: 'q4', backend: 'webgpu' },
       ...GEMMA2_TEXT.filter(({ dtype }) => dtype === null),
+    ],
+  },
+  {
+    ...clap,
+    ...CLAP_M,
+    id: 'clap-m-q8',
+    name: 'Multilingual CLAP (htsat-fused), compact audio on the GPU',
+    licence: 'Apache-2.0',
+    audioBackend: 'webgpu',
+    // The compact exports: fp16 weights cast up on load for the audio, int8 embeddings and fp16 encoder for the text
+    audioDtype: 'q8',
+    fusedAudio: true,
+    files: [
+      { file: 'onnx/audio_model_quantized.onnx', bytes: 58_549_484, sha256: '69024c3372f00e6083c7911ddc6f3d4bca5953ccb172bd958d81f31630837baa', dtype: 'q8', backend: 'webgpu' },
+      { file: 'onnx/text_model_quantized.onnx', bytes: 231_782_310, sha256: 'bac42f13ecc73bc1c428d5279def5f332e03dfaf1a586612e6030ad72101a59e', dtype: 'q8', backend: 'wasm' },
+      config('config.json', 3_113, 'f491944a57c0e5f5d0618255185f50d097c06cd1'),
+      config('preprocessor_config.json', 537, 'd439910a3317697a54f06ad5083af1810c27d803'),
+      config('processor_config.json', 604, '5c40eff4624b67cb0b05b4aed82a64d87505c6c1'),
+      config('tokenizer.json', 2_108_746, '99f518e1ee65361b4d772c6f805508dbf30cfd8b'),
+      config('tokenizer_config.json', 384, '058e2e071e2a76af9dc9a10940053477ce8329d3'),
+      config('special_tokens_map.json', 280, 'd5698132694f4f1bcff08fa7d937b1701812598e'),
     ],
   },
 ]

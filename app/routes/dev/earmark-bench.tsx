@@ -86,7 +86,8 @@ const knownQueries = (fileName: string) => {
   const freesound = KNOWN_CLIPS[/^(\d+)__/.exec(fileName)?.[1] ?? '']
   if (freesound) return freesound
   const title = fileName
-    .replace(/\.[^.]+$/, '')
+    // Every audio extension, for a clip saved again under a second one ("…2007.oga.mp3")
+    .replace(/(\.(?:oga|ogg|opus|flac|wav|mp3|m4a|webm|mp4))+$/i, '')
     .replace(/ \(\d+\)$/, '')
     .replaceAll('_', ' ')
     .toLowerCase()

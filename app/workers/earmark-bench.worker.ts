@@ -22,6 +22,7 @@ import {
   ClapTextModelWithProjection,
   env,
   pipeline,
+  Tensor as TensorClass,
   type PreTrainedModel,
   type Processor,
   type Tensor,
@@ -242,6 +243,41 @@ function rows(tensor: Tensor): Float32Array[] {
   return Array.from({ length: count }, (_, row) => data.slice(row * dims, (row + 1) * dims))
 }
 
+/** The named output, or else the first: the multilingual CLAP's card reads its embeddings as output 0. */
+function firstOutput(outputs: Record<string, Tensor>, name: string): Tensor {
+  return outputs[name] ?? Object.values(outputs)[0]!
+}
+
+interface ClapFeatures {
+  config: { nb_max_samples: number }
+  mel_filters: number[][]
+  _extract_fbank_features(waveform: Float64Array, filters: number[][], maxLength?: number): Promise<Tensor>
+}
+
+/**
+ * A fused CLAP's audio input for one window of at most 10 s, as Hugging Face's
+ * `ClapFeatureExtractor` builds it with `truncation: 'fusion'` and
+ * `padding: 'repeatpad'`: the window repeated whole, padded with zeros, one
+ * HTK mel spectrogram stacked four times, and `is_longer` false, set from the
+ * window's length as the multilingual CLAP's card does.
+ */
+async function fusedAudioInputs(processor: Processor, samples: Float32Array): Promise<Record<string, Tensor>> {
+  const features = (processor as unknown as { feature_extractor: ClapFeatures }).feature_extractor
+  const maxLength = features.config.nb_max_samples
+  if (samples.length > maxLength) throw new Error(`A fused CLAP window holds at most ${maxLength} samples`)
+  const waveform = new Float64Array(maxLength)
+  const repeats = Math.max(1, Math.floor(maxLength / Math.max(samples.length, 1)))
+  for (let i = 0; i < repeats; i++) waveform.set(samples, i * samples.length)
+  const mel = await features._extract_fbank_features(waveform, features.mel_filters, maxLength)
+  const [frames, bins] = mel.dims as [number, number]
+  const data = new Float32Array(4 * frames * bins)
+  for (let i = 0; i < 4; i++) data.set(mel.data as Float32Array, i * frames * bins)
+  return {
+    input_features: new TensorClass('float32', data, [1, 4, frames, bins]),
+    is_longer: new TensorClass('bool', new Uint8Array([0]), [1, 1]),
+  }
+}
+
 async function loadClap(candidate: BenchCandidate): Promise<Loaded> {
   const { repo, revision } = candidate
   const [processor, tokenizer, audioModel, textModel] = await Promise.all([
@@ -258,13 +294,13 @@ async function loadClap(candidate: BenchCandidate): Promise<Loaded> {
     dims: 512,
     async embedQueries(texts) {
       const inputs = tokenizer(texts, { padding: true, truncation: true })
-      const { text_embeds } = (await textModel(inputs)) as { text_embeds: Tensor }
-      return rows(text_embeds)
+      return rows(firstOutput(await textModel(inputs), 'text_embeds'))
     },
     async embedWindow(samples) {
-      const inputs = await (processor as Processor)(samples)
-      const { audio_embeds } = (await audioModel(inputs)) as { audio_embeds: Tensor }
-      return rows(audio_embeds)[0]!
+      const inputs = candidate.fusedAudio
+        ? await fusedAudioInputs(processor as Processor, samples)
+        : await (processor as Processor)(samples)
+      return rows(firstOutput(await audioModel(inputs), 'audio_embeds'))[0]!
     },
     async dispose() {
       await Promise.all([audioModel.dispose(), textModel.dispose()])
