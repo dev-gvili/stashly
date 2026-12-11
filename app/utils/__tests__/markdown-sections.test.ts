@@ -146,6 +146,8 @@ describe('markdownIndexLines', () => {
       { text: 'Intro', sourceLine: 4 },
       { text: '', sourceLine: 5 },
       { text: 'Body bold', sourceLine: 8 },
+      // The code block leaves one blank line: the page shows the paragraph and the list apart.
+      { text: '', sourceLine: 9 },
       { text: 'item', sourceLine: 12 },
     ])
   })
@@ -175,5 +177,51 @@ describe('markdownIndexLines — emphasis markers', () => {
   })
   it('still strips real emphasis', () => {
     expect(text('This is **bold**, _italic_ and ~~gone~~.')).toBe('This is bold, italic and gone.')
+  })
+})
+
+// Spoken and indexed text should hold what the reader sees: react-markdown (no rehype-raw)
+// decodes entities, drops raw HTML, and resolves reference links against their definitions.
+describe('markdownIndexLines — markup the page does not show', () => {
+  const text = (raw: string) => markdownIndexLines(raw).map((l) => l.text).join('\n')
+
+  it('decodes HTML entities outside code', () => {
+    expect(text('Fish &amp; chips &#91;1&#93;&nbsp;now &quot;hot&quot; &#x2014; &copy;')).toBe('Fish & chips [1] now "hot" — ©')
+  })
+  it('leaves an entity inside inline code as written, as the page shows it', () => {
+    expect(text('Write `&amp;` for a literal ampersand.')).toBe('Write &amp; for a literal ampersand.')
+  })
+  it('leaves text that is not an entity alone', () => {
+    expect(text('R&D and AT&T cost &5;')).toBe('R&D and AT&T cost &5;')
+  })
+
+  it('drops raw HTML tags and keeps the text between them', () => {
+    expect(text('<sub>Audit: 13/13 sections</sub>')).toBe('Audit: 13/13 sections')
+    expect(text('<img src="logo.svg" alt="Stashly logo" width="120">')).toBe('')
+    expect(text('End with "Ready to continue with <next step>?"')).toBe('End with "Ready to continue with ?"')
+  })
+  it('keeps a tag shown as inline code, and comparisons that are not tags', () => {
+    expect(text('Use `<Link relative="path">` here.')).toBe('Use <Link relative="path"> here.')
+    expect(text('When a < b and c > d, or x <- y.')).toBe('When a < b and c > d, or x <- y.')
+  })
+  it('pairs code spans the way the page does, so a stray backtick run does not swallow a tag in code', () => {
+    // An unmatched ``` is literal text; `<pre>` is still inline code, so the page shows it.
+    expect(text('A ```mermaid fence. `MarkdownPre` stops it at the `<pre>` level.')).toContain('at the <pre> level.')
+    // An escaped backtick opens nothing, so the next span starts at the following backtick.
+    expect(text('Cell \\`x and `<b>` here.')).toContain('<b> here.')
+  })
+
+  it('reads a reference link as its label and its definition as nothing', () => {
+    const raw = ['See [the docs][d] and [Prisma][].', '', '[d]: https://example.com/docs "The docs"', '[prisma]: <https://prisma.io>'].join('\n')
+    expect(text(raw)).toBe('See the docs and Prisma.')
+  })
+  it('leaves brackets alone when no definition matches', () => {
+    expect(text('Name hooks use[Feature][Noun] (e.g. useFolderSearch).')).toBe('Name hooks use[Feature][Noun] (e.g. useFolderSearch).')
+  })
+
+  it('keeps the text on either side of a code block apart', () => {
+    const raw = ['### 2. Barrel re-exports', '```bash', 'cat app/machines/index.ts', '```', 'If the file is re-exported from a barrel, it breaks.'].join('\n')
+    expect(text(raw)).toBe('Barrel re-exports\n\nIf the file is re-exported from a barrel, it breaks.')
+    expect(parseMarkdownMetadata(raw).text).toBe(text(raw))
   })
 })

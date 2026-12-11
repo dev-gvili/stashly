@@ -137,3 +137,15 @@ describe('textFromChunks', () => {
     ).toBe('Hello world. Next one.')
   })
 })
+
+describe('splitSentences — table rows', () => {
+  it('keeps an escaped pipe inside its cell', () => {
+    // docs .claude/skills/tech-debt-item/SKILL.md, indexed: inline code's backticks are gone, \| stays.
+    const text = '| Place | Shape |\n|---|---|\n| Changes row | \\| date \\| sha \\| n \\| |'
+    expect(splitSentences(text)).toEqual(['Place, Shape.', 'Changes row, | date | sha | n |.'])
+  })
+  it('reads a table written without the outer pipes', () => {
+    const text = 'Sizes\n\nName | Size\n--- | ---:\nREADME.md | 3 KB\nlogo.svg | 1 KB'
+    expect(splitSentences(text)).toEqual(['Sizes', 'Name, Size.', 'README.md, 3 KB.', 'logo.svg, 1 KB.'])
+  })
+})

@@ -209,7 +209,11 @@ function countMatches(text: string, re: RegExp): number {
   return (text.match(re) ?? []).length
 }
 
-/** Remove fenced code blocks (``` / ~~~) and report how many there were. */
+/**
+ * Remove fenced code blocks (``` / ~~~) and report how many there were. Each
+ * block leaves one blank line, as the page keeps the text before and after it
+ * apart: without it a heading ran into the paragraph after its example.
+ */
 function stripFencedCode(body: string): {
   withoutFences: string
   codeBlockCount: number
@@ -227,11 +231,138 @@ function stripFencedCode(body: string): {
     if (open) {
       fence = open[1].slice(0, 3)
       codeBlockCount++
+      out.push('')
       continue
     }
     out.push(line)
   }
   return { withoutFences: out.join('\n'), codeBlockCount }
+}
+
+/** A reference definition, `[label]: url "title"`, which the page doesn't show. */
+const REFERENCE_DEFINITION = /^ {0,3}\[([^\]]+)\]:\s*\S+(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/
+
+/** Labels match case-insensitively and with runs of spaces as one. */
+function referenceKey(label: string): string {
+  return label.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/** The labels a document defines, so `[text][label]` reads as `text` only when the page links it. */
+function referenceLabels(withoutFences: string): Set<string> {
+  const labels = new Set<string>()
+  for (const line of withoutFences.split(/\r?\n/)) {
+    const def = line.match(REFERENCE_DEFINITION)
+    if (def) labels.add(referenceKey(def[1]))
+  }
+  return labels
+}
+
+/** Raw HTML tags as CommonMark reads them; react-markdown (no rehype-raw) drops them from the page. */
+const HTML_TAG =
+  /<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>/y
+
+/** Text without its HTML tags, keeping what sits between them. A scan, not a replace, so no tag is half removed. */
+function withoutHtmlTags(text: string): string {
+  let out = ''
+  let at = 0
+  for (let open = text.indexOf('<'); open !== -1; open = text.indexOf('<', open + 1)) {
+    if (open < at) continue
+    HTML_TAG.lastIndex = open
+    const tag = HTML_TAG.exec(text)
+    if (!tag) continue
+    out += text.slice(at, open)
+    at = open + tag[0].length
+  }
+  return out + text.slice(at)
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ',
+  shy: '', copy: '©', reg: '®', trade: '™', hellip: '…', mdash: '—', ndash: '–', minus: '−',
+  lsquo: '‘', rsquo: '’', sbquo: '‚', ldquo: '“', rdquo: '”', bdquo: '„', laquo: '«', raquo: '»',
+  times: '×', divide: '÷', middot: '·', bull: '•', deg: '°', plusmn: '±', micro: 'µ', sect: '§',
+  para: '¶', euro: '€', pound: '£', yen: '¥', cent: '¢', larr: '←', rarr: '→', uarr: '↑',
+  darr: '↓', harr: '↔', check: '✓',
+}
+
+/**
+ * HTML character references decoded in one pass, as the page shows them.
+ * Unknown names, and text like `R&D` that isn't a reference, stay as written.
+ */
+function decodeEntities(text: string): string {
+  return text.replace(/&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/g, (ref, dec, hex, name) => {
+    if (name) return NAMED_ENTITIES[name] ?? ref
+    const code = dec ? Number.parseInt(dec, 10) : Number.parseInt(hex, 16)
+    if (code > 0x10ffff) return ref
+    return code === 0 || (code >= 0xd800 && code <= 0xdfff) ? '�' : String.fromCodePoint(code)
+  })
+}
+
+/**
+ * Markup the page resolves, outside inline code (which shows it as written):
+ * reference links read as their text, raw HTML tags go, entities are decoded.
+ */
+/**
+ * A line cut into text and inline code, alternating (code at odd indexes),
+ * paired the way CommonMark pairs them: a run of backticks opens a span only
+ * when a run of the same length closes it, and a backslash-escaped backtick
+ * opens nothing. An unmatched run stays as text.
+ */
+function splitCodeSpans(line: string): string[] {
+  const parts: string[] = []
+  let textStart = 0
+  let at = 0
+  while (at < line.length) {
+    if (line[at] === '\\') {
+      at += 2
+      continue
+    }
+    if (line[at] !== '`') {
+      at++
+      continue
+    }
+    let runEnd = at
+    while (line[runEnd] === '`') runEnd++
+    const fence = line.slice(at, runEnd)
+    let close = runEnd
+    let found = -1
+    while ((close = line.indexOf(fence, close)) !== -1) {
+      let closeEnd = close + fence.length
+      if (line[closeEnd] !== '`') {
+        found = close
+        break
+      }
+      while (line[closeEnd] === '`') closeEnd++
+      close = closeEnd
+    }
+    if (found === -1) {
+      at = runEnd
+      continue
+    }
+    parts.push(line.slice(textStart, at), line.slice(at, found + fence.length))
+    at = textStart = found + fence.length
+  }
+  parts.push(line.slice(textStart))
+  return parts
+}
+
+/** Inline code reduced to its content, spans paired as splitCodeSpans pairs them. */
+function withoutCodeFences(line: string): string {
+  return splitCodeSpans(line)
+    .map((part, i) => (i % 2 === 1 ? part.replace(/^`+|`+$/g, '') : part))
+    .join('')
+}
+
+function resolveInlineMarkup(line: string, references: ReadonlySet<string>): string {
+  return splitCodeSpans(line)
+    .map((part, i) => {
+      if (i % 2 === 1) return part
+      const linked = part.replace(/(!?)\[([^\]]+)\]\[([^\]]*)\]/g, (whole, bang, text: string, label: string) =>
+        references.has(referenceKey(label || text)) ? (bang ? '' : text) : whole,
+      )
+      return decodeEntities(withoutHtmlTags(linked))
+    })
+    .join('')
 }
 
 /**
@@ -259,13 +390,18 @@ function withoutHtmlComments(line: string): string {
   return out + line.slice(at)
 }
 
-/** Strip markdown syntax from a single line, leaving readable prose. */
-function stripLineSyntax(rawLine: string): string {
-  return withoutHtmlComments(rawLine)
+/**
+ * Strip markdown syntax from a single line, leaving readable prose.
+ * `references` holds the document's defined labels (`referenceLabels`).
+ */
+function stripLineSyntax(rawLine: string, references: ReadonlySet<string> = new Set()): string {
+  const definition = rawLine.match(REFERENCE_DEFINITION)
+  if (definition && references.has(referenceKey(definition[1]))) return ''
+  const linked = resolveInlineMarkup(withoutHtmlComments(rawLine), references)
     .replace(/^#{1,6}\s+/, '') // heading marker (the text itself is kept)
     .replace(/!\[[^\]]*\]\([^)]+\)/g, '') // images
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // links → label
-    .replace(/`([^`]+)`/g, '$1') // inline code
+  return withoutCodeFences(linked) // inline code
     // Emphasis only where the marker opens and closes a word group: snake_case, 2*3*4 and file_names_like_this stay as written.
     .replace(/(?<!\w)([*~]{1,3})(?=\S)([^*~]*[^*~\s])\1(?!\w)/g, '$2')
     .replace(/(?<!\w)(_{1,3})(?=\S)([^_]*[^_\s])\1(?!\w)/g, '$2')
@@ -293,13 +429,14 @@ function toPlainText(body: string): { text: string; sections: MarkdownSection[] 
   const lines = body.split(/\r?\n/)
   const out: string[] = []
   const sections: MarkdownSection[] = []
+  const references = referenceLabels(body)
   let offset = 0
 
   for (const line of lines) {
     const heading = line.match(/^(#{1,6})\s+(.*)$/)
-    const clean = stripLineSyntax(line)
+    const clean = stripLineSyntax(line, references)
     if (heading) {
-      const title = stripLineSyntax(heading[2])
+      const title = stripLineSyntax(heading[2], references)
       if (title) {
         sections.push({ title, level: heading[1].length, start: offset })
       }
@@ -331,7 +468,7 @@ function toPlainText(body: string): { text: string; sections: MarkdownSection[] 
 /**
  * The indexed text's lines, each with the source line it came from: the same
  * steps `parseMarkdownMetadata` takes to build `Search.content` (frontmatter
- * dropped, fenced code dropped, syntax stripped per line, runs of blank lines
+ * dropped, each fenced code block left as one blank line, syntax stripped per line, runs of blank lines
  * collapsed to one, trimmed), replayed with the source line kept.
  *
  * A search hit's line counts that text, not the file, so this is how the
@@ -348,9 +485,10 @@ export function markdownIndexLines(raw: string): { text: string; sourceLine: num
   const firstLine = fm ? (fm[0].match(/\n/g)?.length ?? 0) + 1 : 1
 
   const stripped: { text: string; sourceLine: number }[] = []
+  const references = referenceLabels(stripFencedCode(body).withoutFences)
   let fence: string | null = null
   body.split(/\r?\n/).forEach((line, i) => {
-    // Same fence rule as `stripFencedCode`.
+    // Same fence rule as `stripFencedCode`, which leaves one blank line per block.
     const open = line.match(/^\s*(```+|~~~+)/)
     if (fence) {
       if (open && line.trim().startsWith(fence)) fence = null
@@ -358,9 +496,10 @@ export function markdownIndexLines(raw: string): { text: string; sourceLine: num
     }
     if (open) {
       fence = open[1].slice(0, 3)
+      stripped.push({ text: '', sourceLine: firstLine + i })
       return
     }
-    stripped.push({ text: stripLineSyntax(line), sourceLine: firstLine + i })
+    stripped.push({ text: stripLineSyntax(line, references), sourceLine: firstLine + i })
   })
 
   // `\n{3,}` → `\n\n` keeps one blank line of any run, then `trim()` drops
