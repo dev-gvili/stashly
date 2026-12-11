@@ -23,7 +23,7 @@ export interface BenchFile {
   backend: AiBackend
 }
 
-export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16' | 'gemma2-q8-audio'
+export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16' | 'gemma2-q8-audio' | 'gemma2-fp16'
 
 export interface BenchCandidate {
   id: BenchCandidateId
@@ -165,6 +165,25 @@ export const BENCH_CANDIDATES: readonly BenchCandidate[] = [
       { file: 'onnx/audio_encoder_quantized.onnx', bytes: 249_330, sha256: '04a9a9094ba76fb169e4c69be45a4b621580188654d6be59eab860eadcd42d3c', dtype: 'q8', backend: 'webgpu' },
       { file: 'onnx/audio_encoder_quantized.onnx_data', bytes: 340_058_624, sha256: 'aa6361d898e1f1d6303f8dd2b5fabf4fd3629e15fd709e9cb06ac5cb9416a030', dtype: 'q8', backend: 'webgpu' },
       ...GEMMA2_TEXT,
+    ],
+  },
+  {
+    ...GEMMA2,
+    id: 'gemma2-fp16',
+    name: 'EmbeddingGemma 2, fp16 audio and text on the GPU',
+    family: 'gemma2',
+    licence: 'Apache-2.0',
+    sampleRate: 16_000,
+    audioBackend: 'webgpu',
+    audioDtype: 'fp16',
+    textDtype: 'fp16',
+    files: [
+      { file: 'onnx/audio_encoder_fp16.onnx', bytes: 211_381, sha256: '06237e04855d57053c3880f70f2575016dec1b1ce22f262fa76c6bd010616799', dtype: 'fp16', backend: 'webgpu' },
+      { file: 'onnx/audio_encoder_fp16.onnx_data', bytes: 586_694_912, sha256: '3a9417444f3cb7bb868525b66859cc1d4b7a00128ea0b111f7aee2843739cd3b', dtype: 'fp16', backend: 'webgpu' },
+      { file: 'onnx/model_fp16.onnx', bytes: 425_780, sha256: 'a49e227d7e0e5f4ee606d79879d084264366367bc6318f344ab179e35d4fd6a4', dtype: 'fp16', backend: 'webgpu' },
+      { file: 'onnx/model_fp16.onnx_data', bytes: 542_085_120, sha256: 'b9dbe09415d77c8686ba6e216a244086f4ada1608238c13f2bfaa587ba627207', dtype: 'fp16', backend: 'webgpu' },
+      // The tokenizer and configs, without GEMMA2_TEXT's q4f16 weights.
+      ...GEMMA2_TEXT.filter(({ dtype }) => dtype === null),
     ],
   },
 ]
