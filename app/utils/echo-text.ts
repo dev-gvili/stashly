@@ -39,13 +39,19 @@ export function detectEchoLanguage(text: string): EchoLanguage | null {
 const SENTENCE_END = /(?<=[.!?…׃]["'”’)\]]*)\s+/
 const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/
 
-/** A table row read as its cells: "| a | b |" → "a, b." */
+/** A table row read as its cells: "| a | b |" → "a, b." An escaped `\|` is a pipe inside its cell. */
 function tableRow(line: string): string | null {
   if (TABLE_RULE.test(line)) return null
-  const cells = line.split('|').map((c) => c.trim()).filter(Boolean)
+  const cells = line.split(/(?<!\\)\|/).map((c) => c.replaceAll('\\|', '|').trim()).filter(Boolean)
   if (cells.length === 0) return null
   const row = cells.join(', ')
   return /[.!?…]$/.test(row) ? row : `${row}.`
+}
+
+/** Table rows, with or without the outer pipes: GFM knows a table by the rule under its header. */
+function isTable(lines: string[]): boolean {
+  if (lines.every((l) => l.startsWith('|'))) return true
+  return lines.length >= 2 && lines[0].includes('|') && lines[1].includes('|') && TABLE_RULE.test(lines[1])
 }
 
 /**
@@ -59,7 +65,7 @@ export function splitSentences(text: string): string[] {
   for (const block of text.replace(/\r/g, '').split(/\n[ \t]*\n/)) {
     const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
     if (lines.length === 0) continue
-    if (lines.every((l) => l.startsWith('|'))) {
+    if (isTable(lines)) {
       for (const line of lines) {
         const row = tableRow(line)
         if (row) units.push(row)
