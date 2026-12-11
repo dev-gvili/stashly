@@ -86,6 +86,9 @@ export interface BenchResult {
   windowMs: number[]
   audioSeconds: number
   /** Seconds of audio embedded per second of work, after the first window. */
+  /** First query and first window, run on dummy input before timing: shader compilation and buffer set-up. */
+  warmupMs: number
+  /** Seconds of audio encoded per second of compute, over every timed window (with the hop, most audio is encoded twice). */
   realtimeFactor: number
   dims: number
   files: BenchFileReport[]
@@ -279,6 +282,14 @@ async function run(request: BenchRequest): Promise<BenchResult> {
   }
 
   try {
+    // Warm up both encoders on dummy input, so the first timed query and window
+    // don't carry WebGPU shader compilation.
+    post({ type: 'progress', stage: 'Warming up' })
+    const warmupStart = performance.now()
+    await loaded.embedQueries(['warm-up'])
+    await loaded.embedWindow(new Float32Array(Math.round(request.windowSeconds * candidate.sampleRate)))
+    const warmupMs = performance.now() - warmupStart
+
     post({ type: 'progress', stage: 'Embedding queries' })
     const queryMs: number[] = []
     const queryVectors: Float32Array[] = []
@@ -293,14 +304,17 @@ async function run(request: BenchRequest): Promise<BenchResult> {
     const windowMs: number[] = []
     const scores: BenchScore[] = []
     let audioSeconds = 0
+    let encodedSeconds = 0
     for (const clip of request.clips) {
       audioSeconds += clip.samples.length / candidate.sampleRate
       const best = request.queries.map(() => ({ score: -Infinity, at: 0, score512: -Infinity }))
       for (let offset = 0; offset < Math.max(clip.samples.length, 1); offset += hop) {
         post({ type: 'progress', stage: `Embedding ${clip.name}`, loaded: offset, total: clip.samples.length })
+        const window = clip.samples.subarray(offset, offset + windowSize)
         const start = performance.now()
-        const vector = await loaded.embedWindow(clip.samples.subarray(offset, offset + windowSize))
+        const vector = await loaded.embedWindow(window)
         windowMs.push(performance.now() - start)
+        encodedSeconds += window.length / candidate.sampleRate
         queryVectors.forEach((query, index) => {
           const score = cosine(query, vector)
           const entry = best[index]!
@@ -320,8 +334,7 @@ async function run(request: BenchRequest): Promise<BenchResult> {
         })
       })
     }
-    const steady = windowMs.slice(1)
-    const steadyMs = steady.reduce((sum, ms) => sum + ms, 0)
+    const totalWindowMs = windowMs.reduce((sum, ms) => sum + ms, 0)
     return {
       candidate: candidate.id,
       wasStored,
@@ -330,7 +343,8 @@ async function run(request: BenchRequest): Promise<BenchResult> {
       queryMs,
       windowMs,
       audioSeconds,
-      realtimeFactor: steady.length ? (steady.length * request.hopSeconds) / (steadyMs / 1000) : 0,
+      warmupMs,
+      realtimeFactor: totalWindowMs ? encodedSeconds / (totalWindowMs / 1000) : 0,
       dims: loaded.dims,
       files: reports,
       scores,

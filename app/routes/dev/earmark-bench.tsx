@@ -82,11 +82,13 @@ function summarize(result: BenchResult, queries: BenchQuery[], key: 'score' | 's
       entry.lead += (ranked[0][key] ?? 0) - (ranked[1]?.[key] ?? 0)
     }
   }
+  // With one clip there is nothing to beat, so neither hits nor lead mean anything.
+  const comparable = new Set(result.scores.map((score) => score.clip)).size > 1
   return Object.entries(byLanguage).map(([language, { hits, total, lead }]) => ({
     language,
     hits,
     total,
-    meanLead: hits ? lead / hits : 0,
+    meanLead: comparable && hits ? lead / hits : null,
   }))
 }
 
@@ -167,8 +169,8 @@ export default function EarmarkBench() {
         id,
         status: run?.status,
         error: run?.error,
-        idleGpuMB: run?.idleGpuMB,
-        peakGpuMB: run?.peakGpuMB,
+        idleGpuMB: run?.idleGpuMB ?? null,
+        peakGpuMB: run?.peakGpuMB ?? null,
         summary: run?.result ? summarize(run.result, queries) : undefined,
         summary512: run?.result && id.startsWith('gemma2') ? summarize(run.result, queries, 'score512') : undefined,
         result: run?.result,
@@ -228,6 +230,11 @@ export default function EarmarkBench() {
 
       <section className="flex flex-col gap-3">
         <h2 className="font-medium">2. Candidates</h2>
+        {clips.length < 2 && (
+          <p className="text-sm text-muted-foreground">
+            Add at least two clips. With one, every model finds it first, so the ranking says nothing.
+          </p>
+        )}
         {BENCH_CANDIDATES.map((candidate) => {
           const run = runs[candidate.id]
           const result = run?.result
@@ -256,13 +263,13 @@ export default function EarmarkBench() {
               {result && (
                 <div className="flex flex-col gap-1">
                   <span>
-                    Load {(result.loadMs / 1000).toFixed(1)} s · median window {median(result.windowMs).toFixed(0)} ms ·{' '}
+                    Load {(result.loadMs / 1000).toFixed(1)} s · warm-up {(result.warmupMs / 1000).toFixed(1)} s · median window {median(result.windowMs).toFixed(0)} ms ·{' '}
                     {result.realtimeFactor.toFixed(1)}× real time · median query {median(result.queryMs).toFixed(0)} ms
                   </span>
                   {summarize(result, queries).map(({ language, hits, total, meanLead }) => (
                     <span key={language}>
                       {language === 'he' ? 'Hebrew' : 'English'}: {hits} of {total} queries found their clip first
-                      {hits ? `, lead ${meanLead.toFixed(3)}` : ''}
+                      {meanLead === null ? '' : `, lead ${meanLead.toFixed(3)}`}
                     </span>
                   ))}
                   <div className="flex flex-wrap gap-3 pt-1">
