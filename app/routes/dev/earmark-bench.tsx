@@ -59,8 +59,39 @@ const KNOWN_CLIPS: Record<string, { english: string; hebrew: string }> = {
   '462362': { english: 'people clapping', hebrew: 'מחיאות כפיים' },
 }
 
-/** Freesound downloads are named `<id>__<user>__<title>`. */
-const knownQueries = (fileName: string) => KNOWN_CLIPS[/^(\d+)__/.exec(fileName)?.[1] ?? ''] ?? { english: '', hebrew: '' }
+/**
+ * Public-domain clips from Wikimedia Commons (PDSounds collection), keyed by
+ * their Commons title without the extension, in lower case.
+ */
+const COMMONS_CLIPS: Record<string, { english: string; hebrew: string }> = {
+  'church bells - leverkusen, 2007': { english: 'church bells ringing', hebrew: 'פעמוני כנסייה מצלצלים' },
+  'american police siren i': { english: 'a police siren', hebrew: 'סירנה של משטרה' },
+  'typing medium speed': { english: 'typing on a keyboard', hebrew: 'הקלדה על מקלדת' },
+  'purring cat bertie': { english: 'a cat purring', hebrew: 'חתול מגרגר' },
+  'sheep bleating': { english: 'sheep bleating', hebrew: 'כבשים פועות' },
+  'washing machine': { english: 'a washing machine', hebrew: 'מכונת כביסה' },
+  'flushing the toilet': { english: 'a toilet flushing', hebrew: 'הורדת מים בשירותים' },
+  'clock ticking': { english: 'a clock ticking', hebrew: 'שעון מתקתק' },
+  'chainsaw 5': { english: 'a chainsaw', hebrew: 'מסור שרשרת' },
+  'medium rooster crowing': { english: 'a rooster crowing', hebrew: 'תרנגול קורא' },
+  'applause i': { english: 'people clapping', hebrew: 'מחיאות כפיים' },
+  'rain against the window': { english: 'rain on a window', hebrew: 'גשם על החלון' },
+}
+
+/**
+ * Freesound downloads are named `<id>__<user>__<title>`. Commons downloads keep
+ * the page title, with underscores for spaces and sometimes a ` (1)` suffix.
+ */
+const knownQueries = (fileName: string) => {
+  const freesound = KNOWN_CLIPS[/^(\d+)__/.exec(fileName)?.[1] ?? '']
+  if (freesound) return freesound
+  const title = fileName
+    .replace(/\.[^.]+$/, '')
+    .replace(/ \(\d+\)$/, '')
+    .replaceAll('_', ' ')
+    .toLowerCase()
+  return COMMONS_CLIPS[title] ?? { english: '', hebrew: '' }
+}
 
 interface Clip {
   name: string
@@ -313,7 +344,7 @@ export default function EarmarkBench() {
         <h2 className="font-medium">1. Clips</h2>
         <input
           type="file"
-          accept="audio/*,video/*"
+          accept="audio/*,video/*,.oga,.ogg,.opus,.flac"
           multiple
           disabled={running}
           onChange={(event) => void addFiles(event.target.files)}
