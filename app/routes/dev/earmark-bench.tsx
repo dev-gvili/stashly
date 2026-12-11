@@ -136,15 +136,21 @@ const LANGUAGE_LABELS: Record<BenchQuery['language'], string> = {
   'opus-mul-en': 'Hebrew translated by mul-en',
 }
 
-/** Decodes to mono at `rate`. The context resamples while decoding. */
+/**
+ * Decodes to mono at `rate`, the way transformers.js's `load_audio` does (the
+ * model cards load audio with it): stereo is summed and scaled by 1/sqrt(2),
+ * as FFmpeg's `-ac 1` does, and any other layout keeps its first channel. The
+ * context resamples while decoding.
+ */
 async function decodeMono(file: File, rate: number): Promise<Float32Array> {
   const context = new OfflineAudioContext(1, 1, rate)
   const decoded = await context.decodeAudioData(await file.arrayBuffer())
+  // A copy, since the samples are transferred to the worker
+  if (decoded.numberOfChannels !== 2) return decoded.getChannelData(0).slice()
+  const left = decoded.getChannelData(0)
+  const right = decoded.getChannelData(1)
   const mono = new Float32Array(decoded.length)
-  for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
-    const data = decoded.getChannelData(channel)
-    for (let i = 0; i < data.length; i++) mono[i]! += data[i]! / decoded.numberOfChannels
-  }
+  for (let i = 0; i < mono.length; i++) mono[i] = (Math.SQRT2 * (left[i]! + right[i]!)) / 2
   return mono
 }
 
