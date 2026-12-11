@@ -23,7 +23,7 @@ export interface BenchFile {
   backend: AiBackend
 }
 
-export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16' | 'gemma2-q8-audio' | 'gemma2-fp16'
+export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16' | 'gemma2-q8-audio' | 'gemma2-fp16' | 'gemma2-q4-text'
 
 export interface BenchCandidate {
   id: BenchCandidateId
@@ -183,6 +183,24 @@ export const BENCH_CANDIDATES: readonly BenchCandidate[] = [
       { file: 'onnx/model_fp16.onnx', bytes: 425_780, sha256: 'a49e227d7e0e5f4ee606d79879d084264366367bc6318f344ab179e35d4fd6a4', dtype: 'fp16', backend: 'webgpu' },
       { file: 'onnx/model_fp16.onnx_data', bytes: 542_085_120, sha256: 'b9dbe09415d77c8686ba6e216a244086f4ada1608238c13f2bfaa587ba627207', dtype: 'fp16', backend: 'webgpu' },
       // The tokenizer and configs, without GEMMA2_TEXT's q4f16 weights.
+      ...GEMMA2_TEXT.filter(({ dtype }) => dtype === null),
+    ],
+  },
+  {
+    ...GEMMA2,
+    id: 'gemma2-q4-text',
+    name: "EmbeddingGemma 2, q8 audio and q4 text on the GPU (the model card's dtype example)",
+    family: 'gemma2',
+    licence: 'Apache-2.0',
+    sampleRate: 16_000,
+    audioBackend: 'webgpu',
+    audioDtype: 'q8',
+    textDtype: 'q4',
+    files: [
+      { file: 'onnx/audio_encoder_quantized.onnx', bytes: 249_330, sha256: '04a9a9094ba76fb169e4c69be45a4b621580188654d6be59eab860eadcd42d3c', dtype: 'q8', backend: 'webgpu' },
+      { file: 'onnx/audio_encoder_quantized.onnx_data', bytes: 340_058_624, sha256: 'aa6361d898e1f1d6303f8dd2b5fabf4fd3629e15fd709e9cb06ac5cb9416a030', dtype: 'q8', backend: 'webgpu' },
+      { file: 'onnx/model_q4.onnx', bytes: 490_742, sha256: 'f9eeba97acddf139b8ee2ddf04bc30dceafa88de93fadf74d7644e0d61a477a9', dtype: 'q4', backend: 'webgpu' },
+      { file: 'onnx/model_q4.onnx_data', bytes: 174_028_800, sha256: 'c3975f2d1ab7a1878ae31a7d7a9b7804a827aff3800b60dfceafce21cac3df49', dtype: 'q4', backend: 'webgpu' },
       ...GEMMA2_TEXT.filter(({ dtype }) => dtype === null),
     ],
   },
