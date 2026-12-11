@@ -15,6 +15,9 @@ export default [
     ]),
   ]),
 
+  // Earmark's model test (dev only; the loader answers 404 in production)
+  route('dev/earmark-bench', 'routes/dev/earmark-bench.tsx'),
+
   // API routes
   ...prefix('api', [
     // Infrastructure

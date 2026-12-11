@@ -1,0 +1,157 @@
+/**
+ * The three models Earmark's model test compares (plan v2, phase 0). Test only:
+ * the feature itself declares its chosen model as an `AiModel` once the test
+ * has picked one.
+ *
+ * Each repo is pinned to a commit. A weight file (stored with Git LFS) carries
+ * the SHA-256 that Hugging Face lists for it. A small file stored in Git
+ * itself has no SHA-256 listed, only its Git blob id, so the test checks that
+ * id and reports the file's SHA-256 for the feature's real declaration.
+ * Read from the Hugging Face API on 11 Dec 2026; each value was read twice.
+ */
+import type { AiBackend, AiDtype } from '@/ai/models'
+
+export interface BenchFile {
+  file: string
+  bytes: number
+  /** Listed by Hugging Face for LFS files. */
+  sha256?: string
+  /** Git's blob id (SHA-1 of `blob <size>\0` + content), for files kept in Git. */
+  gitSha1?: string
+  dtype: AiDtype | null
+  backend: AiBackend
+}
+
+export type BenchCandidateId = 'clap-a-fp16' | 'clap-a-q8' | 'clap-b-fp16' | 'clap-b-q8' | 'gemma2-q4f16'
+
+export interface BenchCandidate {
+  id: BenchCandidateId
+  name: string
+  family: 'clap' | 'gemma2'
+  repo: string
+  revision: string
+  licence: string
+  /** The rate the audio encoder expects. */
+  sampleRate: 48_000 | 16_000
+  /** Where the audio encoder runs. The text side is listed per file. */
+  audioBackend: AiBackend
+  audioDtype: AiDtype
+  textDtype: AiDtype
+  files: readonly BenchFile[]
+}
+
+const CLAP_A = { repo: 'Xenova/clap-htsat-unfused', revision: 'c28f2883575e590e04d3146ff0713c2448d691ba' } as const
+const CLAP_B = { repo: 'Xenova/larger_clap_general', revision: 'd78c3994912c441f0151a5cc44d86f6b7bf4c861' } as const
+const GEMMA2 = { repo: 'onnx-community/embeddinggemma-2-ONNX', revision: 'daa72c51243991dfcaf9f9137d2c573d8f7790c0' } as const
+
+const config = (file: string, bytes: number, gitSha1: string): BenchFile => ({
+  file,
+  bytes,
+  gitSha1,
+  dtype: null,
+  backend: 'wasm',
+})
+
+/** The RoBERTa text side both CLAPs share in shape; quantized, on the CPU. */
+const CLAP_A_TEXT: BenchFile[] = [
+  { file: 'onnx/text_model_quantized.onnx', bytes: 126_603_263, sha256: '1a3df8b197e249816e08415fd040434c44762b2eea7eb7bf8a48a0f0bf3c14e5', dtype: 'q8', backend: 'wasm' },
+  config('config.json', 699, '21aedc3f9eccb0504cea9e2a68b931ca5853ce3d'),
+  config('preprocessor_config.json', 541, 'e8636819eeb1b19f1e5b6f572eca1a101144062e'),
+  config('tokenizer.json', 2_108_774, '15cffb1a334cf27ccef68b0b6e2bc6f74f1be219'),
+  config('tokenizer_config.json', 1_392, '1a6efe5c59e166ece942ce95dad22c72f9850b78'),
+  config('special_tokens_map.json', 280, 'd5698132694f4f1bcff08fa7d937b1701812598e'),
+]
+
+const CLAP_B_TEXT: BenchFile[] = [
+  { file: 'onnx/text_model_quantized.onnx', bytes: 126_603_263, sha256: '045614ce697750cf8876cb965ebfad3ef2d0ae7900dda897d7569f7be86521cd', dtype: 'q8', backend: 'wasm' },
+  config('config.json', 587, '69f84f65f7b4d894e1e898c36f723239474bec6c'),
+  config('preprocessor_config.json', 541, 'e8636819eeb1b19f1e5b6f572eca1a101144062e'),
+  config('tokenizer.json', 2_108_774, '15cffb1a334cf27ccef68b0b6e2bc6f74f1be219'),
+  config('tokenizer_config.json', 1_392, '1a6efe5c59e166ece942ce95dad22c72f9850b78'),
+  config('special_tokens_map.json', 964, 'b1879d702821e753ffe4245048eee415d54a9385'),
+]
+
+const clap = { family: 'clap', licence: 'Apache-2.0 (LAION upstream)', sampleRate: 48_000, textDtype: 'q8' } as const
+
+export const BENCH_CANDIDATES: readonly BenchCandidate[] = [
+  {
+    ...clap,
+    ...CLAP_A,
+    id: 'clap-a-fp16',
+    name: 'CLAP A (htsat-unfused), fp16 audio on the GPU',
+    audioBackend: 'webgpu',
+    audioDtype: 'fp16',
+    files: [
+      { file: 'onnx/audio_model_fp16.onnx', bytes: 60_414_065, sha256: '65963cfa5e903e0a8df475137252d618663df88ecf0b55a3fb327e6c1ca63a97', dtype: 'fp16', backend: 'webgpu' },
+      ...CLAP_A_TEXT,
+    ],
+  },
+  {
+    ...clap,
+    ...CLAP_A,
+    id: 'clap-a-q8',
+    name: 'CLAP A (htsat-unfused), 8-bit audio on the CPU',
+    audioBackend: 'wasm',
+    audioDtype: 'q8',
+    files: [
+      { file: 'onnx/audio_model_quantized.onnx', bytes: 34_301_667, sha256: '3fcff2c8824e7bcb83a983f2a49edab3b60cbcf4872ac70efee517355173bd1f', dtype: 'q8', backend: 'wasm' },
+      ...CLAP_A_TEXT,
+    ],
+  },
+  {
+    ...clap,
+    ...CLAP_B,
+    id: 'clap-b-fp16',
+    name: 'CLAP B (larger general), fp16 audio on the GPU',
+    audioBackend: 'webgpu',
+    audioDtype: 'fp16',
+    files: [
+      { file: 'onnx/audio_model_fp16.onnx', bytes: 143_432_227, sha256: '7331cfbef5e9b7eec56e489c93737556f5e22c8abf8978280f0ad38c4b2b1ed1', dtype: 'fp16', backend: 'webgpu' },
+      ...CLAP_B_TEXT,
+    ],
+  },
+  {
+    ...clap,
+    ...CLAP_B,
+    id: 'clap-b-q8',
+    name: 'CLAP B (larger general), 8-bit audio on the CPU',
+    audioBackend: 'wasm',
+    audioDtype: 'q8',
+    files: [
+      { file: 'onnx/audio_model_quantized.onnx', bytes: 78_155_433, sha256: '320b831d0043d36aa8cfad0f36b64b7c597fa9ff01a5a9b505e37632923cf9ac', dtype: 'q8', backend: 'wasm' },
+      ...CLAP_B_TEXT,
+    ],
+  },
+  {
+    ...GEMMA2,
+    id: 'gemma2-q4f16',
+    name: 'EmbeddingGemma 2, q4f16 audio and text on the GPU',
+    family: 'gemma2',
+    licence: 'Apache-2.0',
+    sampleRate: 16_000,
+    audioBackend: 'webgpu',
+    audioDtype: 'q4f16',
+    textDtype: 'q4f16',
+    files: [
+      { file: 'onnx/audio_encoder_q4f16.onnx', bytes: 252_538, sha256: 'e61ee0d27a4ee2b13cfa4f6492d6bc9e18d23f998992b31e9c7355be6c028d58', dtype: 'q4f16', backend: 'webgpu' },
+      { file: 'onnx/audio_encoder_q4f16.onnx_data', bytes: 170_348_800, sha256: '356991f24ed4daee4728997a71fe11b72ebf5c053410ac29c7ce27d0f3fc7655', dtype: 'q4f16', backend: 'webgpu' },
+      { file: 'onnx/model_q4f16.onnx', bytes: 495_298, sha256: '53feeced79582d661e30adeaa9829cea90d92b1c78347e26fd123773580f71d0', dtype: 'q4f16', backend: 'webgpu' },
+      { file: 'onnx/model_q4f16.onnx_data', bytes: 156_862_464, sha256: 'c39fbaa1fb4221f04beb82786a06b81999c514fd39e84fcd58ef79413c87fa56', dtype: 'q4f16', backend: 'webgpu' },
+      { file: 'tokenizer.json', bytes: 32_170_510, sha256: '4d777ef5bdc1aa36227abdfb77c3e49e7b9c892d16e1b6bda41c393504828be4', dtype: null, backend: 'webgpu' },
+      config('config.json', 5_031, 'b267dcb270ba41f67a8d14001bf470f23a9525fb'),
+      config('preprocessor_config.json', 560, '97ebeb96191bcc96d5ea299ad16c2952eb9e36c9'),
+      config('processor_config.json', 1_788, '63043a5a2fd2e25a2fc5336fcdaf24e515d12289'),
+      config('tokenizer_config.json', 1_599, 'a9afd12fb3ca2c418fd405320ace85ad46748d03'),
+      config('chat_template.jinja', 1_016, '8df4ab8961aa08b66b470c5adbdc51374aabb63b'),
+    ],
+  },
+]
+
+/** Each file once across all candidates, for the download total. */
+export function uniqueBenchFiles(candidates: readonly BenchCandidate[]) {
+  const files = new Map<string, BenchFile & { repo: string }>()
+  for (const { repo, revision, files: list } of candidates) {
+    for (const file of list) files.set(`${repo}@${revision}/${file.file}`, { ...file, repo })
+  }
+  return [...files.values()]
+}
