@@ -221,9 +221,13 @@ export default [
           id: 'stash-trash-folder',
         }),
         route('demo', 'routes/stash/demo.tsx', { id: 'stash-demo' }),
-        route('ai-studio', 'routes/stash/ai-studio.tsx', {
-          id: 'stash-ai-studio',
-        }),
+        // ai groups the local-AI pages: studio is the transcript-pipeline
+        // mockup, roadmap the catalogue of planned on-device features
+        // (docs/local-ai-features.md).
+        ...prefix('ai', [
+          route('studio', 'routes/stash/ai/studio.tsx', { id: 'stash-ai-studio' }),
+          route('roadmap', 'routes/stash/ai/roadmap.tsx', { id: 'stash-ai-roadmap' }),
+        ]),
       ]),
 
       // Workspaces UI Routes
