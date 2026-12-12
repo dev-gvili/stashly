@@ -125,15 +125,15 @@ const MASTERS: ReadonlySet<number> = new Set([
   ID.audio,
 ])
 
-interface Vint {
+export interface Vint {
   value: number
   length: number
   /** The all-ones "size unknown" marker. */
   unknown: boolean
 }
 
-/** Reads an EBML variable-length integer; `keepMarker` for element ids. */
-function readVint(
+/** Reads an EBML variable-length integer; `keepMarker` for element ids. Shared with Earmark's audio reader. */
+export function readVint(
   bytes: Uint8Array,
   pos: number,
   keepMarker: boolean
@@ -157,13 +157,13 @@ function readVint(
   return { value, length, unknown: !keepMarker && allOnes }
 }
 
-function readUint(bytes: Uint8Array, start: number, end: number): number {
+export function readUint(bytes: Uint8Array, start: number, end: number): number {
   let value = 0
   for (let i = start; i < end; i++) value = value * 256 + bytes[i]
   return value
 }
 
-function readFloat(
+export function readFloat(
   bytes: Uint8Array,
   start: number,
   end: number
@@ -174,7 +174,7 @@ function readFloat(
   return null
 }
 
-function readString(bytes: Uint8Array, start: number, end: number): string {
+export function readString(bytes: Uint8Array, start: number, end: number): string {
   let out = ''
   for (let i = start; i < end && bytes[i] !== 0; i++) {
     out += String.fromCharCode(bytes[i])
@@ -316,7 +316,7 @@ export function parseMatroska(head: Uint8Array): VideoContainerInfo | null {
 
 // ── MP4 / QuickTime ────────────────────────────────────────────────────────
 
-interface Box {
+export interface Box {
   type: string
   /** Where the box starts, header included. */
   start: number
@@ -326,7 +326,7 @@ interface Box {
 }
 
 /** Boxes found one level deep in `bytes[start, end)`. A box cut off by the end is kept with the end it declares. */
-function listBoxes(bytes: Uint8Array, start: number, end: number): Box[] {
+export function listBoxes(bytes: Uint8Array, start: number, end: number): Box[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
   const boxes: Box[] = []
   let pos = start
@@ -353,7 +353,7 @@ function listBoxes(bytes: Uint8Array, start: number, end: number): Box[] {
   return boxes
 }
 
-function child(bytes: Uint8Array, parent: Box, type: string): Box | undefined {
+export function child(bytes: Uint8Array, parent: Box, type: string): Box | undefined {
   return listBoxes(
     bytes,
     parent.dataStart,
@@ -361,7 +361,7 @@ function child(bytes: Uint8Array, parent: Box, type: string): Box | undefined {
   ).find((b) => b.type === type)
 }
 
-function fourCC(bytes: Uint8Array, pos: number): string {
+export function fourCC(bytes: Uint8Array, pos: number): string {
   return String.fromCharCode(...bytes.subarray(pos, pos + 4))
 }
 
@@ -559,6 +559,82 @@ export function blobSource(blob: Blob): ByteSource {
     read: async (start, end) =>
       new Uint8Array(await blob.slice(start, end).arrayBuffer()),
   }
+}
+
+/** Per ranged read, so one stalled transfer cannot hold a run. */
+export const RANGED_READ_TIMEOUT_MS = 20_000
+
+/**
+ * A `ByteSource` over a signed URL. The first `head` bytes are served from
+ * memory (already read for the browser's measurement); anything else is one
+ * ranged request.
+ *
+ * `url` may be a getter, read before each request, for a reader that outlives
+ * one signed URL and swaps in a fresh one (Earmark on a long file).
+ *
+ * @example
+ * const source = rangedSource(url, size, headBytes)
+ * const moov = await source.read(offset, offset + length)
+ */
+export function rangedSource(
+  url: string | (() => string),
+  size: number,
+  head: Uint8Array = new Uint8Array(0),
+  timeoutMs = RANGED_READ_TIMEOUT_MS
+): ByteSource {
+  return {
+    size,
+    read: async (start, end) => {
+      if (end <= head.length) return head.subarray(start, end)
+      const res = await fetch(typeof url === 'string' ? url : url(), {
+        headers: { Range: `bytes=${start}-${end - 1}` },
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      // 206 is the range; a 200 means the whole object came back instead.
+      if (res.status !== 206 && res.status !== 200) {
+        throw new Error(`range read failed: ${res.status}`)
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      return res.status === 206 ? bytes : bytes.subarray(start, end)
+    },
+  }
+}
+
+/** The object's full size from a `Content-Range: bytes a-b/size` header, or null. */
+export function contentRangeTotal(header: string | null): number | null {
+  const match = header && /^bytes\s+\d+-\d+\/(\d+)$/i.exec(header.trim())
+  return match ? Number(match[1]) : null
+}
+
+/**
+ * A {@link rangedSource} over a signed URL whose size isn't known: one ranged
+ * read of the first `headBytes` learns it from `Content-Range` and is kept as
+ * the head. A server that ignores `Range` sends the whole object, which then
+ * is the head.
+ *
+ * @throws When the read fails, or a 206 carries no readable `Content-Range`.
+ *
+ * @example
+ * const source = await openRangedSource(signedUrl)
+ * source.size // 48_213_771
+ */
+export async function openRangedSource(
+  url: string | (() => string),
+  headBytes = HEAD_BYTES,
+  timeoutMs = RANGED_READ_TIMEOUT_MS
+): Promise<ByteSource> {
+  const res = await fetch(typeof url === 'string' ? url : url(), {
+    headers: { Range: `bytes=0-${headBytes - 1}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (res.status !== 206 && res.status !== 200) {
+    throw new Error(`range read failed: ${res.status}`)
+  }
+  const head = new Uint8Array(await res.arrayBuffer())
+  if (res.status === 200) return rangedSource(url, head.length, head, timeoutMs)
+  const size = contentRangeTotal(res.headers.get('content-range'))
+  if (size === null) throw new Error('range read gave no object size')
+  return rangedSource(url, size, head, timeoutMs)
 }
 
 /**

@@ -5,9 +5,10 @@ import {
   AiImageCaptionVector,
   AiOcrVector,
   AiShareScanVector,
+  AiSoundSearchVector,
   AiVideoTranscriptionVector,
 } from '@/components/states/vectors/ai-vectors'
-import { setAiGates } from '@/machines/indexing/ai-gates'
+import { setAiGates, type AiGates } from '@/machines/indexing/ai-gates'
 import { useAiDevice } from '@/hooks/useAiDevice'
 import { useModelLibrary } from '@/hooks/useModelLibrary'
 import type { AiBackfillWaiting } from '@/types/api.types'
@@ -20,8 +21,6 @@ import { AiModelsCard } from './ai-models-card'
 import { SaveError, useSaveError } from './notifications-settings'
 import { SETTINGS_CARD } from './settings-layout'
 import { SettingsSwitchRow } from './settings-switch-row'
-
-type AiKey = (typeof ROWS)[number]['key']
 
 // Each row's pipeline, drawn at two thirds of the vectors' 144×96 canvas.
 const VECTOR = 'h-16 w-24'
@@ -57,6 +56,12 @@ const ROWS = [
     label: 'Scan before sharing',
     description: 'Flags names, ID numbers and keys in new uploads. Downloads a 181 MB model',
   },
+  {
+    key: 'soundSearch',
+    visual: <AiSoundSearchVector className={VECTOR} />,
+    label: 'Sound search',
+    description: 'Find audio and video by how they sound, like rain or a dog barking. Downloads a 36–63 MB model',
+  },
 ] as const
 
 /**
@@ -68,7 +73,7 @@ export function AiSettings({
   prefs,
   waiting,
 }: {
-  prefs: Record<AiKey, boolean>
+  prefs: AiGates
   waiting: Promise<AiBackfillWaiting>
 }) {
   const [failed, onError] = useSaveError()

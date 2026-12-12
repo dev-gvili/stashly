@@ -160,6 +160,12 @@ const findings = await gliner.inference({ texts: chunks, entities: ['person','id
 
 ### 3. Earmark: search the sounds, not just the words
 
+> **Model test on 11 Dec 2026, owner's pick on 12 Dec.** The text below is the original proposal. Measured on the GTX 1650 over 15 real clips with 13 queries in English and in Hebrew (`docs/measurements/earmark-model-test-2026-12-11.md`):
+>
+> - **Model: CLAP A, as proposed.** `Xenova/clap-htsat-unfused` @ `c28f2883`, audio fp16 on WebGPU (60.4 MB) and text q8 on WASM (126.6 MB). English 13 of 13, 178× real time, 77 MB of GPU buffers. EmbeddingGemma 2 found 7 of 13 at best (q4f16, fp16, q8 and q4 variants all tried), at 52× and 376 MB or more, so it doesn't replace CLAP here and Earmark isn't One Space's backbone.
+> - **Hebrew goes through a translator.** Neither model's text side understands Hebrew (CLAP 1 of 13, EmbeddingGemma 2 2 of 13). Hebrew queries are translated to English on the CPU first by OPUS-MT tc-big Hebrew→English (`sivelsguy/opus-mt-tc-big-he-en-onnx` @ `12ea8a2c`, q8 on WASM, about 367 MB, CC BY 4.0 from Helsinki-NLP, so it needs a credit). With it CLAP A found 12 of 13. Only the query is translated; indexing doesn't change.
+> - **The translator will probably change.** tc-big covers one language pair. Earmark needs one model that translates many languages into many (at least many into English), so a query in any language reaches CLAP's English text side. The many-to-English candidate tried, `Xenova/opus-mt-mul-en`, gave unusable English ("Stainless Steel" for "applause"), and the multilingual CLAP text tower (`northlight-ai/clap-htsat-multilingual-onnx`, no Hebrew on its card) was never run. Keep the translator behind one interface so it can be swapped without touching the index.
+
 **Category / effort:** Easy · 4–5 days.
 
 **Description.** Whisper already makes speech searchable. Earmark covers the *rest* of the soundtrack. A query like "dog barking", "glass breaking", "applause" or "baby laughing" jumps straight to timestamps in any audio or video file. It is zero-shot, so users can type any sound. Results render as markers on the existing player timeline next to transcript hits.

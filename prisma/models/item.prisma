@@ -114,6 +114,8 @@ model Item {
 
   // AI results, one per feature
   derivedArtifacts DerivedArtifact[]
+  // Earmark's sound embeddings
+  audioMoments     AudioMoment[]
 
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_name_trgm_idx")
   @@index([tags], type: Gin, map: "tags_gin_idx")

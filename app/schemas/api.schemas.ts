@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { toUserText, toZodArraySchema } from '@/utils/converters'
 import { CAPTION_MAX_CHARS } from '@/utils/caption-text'
+import { EARMARK_MAX_MOMENTS_PER_SAVE, EARMARK_VECTOR_DIM } from '@/utils/earmark'
 import { ItemCategory, ItemType } from '@/prisma/browser'
 
 // ====================================================== //
@@ -31,6 +32,7 @@ export const DEGRADED_STAGES = [
   'tripwire',
   'parallax',
   'echo',
+  'earmark',
 ] as const
 
 /** Why the step was skipped. Coarse on purpose — see the note below. */
@@ -451,7 +453,7 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     // (`recordAiResult`).
     intent: z.literal('record_ai_result'),
     itemId: z.string().nonempty(),
-    featureId: z.enum(['caption', 'ocr', 'parallax', 'echo']),
+    featureId: z.enum(['caption', 'ocr', 'parallax', 'echo', 'earmark']),
     madeBy: madeByField,
     s3Keys: jsonField(z.array(z.string().min(1)).max(4)),
   }),
@@ -472,6 +474,28 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     modelBackend: z.enum(['webgpu', 'wasm']).optional(),
     textVersion: z.string().min(1).optional(),
     findings: sensitiveFindingsField,
+  }),
+  z.object({
+    // One batch of Earmark's moments for an audio or video item: JSON-encoded
+    // `[{ tStart, tEnd, vector: number[] }]`, 512-dim CLAP audio vectors
+    // (checked in saveAudioMoments). `replace` on the first batch of a run
+    // drops the previous run's moments.
+    intent: z.literal('save_audio_moments'),
+    itemId: z.string().nonempty(),
+    moments: jsonField(
+      z
+        .array(
+          z.object({
+            tStart: z.number().nonnegative(),
+            tEnd: z.number().positive(),
+            vector: z.array(z.number()).length(EARMARK_VECTOR_DIM),
+          })
+        )
+        .min(1)
+        .max(EARMARK_MAX_MOMENTS_PER_SAVE)
+    ),
+    // The url-encoded parser already turns 'true' into a boolean.
+    replace: z.union([z.boolean(), z.stringbool()]).default(false),
   }),
   z.object({
     intent: z.literal('save_search_chunk_embeddings'),
@@ -950,7 +974,7 @@ export const settingsProfileInput = z.discriminatedUnion('intent', [
 ])
 
 export const notificationPrefKeys = z.enum(['comments', 'shares', 'ai', 'weekly'])
-export const aiPrefKeys = z.enum(['transcribe', 'transcribeVideo', 'caption', 'index', 'shareScan'])
+export const aiPrefKeys = z.enum(['transcribe', 'transcribeVideo', 'caption', 'index', 'shareScan', 'soundSearch'])
 
 /** A switch posts `value` as "true" / "false"; the form decoder makes those booleans. */
 export const settingsNotificationsInput = z.discriminatedUnion('intent', [
@@ -1131,7 +1155,7 @@ export const thumbnailApiRouteQuery = z.object({
 // GET /api/depth-map/:itemId — the Parallax feature's saved depth map.
 /** GET /api/items `intent=ai_backfill_candidate`. `after` is the last file's id. */
 export const aiBackfillQuery = z.object({
-  featureId: z.enum(['caption', 'ocr', 'tripwire']),
+  featureId: z.enum(['caption', 'ocr', 'tripwire', 'earmark']),
   after: z.string().nonempty().optional(),
 })
 
@@ -1283,6 +1307,14 @@ export const searchApiRouteInput = z.discriminatedUnion('intent', [
     // convention already used by `save_search_chunk_embeddings`.
     vector: z.string().min(2),
   }),
+  z.object({
+    // Earmark: files whose sound is closest to the query's CLAP text vector
+    // (`searchSounds`). JSON-encoded `number[]`, 512-dim, checked by
+    // `toVectorLiteral`. The words themselves stay in the browser.
+    intent: z.literal('sound_search'),
+    vector: z.string().min(2),
+    take: z.coerce.number().int().positive().max(100).default(20),
+  }),
 ])
 
 export type SearchApiRouteQuery = z.infer<typeof searchApiRouteQuery>
@@ -1339,6 +1371,34 @@ export const searchApiRouteOutput = z
     semanticCount: z.number(),
   })
   .loose()
+
+/**
+ * Earmark's sound search answer (`searchSounds`), shaped for `Response.json()`
+ * like {@link searchApiRouteOutput}: each match carries the search card's item,
+ * whose sizes are `BigInt` at every level of its ancestor chain.
+ */
+export const soundSearchRouteOutput = z.object({
+  items: z.array(
+    z.object({
+      itemId: z.string(),
+      score: z.number(),
+      moments: z.array(z.object({ tStart: z.number(), tEnd: z.number(), score: z.number() })),
+      indexedSeconds: z.number(),
+      item: z
+        .object({
+          ...serializableSizes,
+          parent: z
+            .object({
+              ...serializableSizes,
+              parent: z.object(serializableSizes).loose().nullish(),
+            })
+            .loose()
+            .nullish(),
+        })
+        .loose(),
+    })
+  ),
+})
 
 // ====================================================== //
 // ============ Source Types (cross-file) Route ========= //
