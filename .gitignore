@@ -92,3 +92,7 @@ storybook-static
 
 # Session handoff (local only, never committed)
 handoff-stashly.md
+
+# Session handoffs and Claude scratch output (local only, never committed)
+/docs/handoffs/
+/Claude outputs/
