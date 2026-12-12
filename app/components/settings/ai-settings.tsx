@@ -5,6 +5,7 @@ import {
   AiImageCaptionVector,
   AiOcrVector,
   AiShareScanVector,
+  AiSoundSearchVector,
   AiVideoTranscriptionVector,
 } from '@/components/states/vectors/ai-vectors'
 import { setAiGates, type AiGates } from '@/machines/indexing/ai-gates'
@@ -54,6 +55,12 @@ const ROWS = [
     visual: <AiShareScanVector className={VECTOR} />,
     label: 'Scan before sharing',
     description: 'Flags names, ID numbers and keys in new uploads. Downloads a 181 MB model',
+  },
+  {
+    key: 'soundSearch',
+    visual: <AiSoundSearchVector className={VECTOR} />,
+    label: 'Sound search',
+    description: 'Find audio and video by how they sound, like rain or a dog barking. Downloads a 36–63 MB model',
   },
 ] as const
 
