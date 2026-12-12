@@ -15,6 +15,7 @@ import { sessionContext } from '@/services/middleware/context'
  *
  * @see docs/semantic-search.md
  */
+import { searchSounds } from '@/services/earmark-actions'
 import { getHitPassages, getSearchIndexStats, searchItemsHybrid } from '@/services/search-actions'
 import {
   searchApiRouteInput,
@@ -136,6 +137,22 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const input = await parseFormData({ request, schema: searchApiRouteInput }).catch(
     rethrowAsResponse
   )
+
+  // Earmark: the browser sends only the query's CLAP text vector.
+  if (input.intent === 'sound_search') {
+    let soundVector: unknown
+    try {
+      soundVector = JSON.parse(input.vector)
+    } catch {
+      return data({ error: 'Malformed query embedding' }, { status: 400 })
+    }
+    try {
+      return data(await searchSounds(session.user.id, { vector: soundVector, take: input.take }))
+    } catch (e) {
+      const err = toErrorInfo(e)
+      return data({ error: err.message ?? 'Sound search failed' }, { status: err.status ?? 500 })
+    }
+  }
 
   if (!isSearchableQuery(input.query)) return data(EMPTY)
 

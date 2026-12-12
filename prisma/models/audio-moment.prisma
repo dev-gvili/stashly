@@ -1,0 +1,22 @@
+/// One stretch of an audio or video item's sound track and its CLAP audio
+/// embedding, written by Earmark in the browser (docs/local-ai-features.md).
+/// A sound search compares a CLAP text embedding with these vectors, and the
+/// match opens the item at `tStart`.
+model AudioMoment {
+  id        String                     @id
+  itemId    String
+  item      Item                       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// Where the stretch starts in the sound track, in seconds.
+  tStart    Float
+  /// Where it ends, in seconds.
+  tEnd      Float
+  /// CLAP audio embedding, L2-normalised by the model. Written with raw SQL
+  /// (`saveAudioMoments`): Prisma can't write an Unsupported column. The HNSW
+  /// cosine index is created by hand in the migration.
+  vector    Unsupported("vector(512)")
+  createdAt DateTime                   @default(now())
+
+  /// A retried batch rewrites its rows instead of adding them twice.
+  @@unique([itemId, tStart])
+  @@index([vector], map: "AudioMoment_vector_idx")
+}

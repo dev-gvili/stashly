@@ -455,6 +455,23 @@ export type SearchResult = StashItem & {
   hitCount: number
 }
 
+/** A stretch of a file's sound track that matched a sound search. */
+export type SoundMoment = {
+  /** Seconds into the sound track: where the player opens. */
+  tStart: number
+  tEnd: number
+  /** Cosine similarity between the query's CLAP text vector and this stretch's audio vector, in `[-1, 1]`. */
+  score: number
+}
+
+/** One file in a sound search, with its closest stretches, best first. */
+export type SoundMatch = {
+  itemId: string
+  /** The best moment's score. */
+  score: number
+  moments: SoundMoment[]
+}
+
 /**
  * Serialized payload of both `/api/search/:type` halves.
  *
