@@ -1,6 +1,6 @@
 ---
 name: stashly-ai-inference
-description: Stashly browser-side AI inference — the shared WebGPU ai-queue and its priorities, Echo text to speech (BlueV3, RenikudPlus, phonemizer), PDF OCR (PaddleOCR PP-OCRv6 default on onnxruntime-web, Tesseract.js Hebrew+English fallback for low confidence, Florence-2, engine + pixel-budget dev switches, per-page streaming), image captions (Florence-2 in a worker, saved as the item description), the search-embedding backfill, and the Tripwire feature. Load when working on OCR, embeddings, image captions, the AI queue, Tripwire, or anything that runs a model in the browser in the Stashly repo.
+description: Stashly browser-side AI inference — the shared WebGPU ai-queue and its priorities, Echo text to speech (BlueV3, RenikudPlus, phonemizer), PDF OCR (PaddleOCR PP-OCRv6 default on onnxruntime-web, Tesseract.js Hebrew+English fallback for low confidence, Florence-2, engine + pixel-budget dev switches, per-page streaming), image captions (Florence-2 in a worker, saved as the item description), the search-embedding backfill, the Tripwire feature, and Earmark sound search (CLAP audio and text towers, the Hebrew query translator, AudioMoment vectors, streamed audio demuxing). Load when working on OCR, embeddings, image captions, the AI queue, Tripwire, Earmark or sound search, or anything that runs a model in the browser in the Stashly repo.
 ---
 
 # Stashly Browser AI Inference
@@ -174,6 +174,19 @@ Pure policy in one file, effects in a hook:
 - Status UI: `app/components/core-components/embedding-backfill-status.tsx`.
 
 A document whose owner never returns stays unembedded — covering that would need a server-side pass.
+
+## Earmark (sound search)
+
+Search audio and video by how they sound, in English or Hebrew (`docs/local-ai-features.md` feature 3; model test 11 Dec 2026 in `docs/measurements/earmark-model-test-2026-12-11.md`, owner's pick 12 Dec). Feature `app/ai/features/earmark/`, gate `soundSearch` (Settings → AI & privacy, off by default), manual button "Index sounds", backfill on.
+
+- **Models** (`app/ai/features/earmark/models.ts`, pinned by revision and SHA-256): CLAP A, `Xenova/clap-htsat-unfused` @ `c28f2883`. Audio tower fp16 on WebGPU where the adapter has `shader-f16` (60.4 MB, 77 MB of GPU buffers), q8 on WASM otherwise (34.3 MB). Text tower q8 on WASM (126.6 MB). Hebrew queries go through OPUS-MT tc-big he→en (`sivelsguy/opus-mt-tc-big-he-en-onnx` @ `12ea8a2c`, q8 on WASM, encoder 138.7 MB + decoder 226.5 MB). It is CC BY 4.0 from Helsinki-NLP, and its credit shows on its row in Settings (`credit` on the model).
+- **The translator is a stopgap.** tc-big reads one language. The goal is one model that translates many languages into many (at least many into English), so any query reaches CLAP's English text side. `Xenova/opus-mt-mul-en` gave unusable English in the test. Keep translation behind `translate-query.ts` so it can be swapped without touching the index.
+- **Indexing** (`earmark.ai.ts` → `earmark.worker.ts`): the worker reads the file itself (`Blob.slice` for a local file, `Range` requests on the signed URL for backfill, so there is no size cap). It demuxes in `app/utils/audio-demux*.ts` (WAV, MP3, Ogg, FLAC, MP4/MOV, WebM/MKV) and decodes with WebCodecs `AudioDecoder`. It downmixes to mono, resamples to 48 kHz and cuts 10 s windows every 5 s (`EARMARK_WINDOW_SECONDS`, `EARMARK_HOP_SECONDS`). Windows under −60 dBFS RMS are skipped (`SILENCE_RMS`). Each batch of up to 24 moments (about two minutes of sound) is one `background` AI-queue job, saved outside the job. The worker is ended on any error and after 60 s idle.
+- **Storage**: `AudioMoment` (`prisma/models/audio-moment.prisma`): `itemId`, `tStart`, `tEnd`, `vector(512)` with an HNSW cosine index, cascade on delete. `app/.server/earmark-actions.ts` holds `saveAudioMoments` (at most 256 per save), `searchSounds` and `canSearchSounds`. A finished file gets its `DerivedArtifact` row (`AI_RESULT_VERSIONS.earmark`).
+- **Search**: the search page's own query, with no prefix. `useSoundSearch` runs `earmark-query.worker.ts` (CLAP text tower, plus the translator when `needsTranslation` says the text is Hebrew). It posts the vector to `/api/search/items` (`intent=sound_search`), and the results show as a "Sounds like" group between the literal groups and Semantic, with its own tier chip. It only runs in meaning mode, outside folder and collection scope, and when `canSearchSounds` says the switch is on and at least one live file has moments. The query worker is released after 60 s idle.
+- **Scores are real cosines** (`1 − distance`). `searchSounds` stops at `EARMARK_MIN_SCORE` (0.28): in the model test every real match scored at least 0.296, and mismatches had a median of about 0.07. `soundPercent` clamps the badge to 0–100. CLAP scores run lower than text scores, so don't compare them across groups. Each file shows its best `EARMARK_MOMENTS_PER_FILE` (3) moments.
+- **Opening a moment**: a card opens the item at `?t=<seconds>`, and the audio and video stages seek there through `useLinkedTime` (`linkedSeekTarget` in `search-evidence.ts`).
+- **Tests**: `earmark-actions.test.ts` (real pgvector), `moments.test.ts`, `audio-demux*.test.ts`, `earmark-feature.test.ts`, `search-evidence.test.ts`. The clips in `tests/e2e/earmark/clips/` are CC0 (Freesound) and public domain (Wikimedia Commons, from PDSounds); see its `LICENSES.md`.
 
 ## Related
 

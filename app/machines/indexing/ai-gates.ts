@@ -9,7 +9,8 @@
  * Uploads run no Whisper yet, so `transcribe` (audio) and `transcribeVideo`
  * are stored for when they do. `shareScan` gates Tripwire's model scan of new
  * uploads (the registry feature in `app/ai/features/tripwire/`); it starts off,
- * because turning it on downloads the model.
+ * because turning it on downloads the model. `soundSearch` gates Earmark's
+ * sound index of new audio and video uploads; it starts off for the same reason.
  */
 export interface AiGates {
   transcribe: boolean
@@ -17,6 +18,7 @@ export interface AiGates {
   caption: boolean
   index: boolean
   shareScan: boolean
+  soundSearch: boolean
 }
 
 let gates: AiGates = {
@@ -25,6 +27,7 @@ let gates: AiGates = {
   caption: true,
   index: true,
   shareScan: false,
+  soundSearch: false,
 }
 
 export function getAiGates(): Readonly<AiGates> {

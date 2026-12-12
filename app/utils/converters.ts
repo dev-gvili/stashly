@@ -864,6 +864,7 @@ export const StashlyPrefixMap = {
   Activity: 'act',
   ActivityTime: 'at',
   AuditLog: 'aud',
+  AudioMoment: 'amom',
   CollectionMember: 'cm',
   Comment: 'cmt',
   DerivedArtifact: 'dart',

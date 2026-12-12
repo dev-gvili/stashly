@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { attemptStore, countBackfill, featureLock, type BackfillCount } from '@/ai/backfill'
 import type { AiBackfillFeatureId, AiBackfillWaiting } from '@/types/api.types'
 
-const FEATURES: AiBackfillFeatureId[] = ['caption', 'ocr', 'tripwire']
+const FEATURES: AiBackfillFeatureId[] = ['caption', 'ocr', 'tripwire', 'earmark']
 
 const POLL_EVERY_MS = 2_000
 

@@ -18,7 +18,7 @@ Core principles:
 
 ## Color
 
-All colours are OKLCH values in `globals.css`. Each token has a light and a dark value, and Tailwind exposes it as a class (`bg-card`, `text-muted-foreground`, `border-input`). Use those classes rather than `var(--*)` or literal colours.
+All colours are OKLCH values in `globals.css`. Each token has a light and a dark value, and Tailwind exposes it as a class (`bg-card`, `text-muted-foreground`, `border-input`). Use those classes rather than `var(--*)` or literal colours. A colour token is declared in five places: the four value blocks (light, system+light, dark, system+dark) and the `--color-*` mapping in `@theme inline`. The `stashly-design-tokens` skill has the procedure for adding one.
 
 **Surfaces and text**
 
@@ -43,6 +43,7 @@ All colours are OKLCH values in `globals.css`. Each token has a light and a dark
 | --- | --- | --- | --- |
 | `primary` | oklch(54.5% 0.159 275) | oklch(72.6% 0.105 277) | The one accent: primary buttons, selection, links |
 | `destructive` | oklch(0.55 0.225 27) | oklch(0.62 0.2 25) | Delete, errors; the only signal-coloured badge |
+| `on-destructive` | oklch(0.98 0.01 27) | oklch(0.15 0.02 25) | Text on a SOLID destructive fill. White reaches only 4.01:1 on the dark red, ink 4.92:1; `destructive-foreground` serves the tints |
 | `success` | oklch(0.72 0.17 150) | oklch(0.72 0.17 150) | Done, uploaded |
 | `warning` | oklch(0.8 0.16 85) | oklch(0.82 0.16 85) | Degraded, near limit |
 | `info` | oklch(0.72 0.13 235) | oklch(0.74 0.12 235) | Neutral notices |
@@ -99,7 +100,7 @@ Spacing uses Tailwind's 4px step (`--spacing: 0.25rem`). Depth comes from two su
 | Region | Pattern |
 | --- | --- |
 | App header (`app-header.tsx`) | `h-14`, `bg-sidebar`, sticky top, outline buttons with `bg-card!` |
-| App toolbar (`app-toolbar.tsx`) | `h-12 p-2`, `bg-sidebar`, sticky bottom: breadcrumbs and bulk actions |
+| Page toolbar (`PageToolbarPathRail`, drawn by `StashPageToolbar`) | Back, path, stats badges and the bulk-action group when a selection exists. It replaced the bottom bar `app-toolbar.tsx`, deleted on 15 Nov 2026 |
 | Content canvas | `bg-background` |
 | Separators between regions | `border-b` or `border-t` with `border-input`, never the default `border` token |
 

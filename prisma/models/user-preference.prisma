@@ -18,6 +18,9 @@ model UserPreference {
   // Tripwire's model scan of new uploads for sensitive data. Off by default:
   // turning it on downloads a 181 MB model (docs/tripwire-spike.md).
   aiShareScan       Boolean @default(false)
+  // Earmark: CLAP indexes the sound of new audio and video uploads so they can
+  // be found by sound. Off by default: turning it on downloads a 36–63 MB model.
+  aiSoundSearch     Boolean @default(false)
 
   updatedAt DateTime @updatedAt
 }

@@ -1,6 +1,6 @@
 ---
 name: shadcn-ui-component-builder
-description: Build React UI components using existing shadcn/ui primitives from `@/ui` and project-specific custom components in `@/components`. Use React v19 component syntax, craft custom hooks for interactive behavior, and style with Tailwind CSS v4 using CSS variables from `@/styles/globals.css`.
+description: Build React UI components using existing shadcn/ui primitives from `@/ui` and project-specific custom components in `@/components`. Use React v19 component syntax, craft custom hooks for interactive behavior, and style with Tailwind CSS v4 token classes defined in `@/styles/globals.css`.
 ---
 
 This skill is for generating new UI components and interactive hooks within the Stashly codebase.
@@ -11,7 +11,7 @@ Use this skill when the user asks to build or extend UI components in this proje
 - use `@/components` for existing custom components and composable pieces
 - follow React v19 syntax (client components only, no RSC)
 - create reusable custom hooks for interactions and state
-- style components with Tailwind CSS v4 and CSS variables defined in `@/styles/globals.css`
+- style components with Tailwind CSS v4 token classes defined in `@/styles/globals.css` (see `stashly-design-tokens`)
 
 ## When to use this skill
 
@@ -28,13 +28,13 @@ Use this skill when the user asks to build or extend UI components in this proje
 - define hooks in `app/hooks/` when interaction logic is reusable or stateful
 - use `useId`, `useState`, `useMemo`, `useCallback`, and other React hooks as needed
 - avoid server-only and RSC patterns; generate browser-compatible client components
-- style with Tailwind classes plus CSS variables from `app/styles/globals.css` rather than inline styles
+- style with Tailwind token classes from `app/styles/globals.css` (`bg-card`, `border-input`), not inline styles or raw `var(--*)`
 
 ## Example guidance
 
 - For a new action panel, use a shadcn `Card` with `CardHeader`, `CardContent`, and `CardFooter`
 - Use a custom hook like `useDropdownState` to encapsulate open/close logic and keyboard navigation
-- Use CSS variables for brand colors, spacing, and typography from `@/styles/globals.css`
+- Use the token classes for colors, radius, and typography (`font-stashly`) from `@/styles/globals.css`
 - When behavior is interactive, prefer a custom hook in `app/hooks/` rather than embedding complex logic directly in the component
 
 ## Output shape

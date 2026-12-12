@@ -59,6 +59,17 @@ The vector-nearest chunk and the chunk containing the typed words are routinely 
 
 `app/components/views/search-components/` — barrel-exported. `EvidenceCard` is the unit: a result is a claim plus the evidence for it (`MatchBadge`, `ScoreBadge`/`ScoreMeter`, `SnippetBlock`, `HighlightedText`). `MatchGroup` groups by `MatchKind`, `ResultsSummary` heads the list. Pure helpers (`tokenizeQuery`, `highlightSegments`, `toEvidenceSnippet`, `passageLocator`, `scoreBand`) live in `app/utils/search-evidence.ts` and are unit-tested (`app/utils/__tests__/search-evidence.test.ts`) — put new display logic there, not in a component.
 
+## Sound search (Earmark) on the search page
+
+Every search in meaning mode also listens for the query: `useSoundSearch` (`app/hooks/`) turns the words into a 512-d CLAP text vector in the browser (`embedSoundQuery`, WASM, outside the AI queue; Hebrew is translated to English first, a one-time ~367 MB translator download), then posts only the vector to `POST /api/search/items` → `searchSounds` (`app/.server/earmark-actions.ts`). There is no prefix to type. The loader passes `canSearchSounds` (Sound search on **and** at least one `AudioMoment` row exists, so the CLAP model isn't downloaded to search an empty index); a scoped search (`?in=`) passes `false`.
+
+- **No group unless something sounds like the query.** Moments under `EARMARK_MIN_SCORE` (0.28 cosine, `app/utils/earmark.ts`) are dropped server-side, because sound search runs on every query and most queries aren't about sounds. A search for "invoice" therefore looks as it did before Earmark.
+- **Group order is In content → Sounds like → Semantic**: a match on the audio is closer evidence than a passage that only means something near the query. The kinds are `ResultGroupKind = MatchKind | 'sound'`, labelled by `RESULT_GROUP_LABEL` / `RESULT_GROUP_NOTE` in `search-evidence.ts`; a category filter narrows sound matches like text ones.
+- **A moment links into the file at that time** with `?t=<seconds>` (`soundLinkSearch`, `TIME_PARAM`). `useLinkedTime` in the audio and video stages seeks once metadata has loaded (a `currentTime` set earlier is dropped), clamps to the duration, and never starts playback.
+- **The tier bar can be wider than a phone.** With the fourth "Sounds like" tab the `SegmentedControl` in `search-filter-bar.tsx` measured ~414px; a non-wrapping child stretches the Radix ScrollArea viewport's `display: table` box, so every card on the page was clipped (table 415px in a 383px viewport, 12 Dec 2026). The bar carries `max-sm:w-full max-sm:contain-inline-size` so it scrolls sideways in its row instead; `max-w-full` alone doesn't help, because a percentage max-width is ignored when the table computes its intrinsic width.
+
+There is no E2E spec for sound search yet (`tests/e2e/earmark/` holds only clip fixtures).
+
 ## What has a body to index
 
 `Search.content` is only ever written from text something produced. Three

@@ -3,6 +3,7 @@ import { authMiddleware } from '@/services/middleware/auth'
 import { sessionContext } from '@/services/middleware/context'
 import { track } from '@/services/vinktar'
 import { findAiBackfillCandidate, recordAiResult } from '@/services/derived-artifact-actions'
+import { saveAudioMoments } from '@/services/earmark-actions'
 import { log } from '@/services/log'
 import { headUploadedObject } from '@/services/s3'
 import {
@@ -550,6 +551,22 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           caption: parsedData.caption,
           durationMs: parsedData.durationMs,
           madeBy: parsedData.madeBy,
+        })
+        return data({ success: true, ...result })
+      } catch (e) {
+        const err = toErrorInfo(e)
+        return data(
+          { success: false, error: err.message },
+          { status: err.status ?? 500 }
+        )
+      }
+    }
+    case 'save_audio_moments': {
+      try {
+        const result = await saveAudioMoments(user.id, {
+          itemId: parsedData.itemId,
+          moments: parsedData.moments,
+          replace: parsedData.replace,
         })
         return data({ success: true, ...result })
       } catch (e) {

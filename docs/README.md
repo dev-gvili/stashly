@@ -33,6 +33,7 @@ last checked against `main` on 2026-11-12.
 | Page | What it covers |
 |---|---|
 | [data_profile_stashly _prisma_schema.md](data_profile_stashly%20_prisma_schema.md) | Every model and enum, indexes, and the current definition of each database function and trigger |
+| [Stashly Design System.md](Stashly%20Design%20System.md) | The design system: colour tokens with light and dark values, type, shape, surfaces, components and icons, and the rules of thumb. The `stashly-design-tokens` skill holds the working rules |
 | [tech-debt.md](tech-debt.md) | The tech-debt register: each item with its evidence, fix and measurements |
 
 ## Records

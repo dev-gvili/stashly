@@ -219,6 +219,7 @@ export const AI_PREF_COLUMNS = {
   caption: 'aiCaption',
   index: 'aiIndex',
   shareScan: 'aiShareScan',
+  soundSearch: 'aiSoundSearch',
 } as const
 
 export type NotificationPrefKey = keyof typeof NOTIFICATION_PREF_COLUMNS
@@ -238,6 +239,7 @@ export const PREFERENCE_DEFAULTS: Record<PrefColumn, boolean> = {
   aiCaption: true,
   aiIndex: true,
   aiShareScan: false,
+  aiSoundSearch: false,
 }
 
 async function readPreferenceRow(userId: string) {

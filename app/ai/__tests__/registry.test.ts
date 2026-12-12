@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineAiFeature, toFeatureResult, type AiFeature, type AiFeatureTarget } from '../feature'
 import { aiFeatures, createRegistry, featureJobKey, manualFeatures, selectFeatures, shareFeatures } from '../registry'
 
-const gatesOn = { transcribe: true, transcribeVideo: true, caption: true, index: true, shareScan: true }
+const gatesOn = { transcribe: true, transcribeVideo: true, caption: true, index: true, shareScan: true, soundSearch: true }
 
 const target = (overrides: Partial<AiFeatureTarget> = {}): AiFeatureTarget => ({
   itemId: 'item-1',
@@ -175,6 +175,7 @@ describe('the app\'s features', () => {
       tripwire: ['gliner-pii-edge'],
       parallax: ['depth-anything-3-mono'],
       echo: ['bluev3', 'renikud-plus'],
+      earmark: ['clap-htsat-unfused-audio'],
     })
   })
 })

@@ -107,7 +107,7 @@ describe('a page saved twice', () => {
 describe('the backfill', () => {
   const DAY = 24 * 60 * 60 * 1000
 
-  async function makeFile(mimeType: string, category: 'image' | 'pdf' | 'text', extra: object = {}) {
+  async function makeFile(mimeType: string, category: 'image' | 'pdf' | 'text' | 'audio' | 'video', extra: object = {}) {
     const id = uid('Item')
     await prisma.item.create({
       data: {
@@ -120,7 +120,7 @@ describe('the backfill', () => {
     return id
   }
   /** Every file the feature still has to do, walked the way the browser does. */
-  async function left(featureId: 'caption' | 'ocr' | 'tripwire', owner: string = backfillOwnerId) {
+  async function left(featureId: 'caption' | 'ocr' | 'tripwire' | 'earmark', owner: string = backfillOwnerId) {
     const ids: string[] = []
     for (;;) {
       const row = await findAiBackfillRow(owner, featureId, ids.at(-1))
@@ -150,7 +150,7 @@ describe('the backfill', () => {
     expect((await left('caption')).sort()).toEqual([a, b].sort())
     expect(await left('caption', strangerId)).toEqual([])
     expect((await listAiBackfill(backfillOwnerId)).caption.sort()).toEqual([a, b].sort())
-    expect(await listAiBackfill(strangerId)).toEqual({ caption: [], ocr: [], tripwire: [] })
+    expect(await listAiBackfill(strangerId)).toEqual({ caption: [], ocr: [], tripwire: [], earmark: [] })
 
     await saveImageCaption(backfillOwnerId, { itemId: a, caption: 'A white lighthouse.', madeBy: madeBy('caption', [gpu]) })
     // Nothing worth saying: recorded, so it isn't captioned again and again.
@@ -180,6 +180,22 @@ describe('the backfill', () => {
     expect(await left('tripwire')).toContain(note)
     await artifact(2, 'complete')
     expect(await left('tripwire')).not.toContain(note)
+  })
+
+  it('finds audio and video of any size for sound search until they are indexed', async () => {
+    const song = await makeFile('audio/mpeg', 'audio')
+    // Far past the 50 MB other features hold in memory: Earmark streams it.
+    const film = await makeFile('video/mp4', 'video', { size: 4 * 1024 * 1024 * 1024 })
+    await makeFile('audio/wav', 'audio', { size: 0 })
+    await makeFile('audio/wav', 'audio', { createdAt: new Date() })
+    await makeFile('audio/wav', 'audio', { status: 'trashed' })
+    await makeFile('image/png', 'image')
+    expect((await left('earmark')).sort()).toEqual([song, film].sort())
+    expect((await listAiBackfill(backfillOwnerId)).earmark.sort()).toEqual([song, film].sort())
+    expect(await left('earmark', strangerId)).toEqual([])
+
+    await recordAiResult(backfillOwnerId, { itemId: song, featureId: 'earmark', madeBy: madeBy('earmark', [gpu]), s3Keys: [] })
+    expect(await left('earmark')).toEqual([film])
   })
 })
 

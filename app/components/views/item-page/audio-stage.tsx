@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
+import { useLinkedTime } from '@/hooks/useLinkedTime'
 import {
   PauseFillIcon,
   ResumeFillIcon,
@@ -246,6 +247,9 @@ export function AudioStage({
     el.pause()
     el.currentTime = 0
   }, [item.id])
+
+  // A sound search result opens the file at its moment (`?t=`).
+  useLinkedTime(audioRef, item.id)
 
   // Sync slider → audio element volume
   useEffect(() => {

@@ -108,7 +108,7 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 ## Styling conventions
 
-- Use Tailwind utility classNames directly. Do NOT use `var(--*)` CSS variables or injected style tokens unless explicitly requested.
+- Use Tailwind utility classNames directly. Do NOT use `var(--*)` CSS variables or injected style tokens unless explicitly requested. Token names, the radius/type/shadow scales and how to add a token are in `stashly-design-tokens`; values and per-component specs are in `docs/Stashly Design System.md`.
 - Follow the app's established Card override pattern rather than bare shadcn Card styles.
 - Use theme classNames over arbitrary values (e.g., `text-sm` not `text-[14px]`).
 

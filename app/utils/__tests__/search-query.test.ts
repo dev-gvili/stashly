@@ -13,6 +13,7 @@ import {
   clampTake,
   formatSearchScope,
   isSearchableQuery,
+  needsTranslation,
   normalizeQuery,
   parseSearchScope,
   reciprocalRankFusion,
@@ -398,5 +399,17 @@ describe('hitPassageWindow', () => {
   it('reports a 1-based line only when the body has lines', () => {
     expect(hitPassageWindow(['one', 'two', 'three HIT'].join(String.fromCharCode(10)), 14).lineNum).toBe(3)
     expect(hitPassageWindow('no lines HIT', 9).lineNum).toBeNull()
+  })
+})
+
+describe('needsTranslation', () => {
+  it('sends a query with Hebrew letters to the translator', () => {
+    expect(needsTranslation('גשם')).toBe(true)
+    expect(needsTranslation('rain on the גג')).toBe(true)
+  })
+
+  it('leaves English, digits and other scripts alone', () => {
+    expect(needsTranslation('dog barking 2')).toBe(false)
+    expect(needsTranslation('пёс лает')).toBe(false)
   })
 })

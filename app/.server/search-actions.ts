@@ -1866,7 +1866,7 @@ export async function rankSearchResults(params: {
  * `file`/`folder`/`favorites`/`thumbnails`/`locked` and a shallow `parent`).
  * A narrower select typechecks here and only fails at the spread site.
  */
-const searchResultSelect = {
+export const searchResultSelect = {
   id: true,
   name: true,
   type: true,

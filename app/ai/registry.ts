@@ -9,13 +9,14 @@
 import { getAiGates, type AiGates } from '@/machines/indexing/ai-gates'
 import type { AiFeature, AiFeatureTarget } from './feature'
 import { captionFeature } from './features/caption'
+import { earmarkFeature } from './features/earmark'
 import { echoFeature } from './features/echo'
 import { ocrFeature } from './features/ocr'
 import { parallaxFeature } from './features/parallax'
 import { tripwireFeature } from './features/tripwire'
 
 /** Every feature the app runs, in the order their jobs are queued. */
-export const aiFeatures: readonly AiFeature[] = createRegistry([captionFeature, ocrFeature, tripwireFeature, parallaxFeature, echoFeature])
+export const aiFeatures: readonly AiFeature[] = createRegistry([captionFeature, ocrFeature, tripwireFeature, parallaxFeature, echoFeature, earmarkFeature])
 
 /**
  * Checks a feature list and returns it frozen.

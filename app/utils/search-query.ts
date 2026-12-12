@@ -479,3 +479,16 @@ export function toVectorLiteral(
   }
   return `[${vector.join(',')}]`
 }
+
+/**
+ * Whether a sound search's words need translating before CLAP reads them. CLAP's
+ * text side reads only English; a query with any Hebrew letter goes through the
+ * Hebrew-to-English translator first.
+ *
+ * @example
+ * needsTranslation('גשם על החלון') // true
+ * needsTranslation('rain')          // false
+ */
+export function needsTranslation(text: string): boolean {
+  return /\p{Script=Hebrew}/u.test(text)
+}

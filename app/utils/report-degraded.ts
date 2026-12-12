@@ -107,7 +107,7 @@ function noteCapability(reason: DegradedReason) {
 }
 
 /** The features whose failed runs are counted. Others are only logged. */
-const AI_FEATURES: readonly string[] = ['caption', 'ocr', 'tripwire', 'parallax', 'echo'] satisfies DegradedStage[]
+const AI_FEATURES: readonly string[] = ['caption', 'ocr', 'tripwire', 'parallax', 'echo', 'earmark'] satisfies DegradedStage[]
 
 /**
  * Reports that an AI feature's run failed, with the device's tier.

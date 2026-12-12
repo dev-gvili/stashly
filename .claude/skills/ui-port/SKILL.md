@@ -10,7 +10,7 @@ Turn a design into real Stashly UI without a rejected build. This skill is CLAUD
 
 **Core principle: nothing is edited until the plan is approved, and nothing is reported done until it has been seen rendering in both themes.** Most reverted redesigns were built before scope was agreed, or declared done on inference.
 
-Load `stashly-ui-conventions` first. Also load `stashly-gallery-views` (gallery), `stashly-prisma-data` (a new query or select) or `stashly-file-viewer-stage` (item page) when the design touches them.
+Load `stashly-ui-conventions` and `stashly-design-tokens` first. Also load `stashly-gallery-views` (gallery), `stashly-prisma-data` (a new query or select) or `stashly-file-viewer-stage` (item page) when the design touches them.
 
 ## 1. Intake (no edits)
 

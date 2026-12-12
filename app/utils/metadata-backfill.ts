@@ -16,8 +16,8 @@ import {
 } from '@/utils/media-metadata'
 import {
   HEAD_BYTES,
+  rangedSource,
   readVideoContainer,
-  type ByteSource,
 } from '@/utils/video-container'
 import { getVideoMetadata } from '@/utils/video'
 import type { MetadataBackfillCandidate } from '@/types/api.types'
@@ -33,38 +33,9 @@ export const METADATA_BACKFILL_MAX_BATCHES = 5
 
 export type { MetadataBackfillCandidate }
 
-/**
- * A `ByteSource` over a signed URL. The first `head` bytes are served from
- * memory (already read for the browser's measurement); anything else is one
- * ranged request.
- *
- * @example
- * const source = rangedSource(url, size, headBytes)
- * const moov = await source.read(offset, offset + length)
- */
-export function rangedSource(
-  url: string,
-  size: number,
-  head: Uint8Array = new Uint8Array(0),
-  timeoutMs = BACKFILL_STEP_TIMEOUT_MS
-): ByteSource {
-  return {
-    size,
-    read: async (start, end) => {
-      if (end <= head.length) return head.subarray(start, end)
-      const res = await fetch(url, {
-        headers: { Range: `bytes=${start}-${end - 1}` },
-        signal: AbortSignal.timeout(timeoutMs),
-      })
-      // 206 is the range; a 200 means the whole object came back instead.
-      if (res.status !== 206 && res.status !== 200) {
-        throw new Error(`range read failed: ${res.status}`)
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer())
-      return res.status === 206 ? bytes : bytes.subarray(start, end)
-    },
-  }
-}
+// Moved to `video-container.ts` beside `blobSource`, so Earmark's worker can
+// read stored files without this module's page-only imports.
+export { rangedSource }
 
 /** Rejects after `ms`, so a media element that never answers can't hold the run. */
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {

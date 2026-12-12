@@ -2,7 +2,7 @@ import { cn } from '@/utils/styles'
 
 /**
  * Animated vectors for the in-browser AI pipelines (Whisper transcription,
- * PDF OCR, image captions, the pre-share scan), drawn on a 144×96 canvas: a source on the left,
+ * PDF OCR, image captions, the pre-share scan, sound search), drawn on a 144×96 canvas: a source on the left,
  * a dashed stream, and the extracted result on the right. Colours come from
  * the theme classes and every animation is `motion-safe:`, so reduced motion
  * shows the still frame. Size them with `className`.
@@ -398,6 +398,91 @@ export function AiShareScanVector({ className }: AiVectorProps) {
         />
         <path
           d="M104 39H115M104 45H112M104 51H114M85 62H111"
+          className="stroke-foreground"
+          strokeOpacity="0.82"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <SparkBadge
+          x={112}
+          y={16}
+          size={16}
+          spark="M120 19.5L121.4 22.6L124.5 24L121.4 25.4L120 28.5L118.6 25.4L115.5 24L118.6 22.6L120 19.5Z"
+        />
+      </g>
+    </svg>
+  )
+}
+
+// A sound track's waveform: bar centre x and half height, around y=48.
+const WAVE_BARS = [
+  [22, 4],
+  [26, 9],
+  [30, 15],
+  [34, 7],
+  [38, 12],
+  [42, 19],
+  [46, 10],
+  [50, 5],
+  [54, 13],
+  [58, 6],
+] as const
+
+/**
+ * A sound track's waveform streaming into a timeline card with one moment
+ * marked as found: Earmark's sound search.
+ */
+export function AiSoundSearchVector({ className }: AiVectorProps) {
+  return (
+    <svg
+      viewBox="0 0 144 96"
+      fill="none"
+      aria-hidden
+      className={cn(SVG_CLASS, className)}
+    >
+      <g transform="translate(-2 0)">
+        {WAVE_BARS.map(([x, half], index) => (
+          <path
+            key={x}
+            d={`M${x} ${48 - half}V${48 + half}`}
+            className={
+              index >= 4 && index <= 6 ? 'stroke-primary' : 'stroke-foreground'
+            }
+            strokeOpacity={index >= 4 && index <= 6 ? 0.9 : 0.78}
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        ))}
+        <Stream d="M63 48H75" />
+        <rect
+          x="78"
+          y="25"
+          width="44"
+          height="46"
+          rx="7"
+          className="fill-card stroke-foreground"
+          strokeOpacity="0.85"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M85 44H115"
+          className="stroke-muted-foreground"
+          strokeOpacity="0.65"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <rect
+          x="95"
+          y="37"
+          width="11"
+          height="14"
+          rx="2"
+          className="fill-primary stroke-primary motion-safe:animate-stashly-slot"
+          fillOpacity="0.22"
+          strokeWidth="1.25"
+        />
+        <path
+          d="M85 59H101M104 59H111"
           className="stroke-foreground"
           strokeOpacity="0.82"
           strokeWidth="1.5"
