@@ -58,6 +58,14 @@ describe('earmarkFeature', () => {
     ).toBe(false)
   })
 
+  it('works through files saved earlier by streaming them from storage', () => {
+    expect(earmarkFeature.backfill).toEqual({
+      id: 'earmark',
+      input: 'none',
+      models: [CLAP_AUDIO_MODEL],
+    })
+  })
+
   it('records the CLAP weight file that ran, not its configs', () => {
     expect(modelUse(CLAP_AUDIO_MODEL.variants[0]!)).toEqual([
       {

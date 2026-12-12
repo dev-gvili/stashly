@@ -140,6 +140,8 @@ interface OpenStream {
   windows: AsyncGenerator<AudioWindow>
   /** Where the next batch of this stream starts. */
   position: number
+  /** The signed URL a stored file is read through; a later batch may bring a fresh one. */
+  url: { current: string } | null
 }
 
 let stream: OpenStream | null = null
@@ -155,21 +157,28 @@ async function closeStream() {
   await open?.windows.return(undefined).catch(() => {})
 }
 
-async function toByteSource(source: EarmarkSource): Promise<ByteSource> {
-  return source.kind === 'blob'
-    ? blobSource(source.blob)
-    : openRangedSource(source.url)
-}
-
 /** The open stream for this request, or a fresh one that skips to `startAt`. */
 async function streamFor(
   request: Extract<EarmarkRequest, { type: 'embed' }>
 ): Promise<OpenStream> {
-  if (stream?.id === request.streamId && stream.position === request.startAt)
+  const { source } = request
+  if (stream?.id === request.streamId && stream.position === request.startAt) {
+    // The same stream with a newer signed URL: later reads use it.
+    if (source.kind === 'url' && stream.url) stream.url.current = source.url
     return stream
+  }
   await closeStream()
-  const windows = streamAudioWindows(await toByteSource(request.source))
-  stream = { id: request.streamId, windows, position: request.startAt }
+  let url: OpenStream['url'] = null
+  let bytes: ByteSource
+  if (source.kind === 'url') {
+    const held = { current: source.url }
+    url = held
+    bytes = await openRangedSource(() => held.current)
+  } else {
+    bytes = blobSource(source.blob)
+  }
+  const windows = streamAudioWindows(bytes)
+  stream = { id: request.streamId, windows, position: request.startAt, url }
   return stream
 }
 

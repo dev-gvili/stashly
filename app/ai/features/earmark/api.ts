@@ -81,6 +81,22 @@ export async function saveMoments(
 }
 
 /**
+ * How old a stored file's signed URL may get before Earmark asks for a new
+ * one. `download_urls` signs for 10 minutes; a batch that starts within 5 has
+ * the rest to finish its reads.
+ */
+export const SOURCE_REFRESH_MS = 5 * 60_000
+
+/** Whether a source's signed URL is old enough to swap for a fresh one. A blob never is. */
+export function sourceIsStale(
+  source: { kind: 'blob' } | { kind: 'url' },
+  sourcedAt: number,
+  now: number
+): boolean {
+  return source.kind === 'url' && now - sourcedAt >= SOURCE_REFRESH_MS
+}
+
+/**
  * A signed GET URL for the item's stored file, through `download_urls`, which
  * checks read access. For a run that has no `File` in memory (the button).
  *

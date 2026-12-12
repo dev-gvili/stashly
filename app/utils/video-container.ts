@@ -569,12 +569,15 @@ export const RANGED_READ_TIMEOUT_MS = 20_000
  * memory (already read for the browser's measurement); anything else is one
  * ranged request.
  *
+ * `url` may be a getter, read before each request, for a reader that outlives
+ * one signed URL and swaps in a fresh one (Earmark on a long file).
+ *
  * @example
  * const source = rangedSource(url, size, headBytes)
  * const moov = await source.read(offset, offset + length)
  */
 export function rangedSource(
-  url: string,
+  url: string | (() => string),
   size: number,
   head: Uint8Array = new Uint8Array(0),
   timeoutMs = RANGED_READ_TIMEOUT_MS
@@ -583,7 +586,7 @@ export function rangedSource(
     size,
     read: async (start, end) => {
       if (end <= head.length) return head.subarray(start, end)
-      const res = await fetch(url, {
+      const res = await fetch(typeof url === 'string' ? url : url(), {
         headers: { Range: `bytes=${start}-${end - 1}` },
         signal: AbortSignal.timeout(timeoutMs),
       })
@@ -616,11 +619,11 @@ export function contentRangeTotal(header: string | null): number | null {
  * source.size // 48_213_771
  */
 export async function openRangedSource(
-  url: string,
+  url: string | (() => string),
   headBytes = HEAD_BYTES,
   timeoutMs = RANGED_READ_TIMEOUT_MS
 ): Promise<ByteSource> {
-  const res = await fetch(url, {
+  const res = await fetch(typeof url === 'string' ? url : url(), {
     headers: { Range: `bytes=0-${headBytes - 1}` },
     signal: AbortSignal.timeout(timeoutMs),
   })

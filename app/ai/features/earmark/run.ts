@@ -52,13 +52,18 @@ export async function runEarmark({
   const { indexSounds } = await import('@/workers/earmark.ai')
   runHints.publish(EARMARK_FEATURE_ID, 'Listening…')
   try {
-    const source =
-      file.size > 0
-        ? ({ kind: 'blob', blob: file } as const)
-        : ({ kind: 'url', url: await storedFileUrl(itemId, signal) } as const)
+    const stored = file.size === 0
+    const source = stored
+      ? ({ kind: 'url', url: await storedFileUrl(itemId, signal) } as const)
+      : ({ kind: 'blob', blob: file } as const)
     let lastEnd = 0
     const result = await indexSounds(source, {
       signal,
+      // A long file outlives one signed URL.
+      refreshSource: stored
+        ? async () =>
+            ({ kind: 'url', url: await storedFileUrl(itemId, signal) }) as const
+        : undefined,
       // A button press has someone watching a spinner: jump ahead of background work.
       priority: trigger === 'manual' ? 'interactive' : 'background',
       onProgress: (raw) => {
@@ -77,15 +82,16 @@ export async function runEarmark({
       },
     })
     if (result.status === 'unavailable') return { outcome: 'skipped' }
+    // A silent file is done too: recorded, so the backfill doesn't read it again.
+    await recordResult(
+      { itemId, featureId: EARMARK_FEATURE_ID, models: modelUse(result.files) },
+      signal
+    )
     if (result.moments === 0)
       return {
         outcome: 'silent',
         data: { kind: 'silent' } satisfies EarmarkData,
       }
-    await recordResult(
-      { itemId, featureId: EARMARK_FEATURE_ID, models: modelUse(result.files) },
-      signal
-    )
     return {
       outcome: 'indexed',
       data: {

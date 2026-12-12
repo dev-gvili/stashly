@@ -140,6 +140,16 @@ const BACKFILL_WORK: Record<AiBackfillFeatureId, { version: number; where: Prism
       searchChunks: { some: {} },
     },
   },
+  // Audio and video of any size: the browser streams the sound with ranged
+  // reads instead of holding the file (`app/workers/earmark.worker.ts`).
+  earmark: {
+    version: AI_RESULT_VERSIONS.earmark,
+    where: {
+      size: { gt: 0 },
+      category: { in: ['audio', 'video'] },
+      file: { isNot: null },
+    },
+  },
 }
 
 /** The owner's files a feature has no current result for. A partial result counts as none. */
@@ -174,8 +184,13 @@ export async function listAiBackfill(ownerId: string): Promise<AiBackfillWaiting
         take: AI_BACKFILL_LIST_LIMIT,
       })
     ).map(({ id }) => id)
-  const [caption, ocr, tripwire] = await Promise.all([ids('caption'), ids('ocr'), ids('tripwire')])
-  return { caption, ocr, tripwire }
+  const [caption, ocr, tripwire, earmark] = await Promise.all([
+    ids('caption'),
+    ids('ocr'),
+    ids('tripwire'),
+    ids('earmark'),
+  ])
+  return { caption, ocr, tripwire, earmark }
 }
 
 /**

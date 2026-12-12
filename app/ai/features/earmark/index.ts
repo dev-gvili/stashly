@@ -6,8 +6,9 @@
  * AI queue.
  *
  * Runs after uploads when Settings → AI & privacy → "Sound search" is on
- * (`soundSearch`, off by default because it downloads the model), and on any
- * audio or video item from its Index sounds button.
+ * (`soundSearch`, off by default because it downloads the model), on files
+ * saved earlier while the app is idle (the backfill, WebGPU only, as for every
+ * feature), and on any audio or video item from its Index sounds button.
  */
 import { toCategory } from '@/utils/converters'
 import { defineAiFeature } from '../../feature'
@@ -29,6 +30,12 @@ export const earmarkFeature = defineAiFeature({
     input: 'none',
   },
   gate: 'soundSearch',
+  // Files saved before the switch went on, streamed from storage at any size.
+  backfill: {
+    id: EARMARK_FEATURE_ID,
+    input: 'none',
+    models: [CLAP_AUDIO_MODEL],
+  },
   models: [CLAP_AUDIO_MODEL],
   appliesTo: ({ file }) => hasEarmarkSound(file),
   run: runEarmark,

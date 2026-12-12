@@ -15,6 +15,7 @@
  */
 import { detectAiDevice } from '@/ai/capabilities'
 import { UnsupportedAudioError } from '@/ai/features/earmark/audio-stream'
+import { sourceIsStale } from '@/ai/features/earmark/api'
 import { CLAP_AUDIO_MODEL } from '@/ai/features/earmark/models'
 import {
   modelUnavailableReason,
@@ -186,6 +187,12 @@ export async function indexSounds(
     onProgress?: (progress: unknown) => void
     /** Queue priority; `'interactive'` when someone is watching a spinner. Default `'background'`. */
     priority?: AiPriority
+    /**
+     * A fresh signed URL for a `url` source. Asked for before a batch once the
+     * current one is {@link SOURCE_REFRESH_MS} old, so a long file outlives
+     * the URL it started with.
+     */
+    refreshSource?: () => Promise<EarmarkSource>
   }
 ): Promise<IndexSoundsResult> {
   const device = await detectAiDevice()
@@ -203,6 +210,8 @@ export async function indexSounds(
 
   const started = performance.now()
   const streamId = crypto.randomUUID()
+  let current = source
+  let sourcedAt = Date.now()
   let startAt = 0
   let moments = 0
   let silent = 0
@@ -211,19 +220,28 @@ export async function indexSounds(
     for (;;) {
       options.signal?.throwIfAborted()
       const reply = await enqueue(
-        () =>
-          ask(
+        async () => {
+          // In the job, not before it: the queue may hold this batch a while.
+          if (
+            options.refreshSource &&
+            sourceIsStale(current, sourcedAt, Date.now())
+          ) {
+            current = await options.refreshSource()
+            sourcedAt = Date.now()
+          }
+          return ask(
             {
               type: 'embed',
               id: nextRequestId++,
               streamId,
-              source,
+              source: current,
               startAt,
               variant,
               wantsProgress: options.onProgress !== undefined,
             },
             options.onProgress
-          ),
+          )
+        },
         options.priority ?? 'background',
         onGpu ? gpuModel : undefined
       )
