@@ -39,7 +39,8 @@ test.describe('Settings', () => {
   test('AI & privacy lists files to do, models and the device', async ({ page }) => {
     await page.goto(`/${TEST_USER_ID}/settings/ai`)
     const files = page.getByRole('region', { name: 'Files saved earlier' })
-    await expect(files.getByText(/waiting/)).toHaveCount(3)
+    // One row per feature that indexes old files: tripwire, caption, OCR and sound search.
+    await expect(files.getByText(/waiting/)).toHaveCount(4)
 
     // A fresh browser has stored nothing.
     const models = page.getByRole('region', { name: 'Models in this browser' })
