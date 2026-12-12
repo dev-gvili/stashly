@@ -29,7 +29,7 @@ import { createModelCache } from './ai-queue'
 export type EarmarkQueryRequest = {
   type: 'embed'
   id: number
-  /** The words after the `sound:` prefix. */
+  /** The search page's query, in any language the translator reads. */
   text: string
   wantsProgress?: boolean
 }

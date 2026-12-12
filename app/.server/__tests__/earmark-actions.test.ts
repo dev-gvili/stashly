@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { prisma } from '@/services/db'
 import {
   type AudioMomentInput,
+  canSearchSounds,
   saveAudioMoments,
   searchSounds,
 } from '@/services/earmark-actions'
@@ -9,6 +10,7 @@ import { soundSearchRouteOutput } from '@/schemas/api.schemas'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import {
   EARMARK_MAX_MOMENTS_PER_SAVE,
+  EARMARK_MIN_SCORE,
   EARMARK_VECTOR_DIM,
 } from '@/utils/earmark'
 import { wipeTestUsers } from './helpers/wipe-test-users'
@@ -414,6 +416,24 @@ describe('searchSounds', () => {
     expect(thunder.moments).toHaveLength(3)
   })
 
+  it('leaves out a file with no moment that sounds like the words', async () => {
+    // `far` is orthogonal to the query: a cosine of 0, under the floor.
+    const hum = await makeItem('fridge-hum.wav')
+    await saveAudioMoments(ownerId, { itemId: hum, moments: [moment(0, far)] })
+    expect(cosine(query, far)).toBeLessThan(EARMARK_MIN_SCORE)
+
+    const { items } = await searchSounds(ownerId, { vector: query })
+    expect(items.map((m) => m.itemId)).not.toContain(hum)
+    // Every moment shown clears the floor too, not only each file's best.
+    const thunder = items.find((m) => m.itemId === best)!
+    expect(thunder.moments.map((m) => m.tStart)).not.toContain(0)
+    for (const m of items.flatMap((i) => i.moments))
+      expect(m.score).toBeGreaterThanOrEqual(EARMARK_MIN_SCORE)
+
+    const lowered = await searchSounds(ownerId, { vector: query, minScore: -1 })
+    expect(lowered.items.map((m) => m.itemId)).toContain(hum)
+  })
+
   it('stops at take files', async () => {
     const { items } = await searchSounds(ownerId, { vector: query, take: 1 })
     expect(items.map((m) => m.itemId)).toEqual([best])
@@ -430,5 +450,43 @@ describe('searchSounds', () => {
     await expect(searchSounds(ownerId, { vector })).rejects.toMatchObject(
       INVALID
     )
+  })
+})
+
+describe('canSearchSounds', () => {
+  const setSoundSearch = (userId: string, on: boolean) =>
+    prisma.userPreference.upsert({
+      where: { userId },
+      create: { userId, aiSoundSearch: on },
+      update: { aiSoundSearch: on },
+    })
+
+  it('is off while the user has Sound search off, even with files indexed', async () => {
+    await setSoundSearch(ownerId, false)
+    expect(await canSearchSounds(ownerId)).toBe(false)
+  })
+
+  it('is on once Sound search is on and a file of theirs is indexed', async () => {
+    await setSoundSearch(ownerId, true)
+    expect(await canSearchSounds(ownerId)).toBe(true)
+  })
+
+  it('is off with Sound search on but nothing indexed yet', async () => {
+    const quietId = uid('User')
+    await prisma.user.create({
+      data: {
+        id: quietId,
+        name: 'Earmark quiet',
+        email: `earmark-${quietId}@test.local`,
+        emailVerified: true,
+      },
+    })
+    try {
+      await setSoundSearch(quietId, true)
+      expect(await canSearchSounds(quietId)).toBe(false)
+    } finally {
+      await wipeTestUsers([quietId])
+      await prisma.user.deleteMany({ where: { id: quietId } })
+    }
   })
 })

@@ -12,6 +12,7 @@ import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { assertItemAccess } from '@/services/permission-actions'
 import { searchResultSelect } from '@/services/search-actions'
+import { getAiPreferences } from '@/services/settings-actions'
 import { signThumbnails } from '@/services/thumbnail-actions'
 import { track } from '@/services/vinktar'
 import type { SoundMatch } from '@/types/stash.types'
@@ -19,6 +20,7 @@ import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import {
   EARMARK_MAX_MOMENTS_PER_SAVE,
+  EARMARK_MIN_SCORE,
   EARMARK_MOMENTS_PER_FILE,
   EARMARK_SEARCH_DEPTH,
   EARMARK_VECTOR_DIM,
@@ -152,13 +154,36 @@ export async function saveAudioMoments(
 }
 
 /**
+ * Whether the search page should also search by sound: the user turned
+ * Sound search on, and at least one of their files has been indexed. Without
+ * an index there is nothing to find, so the browser doesn't download the CLAP
+ * text model to look.
+ *
+ * @example
+ * const soundSearch = await canSearchSounds(session.user.id)
+ */
+export async function canSearchSounds(ownerId: string): Promise<boolean> {
+  const { soundSearch } = await getAiPreferences(ownerId)
+  if (!soundSearch) return false
+  const [row] = await prisma.$queryRaw<{ indexed: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM "AudioMoment" m
+      JOIN "Item" i ON i."id" = m."itemId"
+      WHERE i."ownerId" = ${ownerId} AND i."status" = 'normal'
+    ) AS "indexed"
+  `
+  return row?.indexed ?? false
+}
+
+/**
  * Files whose sound is closest to a CLAP text vector, each with its closest
  * stretches. Only the user's own items in normal status are searched, as in
  * the semantic half of `searchItemsHybrid`.
  *
- * Scores are cosine similarities, `1 - (vector <=> query)`, with no floor
- * applied here: CLAP's text-to-audio cosines sit lower than text-to-text ones,
- * so where to cut is the caller's choice.
+ * Scores are cosine similarities, `1 - (vector <=> query)`. Moments under
+ * `minScore` (`EARMARK_MIN_SCORE` by default) are dropped, so a file with no
+ * moment that sounds like the words isn't returned at all: sound search runs
+ * on every search, and most queries aren't about sounds.
  *
  * The nearest-neighbour query keeps the bare `ORDER BY … LIMIT` shape HNSW
  * answers. HNSW returns at most `hnsw.ef_search` rows (40 by default), so the
@@ -171,9 +196,13 @@ export async function saveAudioMoments(
  */
 export async function searchSounds(
   ownerId: string,
-  params: { vector: unknown; take?: number; momentsPerFile?: number }
+  params: { vector: unknown; take?: number; momentsPerFile?: number; minScore?: number }
 ): Promise<{ items: SoundMatch[] }> {
-  const { take = 20, momentsPerFile = EARMARK_MOMENTS_PER_FILE } = params
+  const {
+    take = 20,
+    momentsPerFile = EARMARK_MOMENTS_PER_FILE,
+    minScore = EARMARK_MIN_SCORE,
+  } = params
   const literal = vectorLiteral(params.vector)
   const startedAt = performance.now()
 
@@ -196,6 +225,8 @@ export async function searchSounds(
   const byItem = new Map<string, Omit<SoundMatch, 'item' | 'indexedSeconds'>>()
   for (const row of rows) {
     const score = 1 - row.distance
+    // Nearest first, so every row after this one scores lower still.
+    if (score < minScore) break
     let match = byItem.get(row.itemId)
     if (!match) {
       match = { itemId: row.itemId, score, moments: [] }

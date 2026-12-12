@@ -250,6 +250,22 @@ export const MATCH_KIND_NOTE: Record<MatchKind, string> = {
 }
 
 /**
+ * A results group on the search page: one per match kind of the text search,
+ * plus `sound` for files whose audio sounds like the query (Earmark).
+ */
+export type ResultGroupKind = MatchKind | 'sound'
+
+export const RESULT_GROUP_LABEL: Record<ResultGroupKind, string> = {
+  ...MATCH_KIND_LABEL,
+  sound: 'Sounds like',
+}
+
+export const RESULT_GROUP_NOTE: Record<ResultGroupKind, string> = {
+  ...MATCH_KIND_NOTE,
+  sound: 'The audio sounds like the query.',
+}
+
+/**
  * Groups render in this order: strongest evidence first.
  *
  * `fuzzy` sits above `semantic` because an approximate filename is still an
@@ -336,6 +352,16 @@ export function linkedSeekTarget(seconds: number, duration: number): number {
   return Number.isFinite(duration) && duration >= 0
     ? Math.min(seconds, duration)
     : seconds
+}
+
+/**
+ * A sound match's score as the percent a card shows. Scores are cosines, which
+ * reach below zero for sounds unlike the words; the search drops those, and
+ * this keeps any that slip through between 0 and 100.
+ */
+export function soundPercent(score: number): number {
+  if (!Number.isFinite(score)) return 0
+  return Math.round(Math.min(Math.max(score, 0), 1) * 100)
 }
 
 /** Where a moment sits on a card's sound track, in percent of the indexed length. */

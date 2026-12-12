@@ -15,7 +15,6 @@ import {
   isSearchableQuery,
   needsTranslation,
   normalizeQuery,
-  parseSoundQuery,
   parseSearchScope,
   reciprocalRankFusion,
   shouldEmbedQuery,
@@ -401,27 +400,6 @@ describe('hitPassageWindow', () => {
     expect(hitPassageWindow(['one', 'two', 'three HIT'].join(String.fromCharCode(10)), 14).lineNum).toBe(3)
     expect(hitPassageWindow('no lines HIT', 9).lineNum).toBeNull()
   })
-})
-
-describe('parseSoundQuery', () => {
-  it.each([
-    ['sound: dog barking', 'dog barking'],
-    ['Sound:rain', 'rain'],
-    ['SOUND:   church  bells ', 'church bells'],
-    ['צליל: גשם על החלון', 'גשם על החלון'],
-    ['צליל:כלב נובח', 'כלב נובח'],
-    ['sound:', ''],
-    ['  sound:  ', ''],
-  ])('reads %j as a sound search for %j', (raw, words) => {
-    expect(parseSoundQuery(raw)).toBe(words)
-  })
-
-  it.each(['soundtrack.mp3', 'rain sound:', 'sounds: rain', 'dog barking', ''])(
-    'leaves %j an ordinary search',
-    (raw) => {
-      expect(parseSoundQuery(raw)).toBeNull()
-    }
-  )
 })
 
 describe('needsTranslation', () => {

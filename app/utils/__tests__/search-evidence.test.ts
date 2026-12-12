@@ -15,6 +15,7 @@ import {
   landingWordEnd,
   parseLinkedTime,
   linkedSeekTarget,
+  soundPercent,
   passageLinkSearch,
   soundLinkSearch,
   soundMarkers,
@@ -340,6 +341,21 @@ describe('linkedSeekTarget', () => {
       expect(linkedSeekTarget(20, duration)).toBe(20)
     }
   )
+})
+
+describe('soundPercent', () => {
+  it('shows a cosine as a whole percent', () => {
+    expect(soundPercent(0.581)).toBe(58)
+  })
+
+  // The screenshot that asked for this showed -8% and -14%.
+  it.each([-0.08, -0.14, -1, Number.NaN])('shows %s as 0, never below', (score) => {
+    expect(soundPercent(score)).toBe(0)
+  })
+
+  it('never shows more than 100%', () => {
+    expect(soundPercent(1.2)).toBe(100)
+  })
 })
 
 describe('soundMarkers', () => {
