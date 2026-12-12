@@ -1,8 +1,10 @@
-# Future Local-AI Features for Stashly: 12 On-Device Ideas, Easy to Moonshot
+# Future Local-AI Features for Stashly: 20 On-Device Ideas, Easy to Moonshot
 
-*2026-12-02 · Alon Gvili*
+*2026-12-02, eight ideas added 2026-12-12 · Alon Gvili*
 
 The best path is to build 12 features in three tiers. Four quick wins come first: **Tripwire, Echo, Earmark, Parallax**. They make the case for what only a local model can do. Then **One Space**, a single multimodal embedding index built on the Apache-2.0 `onnx-community/embeddinggemma-2-ONNX`, which the later work depends on. On top of that sit four moonshots: **Witness, Blackout, Kin, Librarian**. Google and Dropbox can't easily copy these, because each one means running AI over files users would never send to a cloud model.
+
+A second pass (12 Dec 2026) adds eight more on the same platform: three Advanced (**Chronicle, Rosetta, Duplicate Radar**), three Complex (**Watchtower, Vault Script, Sentinel**) and a new Moonshot tier (**Foundry, Swarm**). They also appear on the roadmap page in the app (`/:me/stash/ai/roadmap`), which reads the same catalogue (`app/ai/roadmap/features.ts`).
 
 ## TL;DR
 
@@ -34,6 +36,14 @@ The best path is to build 12 features in three tiers. Four quick wins come first
 | 10 | Blackout: cross-modal redaction | Complex | 5–8 wk | GLiNER + YuNet/BlazeFace + Whisper | ~1 GB | ~100–400 MB |
 | 11 | Kin: one identity across face, voice, name | Complex | 6–10 wk | YuNet + SFace/AuraFace + #6 + GLiNER | ~0.5–1.2 GB | ~50–300 MB |
 | 12 | Librarian: idle-GPU organiser agent | Complex | 6–10 wk | Qwen3-4B / Qwen3-0.6B + One Space | ~2–3 GB | ~0.4–2.5 GB |
+| 13 | Chronicle: temporal timeline & expiry radar | Advanced | 2 wk | Date/duration parser + Qwen3-0.6B / Qwen3.5-0.8B | ~0.5–1 GB | 0–500 MB |
+| 14 | Rosetta: on-device bilingual overlay & subtitle translator | Advanced | 2–3 wk | Qwen3-1.7B / Qwen3-0.6B + optional OPUS-MT pairs | ~0.5–1.4 GB | ~70 MB–1.1 GB |
+| 15 | Duplicate Radar: exact, perceptual & semantic deduplication | Advanced | 1.5–2 wk | One Space vectors + Canvas pHash + Laplacian sharpness | reuses (~420 MB fallback) | 0 MB (or ~150 MB) |
+| 16 | Watchtower: local knowledge graph & contradiction detector | Complex | 5–7 wk | GLiNER + Qwen3.5-2B/Qwen3-4B + Qwen3-Reranker-0.6B | ~2–3 GB peak (swapped) | 0 MB (reuses #1, #7, #9) |
+| 17 | Vault Script: visual & audio storyboard editor for raw footage | Complex | 6–9 wk | Silero VAD + #3 CLAP + #5 One Space + #6 + WebCodecs | ~0.7–1.2 GB | ~2 MB (reuses #3, #5, #6) |
+| 18 | Sentinel: zero-knowledge encrypted search & vaults | Complex | 6–10 wk | EmbeddingGemma 2 (int8 MRL-128) + WebCrypto + OPFS Shards | ~0.7–1 GB | 0 MB (reuses #5, #9) |
+| 19 | Foundry: personal idle-GPU retrieval & LoRA adapter | Moonshot | 3–4 mo | Contrastive Projection Adapter (T1) / Qwen3-0.6B LoRA (T2+) | <50 MB (T1) / ~3 GB (T2+) | 0–400 MB |
+| 20 | Swarm: peer-to-peer WebRTC compute & encrypted vault mesh | Moonshot | 3–5 mo | E2EE WebRTC DataChannels + PeerWorkerTransport on ai-queue.ts | Host-tier dependent | 0 MB (shared runtime) |
 
 ### Roadmap and dependencies
 
@@ -41,12 +51,15 @@ The best path is to build 12 features in three tiers. Four quick wins come first
 2. **Phase 1, Easy (≈3 weeks):** Tripwire → Parallax → Echo → Earmark. Each one ships on its own.
 3. **Phase 2, Advanced (≈7–9 weeks):** One Space first (it is the backbone for 9, 11 and 12), then Who Said What (needed by 11), then Ledger (its schemas feed 12), then Redline.
 4. **Phase 3, Complex:** Witness (needs 5) → Blackout (generalises 1) → Kin (needs 6 + faces + GLiNER from 1) → Librarian (needs 5, 7 and the plan/undo engine).
+5. **Added 12 Dec, Advanced:** Duplicate Radar (needs 5, uses 4) → Chronicle (needs 7) → Rosetta (needs 6). Each can follow its dependency in Phase 2.
+6. **Added 12 Dec, Complex:** Watchtower (needs 1, 5, 7, 9, 13) → Vault Script (needs 3, 5, 6) → Sentinel (needs 1, 5, 9).
+7. **Phase 4, Moonshot:** Foundry (needs 5, 7, 11, 12) and Swarm (needs 5, 9, 14, 18). Both are research projects as much as features.
 
-Dependencies: 5 → 9, 11, 12 · 6 → 11 · 1 → 10, 11 · 7 → 12 · 3 may later fold into 5.
+Dependencies: 5 → 9, 11, 12, 15, 16, 17, 18, 19, 20 · 6 → 11, 14, 17 · 1 → 10, 11, 16, 18 · 7 → 12, 13, 16, 19 · 9 → 16, 18, 20 · 3 → 17 · 4 → 15 · 11, 12 → 19 · 13 → 16 · 14, 18 → 20 · 3 may later fold into 5.
 
 ---
 
-## Foundations: the shared platform that makes all 12 cheap
+## Foundations: the shared platform that makes all 20 cheap
 
 > **Built on 8 Dec 2026.** The text below is the original proposal; the `stashly-ai-inference` skill describes what exists. Decided differently:
 >
@@ -297,6 +310,96 @@ type Cell<T> = { value: T; page: number; bbox: [number,number,number,number]; gr
 
 ---
 
+### 13. Chronicle: Temporal timeline & expiry radar
+
+**Category / effort:** Advanced · 2 wk. Minimum tier T1; ~0.5–1 GB VRAM; 0–500 MB first-run download. *Added 12 Dec 2026.*
+
+**Description.** Turns static folders of leases, passports, insurance policies, and vendor contracts into a live chronological deadline radar ("Lease auto-renews in 42 days · 60-day notice window starts Friday"), with private .ics export.
+
+**Use case.** A studio owner catches an automatic annual SaaS contract renewal three days before the cancellation cutoff without forwarding legal PDFs to a cloud AI calendar.
+
+**Models.**
+
+- Deterministic Hebrew/English date & span parser: Candidate extraction & DD/MM locale heuristics. Internal OSS, CPU, <1 MB.
+- `onnx-community/Qwen3-0.6B-ONNX`: Clause role classification & notice-window binding. Apache-2.0, q4, ~400 MB (reuses #7/#8).
+
+**Cost.** Host: ~500 B per TimelineEvent row. User: 0–400 MB; skips docs with no candidate dates. Dev: 2 wk.
+
+**Implementation.** Only chunks with deterministic date/duration hits enter the LLM classifier. Prisma TimelineEvent indexed by (ownerId, isoDate) with due:<30d|90d|expired facets.
+
+**Builds on.** #7 Ledger.
+
+**Data honesty.** Ambiguous numeric dates (e.g. 04/05/2027 without locale confirmation) are marked ambiguous:true for user selection rather than silently guessing US vs IL order.
+
+```ts
+interface TimelineEvent {
+  fileId: string; kind: 'expiry'|'renewal'|'notice_cutoff'|'payment_due'|'warranty_end';
+  isoDate: string; noticeDays?: number; ambiguous: boolean; grounded: boolean;
+}
+```
+
+**UI prototype.**
+
+![Chronicle prototype](images/local-ai-features/proto-13-chronicle.png)
+
+---
+
+### 14. Rosetta: On-device bilingual overlay & subtitle translator
+
+**Category / effort:** Advanced · 2–3 wk. Minimum tier T1; ~0.5–1.4 GB VRAM; ~70 MB–1.1 GB first-run download. *Added 12 Dec 2026.*
+
+**Description.** Translates confidential foreign-language contracts, civil records, medical labs, or recorded calls without touching Google Translate or DeepL. Paints translations over original PDF regions or syncs with Who Said What (#6) speaker turns.
+
+**Use case.** A family navigating overseas immigration or medical care translates 40 pages of birth certificates and lab reports in place with full privacy.
+
+**Models.**
+
+- `onnx-community/Qwen3-1.7B-ONNX`: 100+ language contextual translator (T2+). Apache-2.0, q4, ~1.1 GB.
+- `onnx-community/Qwen3-0.6B-ONNX`: Compact translator fallback (T1). Apache-2.0, q4, ~400 MB.
+- `Xenova/opus-mt-* (selected permissive pairs)`: Optional ultra-fast T0/T1 WASM pair packs. CC BY 4.0 / MIT (verify per pair), q8, ~70–150 MB per pair.
+- Avoid: facebook/nllb-200-* / Xenova/nllb-200-* (CC BY-NC 4.0).
+
+**Cost.** Beats ~$20/1M chars Cloud Translation API. Host: cached translation JSON/VTT (KBs/page). Dev: 2–3 wk.
+
+**Implementation.** Groups OCR blocks in column-aware reading order, translates in 512-token streaming batches, and emits DerivedArtifact(kind:"translation") + .vtt subtitles.
+
+**Builds on.** #6 Who Said What.
+
+**Data honesty.** Deterministic check verifies numbers, dates, and currency codes against source blocks and flags mismatches with check_numbers.
+
+**UI prototype.**
+
+![Rosetta prototype](images/local-ai-features/proto-14-rosetta.png)
+
+---
+
+### 15. Duplicate Radar: Exact, perceptual & semantic deduplication
+
+**Category / effort:** Advanced · 1.5–2 wk. Minimum tier T0; reuses (~420 MB fallback) VRAM; 0 MB (or ~150 MB) first-run download. *Added 12 Dec 2026.*
+
+**Description.** Goes far beyond SHA-256 byte hashes to spot resized image forwards, cropped screenshots, contracts re-scanned at different DPIs, and clipped audio duplicates. Side-by-side comparison scores resolution, blur, EXIF richness, and active shares.
+
+**Use case.** After importing 10 years of phone backups, a user reclaims 38 GB of compressed duplicates without breaking any shared folder links.
+
+**Models.**
+
+- One Space (#5) MediaVector + Canvas 64-bit pHash: Near-duplicate candidate discovery & sharpness ranking. Apache-2.0, Reuse + CPU/WASM, 0 MB extra.
+- `onnx-community/siglip2-base-patch16-224-ONNX`: Optional standalone visual embedder if #5 is off. Apache-2.0, q4, ~150 MB.
+
+**Cost.** Host: 8 B bigint pHash + DuplicateGroup metadata. User: 0 MB extra when One Space is active. Dev: 1.5–2 wk.
+
+**Implementation.** Pre-filters via Hamming distance ≤6 on pHash or cosine ≥0.94 on MediaVector, verified by aspect ratio and OCR Jaccard similarity. Transfers tags/shares atomically on merge.
+
+**Builds on.** #5 One Space, #4 Parallax.
+
+**Data honesty.** Never auto-deletes files; every cluster enters DuplicateGroup as pending review and soft-deletes replicas to Trash.
+
+**UI prototype.**
+
+![Duplicate Radar prototype](images/local-ai-features/proto-15-duplicate-radar.png)
+
+---
+
 ## COMPLEX: moonshots that are still buildable (1–3 months each)
 
 ### 9. Witness: chat with a folder, where every sentence must hold up
@@ -408,6 +511,144 @@ XState `librarianMachine` covers `idleWatch → cluster → draft → awaitRevie
 **UI prototype.**
 
 ![Librarian prototype](images/local-ai-features/proto-12-librarian.png)
+
+---
+
+### 16. Watchtower: Local knowledge graph & contradiction detector
+
+**Category / effort:** Complex · 5–7 wk. Minimum tier T1; ~2–3 GB peak (swapped) VRAM; 0 MB (reuses #1, #7, #9) first-run download. *Added 12 Dec 2026.*
+
+**Description.** Continuously builds a private entity-and-claim graph across Legal, Medical, or Vendor folders and surfaces cross-document anomalies: an invoice IBAN differing from the master contract, conflicting insurance deductibles, or changed medical dosages.
+
+**Use case.** Before wiring $45,000, a finance lead catches a spoofed IBAN on a vendor PDF invoice that contradicts the original signed supplier onboarding agreement.
+
+**Models.**
+
+- `onnx-community/Qwen3.5-2B-ONNX`: Structured {subject, predicate, object, effectiveDate} triple extraction. Apache-2.0, q4, Reuses #7 / #9.
+- `onnx-community/Qwen3-Reranker-0.6B-ONNX`: Cross-claim contradiction verification. Apache-2.0, q4, Reuses #9.
+
+**Cost.** Host: GraphEntity & ClaimEdge rows (~1–2 KB/doc). User: 0 MB extra if #1, #7, #9 cached. Dev: 5–7 wk.
+
+**Implementation.** Opt-in per folder. Sequential VRAM-swapped extractor → OCR grounding check → deterministic numeric/IBAN inequality + cross-encoder contradiction pairing.
+
+**Builds on.** #1 Tripwire, #5 One Space, #7 Ledger, #9 Witness, #13 Chronicle.
+
+**Data honesty.** Every claim requires a grounded OCR span before entering the graph; contradictions offer "Intentional update (supersedes older doc)" to suppress false alarms.
+
+**UI prototype.**
+
+![Watchtower prototype](images/local-ai-features/proto-16-watchtower.png)
+
+---
+
+### 17. Vault Script: Visual & audio storyboard editor for raw footage
+
+**Category / effort:** Complex · 6–9 wk. Minimum tier T1; ~0.7–1.2 GB VRAM; ~2 MB (reuses #3, #5, #6) first-run download. *Added 12 Dec 2026.*
+
+**Description.** Turns folders of NDA customer interviews or family footage into a text-and-moment rough-cut editor. Search quotes, speaker turns (#6), laughter/applause (#3), or visual frames (#5), reorder clips like paragraphs, snap cuts to silence, and export MP4 or EDL/FCPXML.
+
+**Use case.** A product researcher edits 18 hours of confidential user interviews into a 4-minute highlight reel with optional Blackout (#10) face blurring—without uploading 4K footage.
+
+**Models.**
+
+- `snakers4/silero-vad (ONNX)`: Speech pause snapping for clean non-clipped cuts. MIT, fp32, ~2 MB.
+- Reuses #3 CLAP, #5 One Space, #6 Diarize + WebCodecs: Multimodal moment retrieval & hardware-accelerated MP4 muxing. Apache-2.0 / MIT, Reuse + WebCodecs, 0 MB extra.
+
+**Cost.** Host: StoryCut JSON timelines (KBs). User: 2 MB Silero VAD; byte-range HTTP reads avoid full downloads. Dev: 6–9 wk.
+
+**Implementation.** XState vaultScriptMachine: queryMoments → assembleEditList → snapVadBoundaries → preview → encodeMp4 | exportEdl. Optional Blackout pass hooks into the Canvas frame loop.
+
+**Builds on.** #3 Earmark, #5 One Space, #6 Who Said What.
+
+**Data honesty.** Timeline clips preserve exact source fileId + millisecond timestamps so reviewers can jump straight to unedited original context.
+
+**UI prototype.**
+
+![Vault Script prototype](images/local-ai-features/proto-17-vault-script.png)
+
+---
+
+### 18. Sentinel: Zero-knowledge encrypted search & vaults
+
+**Category / effort:** Complex · 6–10 wk. Minimum tier T1; ~0.7–1 GB VRAM; 0 MB (reuses #5, #9) first-run download. *Added 12 Dec 2026.*
+
+**Description.** For ultra-sensitive vaults ("Medical", "Legal", "Personal Keys"), Sentinel encrypts files AND derived artifacts (text chunks, embeddings, JSON records) before upload. Queries download compact encrypted int8 MRL-128 index shards into OPFS and run kNN + Witness (#9) purely in client RAM.
+
+**Use case.** A therapist or investigative journalist gets full semantic search and cited Q&A across synced devices while proving Stashly’s database cannot inspect files or search indexes.
+
+**Models.**
+
+- `onnx-community/embeddinggemma-2-ONNX (128-d int8 MRL)`: Ultra-compact 128 B/vector embeddings (~12.8 MB per 100k chunks). Apache-2.0, q4, Reuses #5.
+- Browser SubtleCrypto (AES-256-GCM + HKDF + Argon2id): Zero-knowledge shard & chunk encryption. Web Standard, Native, 0 MB.
+
+**Cost.** Host: opaque encrypted shard blobs on S3/Tigris (no plaintext pgvector rows). User: ~12.8 MB shard per 100k chunks. Dev: 6–10 wk.
+
+**Implementation.** Vault encryptionMode: "zero-knowledge". Append-only encrypted ShardLog synced via ETag cursors and compacted in background; SIMD/WebGPU scan decrypts shards in ephemeral RAM.
+
+**Builds on.** #1 Tripwire, #5 One Space, #9 Witness.
+
+**Data honesty.** Explicitly discloses trade-offs: server-side SQL facets are disabled in Sentinel vaults, and a lost recovery key permanently locks vault data.
+
+**UI prototype.**
+
+![Sentinel prototype](images/local-ai-features/proto-18-sentinel.png)
+
+---
+
+## MOONSHOT: frontier systems (3–5 months each)
+
+Added 12 Dec 2026. Both depend on most of the platform above and are research projects as much as features.
+
+### 19. Foundry: Personal idle-GPU retrieval & LoRA adapter
+
+**Category / effort:** Moonshot · 3–4 mo. Minimum tier T1; <50 MB (T1) / ~3 GB (T2+) VRAM; 0–400 MB first-run download. *Added 12 Dec 2026.*
+
+**Description.** Trains a lightweight personal adaptation layer strictly from your own local feedback signals: accepted Librarian (#12) moves, corrected Ledger (#7) cells, confirmed Kin (#11) links, and search clicks. Uses a <50 MB contrastive projection adapter on 4 GB T1 GPUs and rank-4 WebGPU LoRA on T2/T3.
+
+**Use case.** An architecture studio with decades of bespoke material codes and shorthand aliases sees internal queries like "Tamar facade pre-municipality" rank the exact CAD PDF first after two weeks.
+
+**Models.**
+
+- Tier A: Contrastive Linear/MLP Residual Adapter (256×256) + Lexicon: T1 4 GB compatible online metric learning over One Space vectors. Internal OSS, fp32 (WebGPU/WASM), <1 MB weights.
+- Tier B: Rank-4 LoRA on Qwen3-0.6B / EmbeddingGemma 2 (T2/T3): Gradient-checkpointed WebGPU/ORT Training delta (~8–20 MB). Apache-2.0 base, fp16/q4, ~400 MB base + 12 MB delta.
+
+**Cost.** Host: ~5–20 MB encrypted personal adapter blob. User: runs strictly idle + AC-plugged. Dev: 3–4 mo.
+
+**Implementation.** XState foundryMachine: collectFeedbackPairs → validateHoldout → trainEpoch(idleSlice) → evalBeforeAfter → promote | discard.
+
+**Builds on.** #5 One Space, #7 Ledger, #11 Kin, #12 Librarian.
+
+**Data honesty.** Every epoch is gated by MRR@10 evaluation on a held-out golden slice; AI Lab provides a "Compare Base vs Personalised" toggle and one-click adapter reset.
+
+**UI prototype.**
+
+![Foundry prototype](images/local-ai-features/proto-19-foundry.png)
+
+---
+
+### 20. Swarm: Peer-to-peer WebRTC compute & encrypted vault mesh
+
+**Category / effort:** Moonshot · 3–5 mo. Minimum tier T0; Host-tier dependent VRAM; 0 MB (shared runtime) first-run download. *Added 12 Dec 2026.*
+
+**Description.** Turns passive server deferral into live peer-to-peer GPU offload across two modes: (1) your phone streams encrypted chunks straight to your home desktop GPU for 4-second Witness (#9) or Blackout (#10) runs; (2) trusted small teams share Sentinel (#18) vaults where online members’ GPUs form a serverless private AI cluster.
+
+**Use case.** A lawyer in court on an iPad (T0) queries a 600-page encrypted case folder; her iPad connects via WebRTC to her office RTX workstation and gets cited bounding boxes in 4 seconds.
+
+**Models.**
+
+- PeerWorkerTransport (ai-queue.ts) + WebRTC DTLS + ECDH P-256: End-to-end encrypted remote execution of any registered AIFeature. Web Standards / OSS, Transport, 0 MB.
+
+**Cost.** Host: WebSocket signalling + optional TURN relay (carries ciphertext only; zero GPU cost). Dev: 3–5 mo.
+
+**Implementation.** Peers exchange signed TierManifest cards ({deviceTier, loadedModels, acPower}) so jobs route to whichever trusted node already holds the required weights warm in VRAM.
+
+**Builds on.** #5 One Space, #9 Witness, #14 Rosetta, #18 Sentinel.
+
+**Data honesty.** Every remote DerivedArtifact is signed by the computing peer’s key with {modelId, modelRev, inputHash} so recipients can verify provenance or spot-audit locally.
+
+**UI prototype.**
+
+![Swarm prototype](images/local-ai-features/proto-20-swarm.png)
 
 ---
 
