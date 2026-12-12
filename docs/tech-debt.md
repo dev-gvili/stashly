@@ -14,7 +14,9 @@
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
 - **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; items 10, 13 and 16 open and unblocked.
 
-**Status at 22 Nov 2026 (latest, item 46):** 92 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 open from the audit (13) · 2 new and open, both deferred by the owner (19, 57). Item 46 declined on numbers: at 100 concurrent uploads (114 real files, 733 s) each cookie expiry did 1 session lookup (8–10 ms), so a keep-alive timer would save almost nothing.
+**Status at 8 Dec 2026 (latest, items 103–109):** 95 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 open from the audit (13) · 4 new and open: 19 and 57 deferred by the owner, 107 waiting on a design proposal, 108 waiting on the owner's word. Item 103 closed 3 Dec: no measured replacement beat PaddleOCR with the 0.89 Tesseract fallback. Items 105–109 come from select-all (TASKS.md "Select-all, phase 3 onward"): its phase 1 on 23 Nov fixed three bugs the register missed, all measured on the throwaway database `stashly_p51` with 20,000 files: a permanent delete rewrote each folder once per deleted row, 45–57 s → 10.9 s (104, `4aad7c4`); trash wrote its Trash entries through the client, a first trash 6.9–8.6 → 4.4–4.5 s (105, `1dff641`); and more than 21,845 ids overflowed Postgres's parameter limit, so a 25,000-id restore or delete failed (106, `9a0f34f`). Phase 2 was reverted (`d85856d`); what comes next is item 108, and the throwaway database is item 109.
+
+**Status at 22 Nov 2026 (item 46):** 92 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 open from the audit (13) · 2 new and open, both deferred by the owner (19, 57). Item 46 declined on numbers: at 100 concurrent uploads (114 real files, 733 s) each cookie expiry did 1 session lookup (8–10 ms), so a keep-alive timer would save almost nothing.
 
 **Status at 22 Nov 2026 (items 94–102):** 92 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 2 declined (15, 44) · 1 open from the audit (13) · 3 new and open, all deferred by the owner (19, 46, 57). A check of the git history for 12–22 Nov found nine fixed bugs the register missed, all resolved: emptying a bucket deleted 10,066 rows before finding the bucket gone, and a lost bucket was never repaired (94, `b1b92f3`, `32eb7f3`); a resumed upload failed and pause kept sending (95, `0a9d9f2`), and nothing capped parts across files (96, `9643ba9`), both from the owner's report; every Images search answered 400 (97, `2128ebf`); untyped media was filed as unknown (98), trashed files sat in the viewer's arrows (99), raw SQL used local-time `NOW()` (100), NUL characters blocked indexing (101) and the embedding worker kept a failed model (102).
 
@@ -30,7 +32,7 @@
 
 **Re-audit (8 Oct):** 109 commits since the audit. Item 14 is now resolved: `935a923` deleted the legacy thumbnail hooks (1,389 lines). Item 10 has its first fix: the Filter toggles are no longer nested inside the trigger (`eaf71e4`). The re-scan also found **7 new items (18–24)**. The most urgent is item 18: `/api/quota` lets any signed-in user set their own storage limit. Item 19 is next: the Stripe webhook acknowledges every event and saves nothing.
 
-**104 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov; 1 added 2 Dec: 103 from the owner; 1 added 8 Dec: 104 from TASKS.md and the select-all phase 1 evidence) · categories: Code 65, Architecture 26, Infrastructure 4, Test 6, Documentation 2, Dependency 1
+**109 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov; 1 added 2 Dec: 103 from the owner; 1 added 8 Dec: 104 from TASKS.md and the select-all phase 1 evidence) · categories: Code 65, Architecture 26, Infrastructure 4, Test 6, Documentation 2, Dependency 1
 
 **Status at 12 Nov 2026 (item 68):** 79 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 2 declined (15, 44) · 2 open from the audit (12, 13) · 6 new and open (19, 46, 57, 59, 84, 93; 19, 46 and 57 deferred by the owner). Item 68 resolved (`b2d3375`): a copy runs in 26 statements whatever its size, and the destination's ancestors are written once, in id order. 1,000 files 5.09 s → 0.35 s, 5,000 files 37.5 s → 1.8 s; the largest copy inside the 5 s timeout went from about 950 files to about 10,000.
 
@@ -148,7 +150,7 @@
 
 ### What's left, in priority order
 
-*Updated 19 Nov (items 31–44 added 25 Oct, 45–57 on 30–31 Oct, 58–63 on 31 Oct–1 Nov, 64–77 on 1–8 Nov, 78–81 on 9 Nov, 82–93 on 12 Nov). Listed in the order items were added; new items are marked **new**.*
+*Updated 8 Dec (items 31–44 added 25 Oct, 45–57 on 30–31 Oct, 58–63 on 31 Oct–1 Nov, 64–77 on 1–8 Nov, 78–81 on 9 Nov, 82–93 on 12 Nov, 94–102 on 22 Nov, 103 on 2 Dec, 104–109 on 8 Dec). Listed in the order items were added; new items are marked **new**.*
 
 | # | Item | Score | What remains | Blocked on |
 |---|------|-------|--------------|------------|
@@ -244,7 +246,12 @@
 | 100 | ~~Raw SQL compares and stamps `timestamp` columns in local time~~ | 20 | Resolved 2026-11-16 (`773b3d6`, `9ac4296`): share expiry and chunk stamps use UTC now; tests. No sweep of the other `NOW()` sites | — |
 | 101 | ~~A NUL character in extracted text stops a file being indexed~~ | 20 | Resolved 2026-11-12 (`11a8aeb`): NULs stripped at the three entry points; tests | — |
 | 102 | ~~The embedding worker keeps a failed model load and a lost device~~ | 20 | Resolved 2026-11-15 (`fa2e0e2`): model in `createModelCache`; 3 of 6 new cases red first | — |
-| 103 | OCR picks its fallback engine by recognizer confidence, not by language | 16 | Open: needs a language-detection model to route pages | — |
+| 103 | OCR picks its fallback engine by recognizer confidence, not by language | 16 | Closed 2026-12-03 after measuring: no replacement beat PaddleOCR with the 0.89 fallback; a Hebrew line on an otherwise English page is still missed | — |
+| 105 | ~~A permanent delete rewrites each folder once per deleted row~~ | 20 | Resolved 2026-11-23 (`4aad7c4`): a statement-level delete rollup writes each folder once; 20,000 files 45–57 → 10.9 s | — |
+| 106 | ~~Trash writes its Trash entries through the client~~ | 15 | Resolved 2026-11-23 (`1dff641`): two `INSERT … SELECT`; a first trash of 20,000 items 6.9–8.6 → 4.4–4.5 s | — |
+| 107 | ~~A list of more than 21,845 ids overflows Postgres's parameter limit~~ | 25 | Resolved 2026-11-23 (`9a0f34f`): id lists are one `text[]` parameter; a 25,000-id restore and delete finish | — |
+| 108 | **new** Select-all has no design past phase 1 | 9 | A simple design, no scope layer, proposed before any code; caps, add-to-collection and the chevron icon to settle | Owner: the proposal |
+| 109 | **new** The throwaway database `stashly_p51` is still on the dev server | 10 | Drop it | The owner's word (a DB mutation) |
 
 Items marked *TASKS.md* are already root-caused in your backlog; this register scores them alongside new findings so they can be sequenced together.
 
@@ -354,7 +361,12 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 100 | ~~Raw SQL compares and stamps `timestamp` columns in local time~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 16 Nov |
 | 101 | ~~A NUL character in extracted text stops a file being indexed~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 12 Nov |
 | 102 | ~~The embedding worker keeps a failed model load and a lost device~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 15 Nov |
-| 103 | OCR picks its fallback engine by recognizer confidence, not by language | Architecture | 2 | 2 | 2 | **16** (Low) | 1–2 days | Open |
+| 103 | OCR picks its fallback engine by recognizer confidence, not by language | Architecture | 2 | 2 | 2 | **16** (Low) | 1–2 days | Closed 3 Dec |
+| 105 | ~~A permanent delete rewrites each folder once per deleted row~~ | Architecture | 3 | 2 | 2 | **20** (Medium) | 0.5 day | Resolved 23 Nov |
+| 106 | ~~Trash writes its Trash entries through the client~~ | Code | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 23 Nov |
+| 107 | ~~A list of more than 21,845 ids overflows Postgres's parameter limit~~ | Code | 3 | 2 | 1 | **25** (High) | 1 h | Resolved 23 Nov |
+| 108 | Select-all has no design past phase 1 | Architecture | 2 | 1 | 3 | **9** (Low) | not estimated | New 24 Nov |
+| 109 | The throwaway database `stashly_p51` is still on the dev server | Infrastructure | 1 | 1 | 1 | **10** (Low) | 5 min | New 24 Nov |
 
 ## Details
 
@@ -1209,7 +1221,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
   - **Cause 2, restore's `Orphaned` step:** once autovacuum had analysed the table with nothing in trash, the planner chose a nested loop against `"Changed"`: 12,501,236 comparisons for 5,000 files. That is why restore swung between 2.6 and 24 s at 20,000 files.
   - **Fix:** migration `20261106210000_status_change_rollup`. A statement-level `item_status_change` trigger sums what the statement changed per parent and writes each folder once through `stashly_apply_folder_deltas()`, the rollup's walk, now shared. The row triggers leave a pure status change alone. Its query pairs the transition tables with `GROUP BY`: a first version joined them, and plpgsql's cached plan then ran a second 20,000-file trash for 140 s. It leaves at once when another trigger fires it, so an upload's ancestor writes skip its query. `Orphaned` uses `GROUP BY` and an array. No change to the rollup's behaviour, the routes or the app code beyond that one statement.
   - **Measured after,** with the statistics that gave the bad plan forced, 3 rounds each: restore 5,000 / 20,000 / 50,000 files 0.56 / 2.7–3.2 / 7.1–8.6 s, trash 0.55–0.68 / 2.3–3.2 / 6.6–6.9 s; with 32 uploaders, restore of 20,000 2.6–3.3 s (flat and nested), other users' oldest delta 267–340 ms (quiet: 319–370), 0 rollup timeouts, every total exact. Upload statement, alternating the trigger off and on: idle +3.5% (depth 3) and +4.2% (depth 8); busy throughput within noise (identical rounds ranged 865–2,983 files/s), not proven either way. Real `app/` uploads (697 files) on the dev server before and after: totals exact; trash 574–643 → 132–140 ms, restore 868–891 → 119–140 ms, but upload time also fell 183–201 → 51–53 s, which the fix doesn't touch, so those runs show the environment changed and only bound the regression.
-  - **Still open:** permanent delete is close to linear but long (20,000 files 13.0 s) and still holds ancestors; any long lock still stalls the database-wide rollup; an upload committing while its folder is being trashed stays live inside the trashed folder (seen in an after run, present before this change under Read Committed; item 66, resolved 7 Nov); `recursiveCopy` not measured.
+  - **Still open:** permanent delete is close to linear but long (20,000 files 13.0 s) and still holds ancestors (item 105, resolved 23 Nov); any long lock still stalls the database-wide rollup; an upload committing while its folder is being trashed stays live inside the trashed folder (seen in an after run, present before this change under Read Committed; item 66, resolved 7 Nov); `recursiveCopy` not measured.
   - **2026-11-12:** the status trigger's lock order deadlocks against the size cascade and against the rollup, both reproduced: item 93.
 
 ### 52. The main thread is saturated for the whole upload
@@ -1770,6 +1782,53 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
   - `move_items`, `move_item` and `rename_item` answered a refusal with 200 `{ success: false }`. They now answer with the real status (`85417f5`, `60efb6f`).
 - **Fix:** phase 2, a server-side selection scope (`61429e2`), was reverted the same day as over-built (`d85856d`): it wrapped what the three loaders already write inline, and nothing called it. The next step is a simple design with no scope layer and no wrappers over the loaders, proposed to the owner before any code. Open questions: the caps (10,000 roots, 200 per page), add-to-collection for a select-all, the chevron icon.
 - **Status 2026-12-08: open**, waiting on that proposal. The five phase-1 fixes are on `main`. Leftover: drop `stashly_p51` (TASKS.md), a database change that waits for the owner's word.
+### 105. A permanent delete rewrites each folder once per deleted row
+
+*Architecture debt · Impact 3 · Risk 2 · Effort 2 → **20** · est. 0.5 day · source: select-all phase 1 (TASKS.md "Select-all, phase 3 onward"), 23 Nov; recorded here 8 Dec*
+
+- **Evidence:** the per-row DELETE triggers (`item_size_decrement`, `item_child_count_delete`) rewrote the parent folder once per deleted row, and each rewrite of the same row in one transaction costs more than the last. That is item 51's cause; item 51 fixed it for trash and restore, and its "still open" line left permanent delete at 13.0 s for 20,000 files. Deleting 20,000 files from one folder on the throwaway database `stashly_p51`: 50.9 s, of which `update_size` 32.7 s and `update_child_count` 6.0 s, 60,000 calls each (`.claude/evidence/select-all-p1/fns2-20000.json`, local). A real select-all makes deletes that size reachable.
+- **Fix:** a statement-level `item_delete_rollup` trigger sums the deleted rows per surviving parent and calls `stashly_apply_folder_deltas()`, the walk the status-change trigger and the size rollup share (each folder once, `Folder` before `Item`, ancestors deepest first). Rows whose parent went in the same delete are dropped with `GROUP BY` and `bool_or`, never a join (item 51's plan trap).
+- **Status 2026-11-23: resolved** (`4aad7c4`; the schema doc in `b874fb9`). Same database, 20,000 files: delete 45–57 s across runs → 10.9 s, the new trigger 79 ms in one call (`delrollup-20000.json`). After a 1-row delete cached the plan on the same connection, a 20,300-row delete took 5.8 s. Every folder matched `recount_folder_sizes` after live, trashed, mixed bulk and cascade deletes. Test: `item-size-trigger` "a bulk delete keeps sizes and child counts equal to a recount". The rest of the 10.9 s is the foreign-key cascades and `deleteFromTrash`'s S3-key read, not touched here.
+
+### 106. Trash writes its Trash entries through the client
+
+*Code debt · Impact 2 · Risk 1 · Effort 1 → **15** · est. 1 h · source: select-all phase 1, 23 Nov; recorded here 8 Dec*
+
+- **Evidence:** `recordDirectlyTrashed` read every trashed id back with `findMany`, then wrote one `TrashItem` per id with `createMany`: 3.2–3.6 s of a 6.5–7 s trash of 20,000 items.
+- **Fix:** two `INSERT … SELECT` statements in the trash's transaction: the drive's `Trash` row first (`ON CONFLICT DO NOTHING`), then the entries (`ON CONFLICT ("itemId") DO NOTHING`, so an entry trashed again keeps its `trashedAt`). Two statements, not one, so a `Trash` row another trash creates meanwhile is visible to the second; one statement's snapshot would miss it.
+- **Status 2026-11-23: resolved** (`1dff641`). `stashly_p51`, 20,000 items: the step 3.2–3.6 → 1.1–1.2 s; a first trash 6.9–8.6 s across the earlier runs → 4.4–4.5 s (`.claude/evidence/select-all-p1/trashentries1-20000.json`, `trashentries2-20000.json`, local). `trash-roots` also checks the entry and `Trash` id shapes; its UTC, `trashedById` and keep-`trashedAt` tests cover the rest.
+
+### 107. A list of more than 21,845 ids overflows Postgres's parameter limit
+
+*Code debt · Impact 3 · Risk 2 · Effort 1 → **25** · est. 1 h · source: select-all phase 1, 23 Nov; recorded here 8 Dec*
+
+- **Evidence:** trash, restore and permanent delete spliced one bind parameter per id per use (`IN (${Prisma.join(ids)})`), up to three uses per statement, and Postgres takes at most 65,535 parameters. At 25,000 ids restore and delete failed with `08P01` "bind message has 9464 parameter formats but 0 parameters" (`.claude/evidence/select-all-p1/before-25000.json`, local). `lockSubtreeFolders` and `addItemsToCollection` had the same pattern.
+- **Fix:** `= ANY(${ids}::text[])`: one parameter at any size.
+- **Status 2026-11-23: resolved** (`9a0f34f`). `stashly_p51`, N files as roots, ms:
+
+  |  | trash | restore | delete |
+  |---|---|---|---|
+  | 5,000 | 1,726 → 1,948 | 1,100 → 1,049 | 5,411 → 5,940 |
+  | 20,000 | 8,617 → 7,987 | 4,932 → 4,203 | 50,898 → 45,684 / 57,225 |
+  | 25,000 | 9,542 → 9,752 | failed → 5,418 | failed → 65,957 |
+
+  Trash and restore are within run-to-run noise; delete spans 45–57 s on both sides (item 105 then took it to 10.9 s). Test: `item-trash-access` "a selection larger than the parameter limit" (22,000 ids, red with `08P01` on the old SQL).
+
+### 108. Select-all has no design past phase 1
+
+*Architecture debt · Impact 2 · Risk 1 · Effort 3 → **9** · est. not estimated (depends on the proposal) · source: TASKS.md "Select-all, phase 3 onward", 24 Nov; recorded here 8 Dec*
+
+- **Evidence:** phase 1 (23 Nov) made the server paths safe at select-all sizes (items 105–107). Phase 2, a server-side selection layer (`selection-actions.ts`, selection schemas, `count_selection`; `61429e2`), was reverted the same day (`d85856d`) as over-built: it wrapped code the folder, All files and Trash loaders already wrote inline, behind a scope object, and `resolveSelection` and `count_selection` had no production caller. The fixes in their own commits stayed: items 105–107, write access for rename (`62e5c6a`) and the real error statuses (`85417f5`, `60efb6f`).
+- **Fix:** a simple design with no scope layer and no wrappers over existing loader or action code, proposed to the owner before any code. Open questions for the proposal: the caps (10,000 / 200), add-to-collection for a select-all, the chevron icon.
+- **Status 2026-12-08: open**, waiting on that proposal. TASKS.md names a handoff, `handoff-stashly-select-all.md` (untracked); it isn't at the repo root or in `docs/` on 8 Dec.
+
+### 109. The throwaway database `stashly_p51` is still on the dev server
+
+*Infrastructure debt · Impact 1 · Risk 1 · Effort 1 → **10** · est. 5 min · source: TASKS.md, 24 Nov; recorded here 8 Dec*
+
+- **Evidence:** the select-all phase work ran its benches on a local throwaway database, `stashly_p51` (the bench scripts refuse any other database). It isn't needed after the revert.
+- **Fix:** `DROP DATABASE stashly_p51` on the local Postgres.
+- **Status 2026-12-08: open.** A database mutation, so it waits for the owner's word (CLAUDE.md). Whether it still exists was not checked on 8 Dec.
 
 ## Changes since the audit
 
@@ -1922,6 +1981,10 @@ These commits touched a register item, oldest first. Commits that don't touch an
 | 2026-11-23 | `62e5c6a` | 104 | Rename requires write access on the item. Test. |
 | 2026-11-23 | `85417f5`, `60efb6f` | 104 | Refused move and rename answer their real status, not 200. Test. |
 | 2026-11-23 | `61429e2`, `d85856d` | 104 | Server-side selection scope added and reverted the same day as over-built. |
+| 2026-11-23 | `9a0f34f` | 107 | Id lists go to Postgres as one `text[]` parameter; a 25,000-id restore and delete finish. Test with 22,000 ids, red first. |
+| 2026-11-23 | `4aad7c4`, `b874fb9` | 105 | A statement-level delete rollup writes each folder once; deleting 20,000 files 45–57 → 10.9 s. Recount test. |
+| 2026-11-23 | `1dff641` | 106 | Trash entries written with two `INSERT … SELECT`; a first trash of 20,000 items 6.9–8.6 → 4.4–4.5 s. |
+| 2026-12-03 | `19589ff` | 103 | Closed after measuring: Paddle, then Tesseract below 0.89 with Paddle's confident lines merged in, kept. |
 
 ## Phased remediation plan
 
