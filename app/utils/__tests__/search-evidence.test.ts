@@ -13,7 +13,11 @@ import {
   fileLineOf,
   landingFromParams,
   landingWordEnd,
+  parseLinkedTime,
+  linkedSeekTarget,
   passageLinkSearch,
+  soundLinkSearch,
+  soundMarkers,
   toEvidenceSnippet,
   toHitStops,
   tokenizeQuery,
@@ -300,5 +304,62 @@ describe('MATCH_KIND_ORDER', () => {
     const notes = MATCH_KIND_ORDER.map((kind) => MATCH_KIND_NOTE[kind])
     expect(new Set(labels).size).toBe(MATCH_KIND_ORDER.length)
     expect(new Set(notes).size).toBe(MATCH_KIND_ORDER.length)
+  })
+})
+
+describe('soundLinkSearch / parseLinkedTime', () => {
+  it('round-trips a moment start through the link', () => {
+    for (const t of [0, 20, 7.5, 3600]) {
+      const params = new URLSearchParams(soundLinkSearch(t))
+      expect(parseLinkedTime(params.get('t'))).toBe(t)
+    }
+  })
+
+  it('never links before the start of the track', () => {
+    expect(soundLinkSearch(-2)).toBe('t=0')
+  })
+
+  it.each([null, '', ' ', '-3', 'abc', 'Infinity', 'NaN'])('reads %j as no time', (raw) => {
+    expect(parseLinkedTime(raw)).toBeNull()
+  })
+})
+
+describe('linkedSeekTarget', () => {
+  it('seeks to the linked time inside the track', () => {
+    expect(linkedSeekTarget(20, 40)).toBe(20)
+  })
+
+  it('stops at the end of a track shorter than the link', () => {
+    expect(linkedSeekTarget(90, 40)).toBe(40)
+  })
+
+  // Before metadata arrives, `duration` is NaN; a live stream reports Infinity.
+  it.each([Number.NaN, Number.POSITIVE_INFINITY])(
+    'keeps the linked time while the length is %s',
+    (duration) => {
+      expect(linkedSeekTarget(20, duration)).toBe(20)
+    }
+  )
+})
+
+describe('soundMarkers', () => {
+  const moment = (tStart: number, tEnd: number, score = 0.3) => ({ tStart, tEnd, score })
+
+  it('places each moment as a share of the indexed length', () => {
+    expect(soundMarkers([moment(20, 30), moment(0, 10, 0.2)], 40)).toEqual([
+      { tStart: 20, tEnd: 30, score: 0.3, left: 50, width: 25 },
+      { tStart: 0, tEnd: 10, score: 0.2, left: 0, width: 25 },
+    ])
+  })
+
+  it('clamps a moment that runs past the end of the track', () => {
+    const [marker] = soundMarkers([moment(35, 45)], 40)
+    expect(marker!.left).toBe(87.5)
+    expect(marker!.left + marker!.width).toBe(100)
+  })
+
+  it('places nothing on a track with no length', () => {
+    expect(soundMarkers([moment(0, 10)], 0)).toEqual([])
+    expect(soundMarkers([moment(0, 10)], Number.NaN)).toEqual([])
   })
 })

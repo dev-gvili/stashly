@@ -8,8 +8,11 @@
  * words of a sound search. The server only stores and compares them.
  * `vector` is an Unsupported column, so writes and reads are raw SQL.
  */
+import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { assertItemAccess } from '@/services/permission-actions'
+import { searchResultSelect } from '@/services/search-actions'
+import { signThumbnails } from '@/services/thumbnail-actions'
 import { track } from '@/services/vinktar'
 import type { SoundMatch } from '@/types/stash.types'
 import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
@@ -190,7 +193,7 @@ export async function searchSounds(
 
   // Rows arrive nearest first, so a file's first row is its best moment and
   // files come out in order of their best moment.
-  const byItem = new Map<string, SoundMatch>()
+  const byItem = new Map<string, Omit<SoundMatch, 'item' | 'indexedSeconds'>>()
   for (const row of rows) {
     const score = 1 - row.distance
     let match = byItem.get(row.itemId)
@@ -202,7 +205,33 @@ export async function searchSounds(
       match.moments.push({ tStart: row.tStart, tEnd: row.tEnd, score })
     }
   }
-  const items = [...byItem.values()].slice(0, take)
+  const best = [...byItem.values()].slice(0, take)
+
+  // The result cards are the search page's cards, so each file comes with the
+  // same item shape and signed thumbnails `searchItemsHybrid` returns. Read
+  // with the same owner and status filter: an item trashed between the two
+  // queries drops out rather than showing.
+  const found = await prisma.item.findMany({
+    where: { id: { in: best.map((match) => match.itemId) }, ownerId, status: 'normal' },
+    select: searchResultSelect,
+  })
+  const byId = new Map((await signThumbnails(found)).map((item) => [item.id, item]))
+  // How far each file's index reaches, so the card can place its moments on
+  // the sound track. Read from the moments themselves rather than the media
+  // facets: it is exactly the stretch that was indexed.
+  const spans = found.length
+    ? await prisma.$queryRaw<{ itemId: string; seconds: number }[]>`
+        SELECT "itemId", max("tEnd") AS "seconds"
+        FROM "AudioMoment"
+        WHERE "itemId" IN (${Prisma.join(found.map((item) => item.id))})
+        GROUP BY "itemId"
+      `
+    : []
+  const seconds = new Map(spans.map((row) => [row.itemId, row.seconds]))
+  const items = best.flatMap((match) => {
+    const item = byId.get(match.itemId)
+    return item ? [{ ...match, indexedSeconds: seconds.get(match.itemId) ?? 0, item }] : []
+  })
 
   track(
     'sound_search_ran',

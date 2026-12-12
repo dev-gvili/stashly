@@ -5,6 +5,7 @@ import {
   saveAudioMoments,
   searchSounds,
 } from '@/services/earmark-actions'
+import { soundSearchRouteOutput } from '@/schemas/api.schemas'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import {
   EARMARK_MAX_MOMENTS_PER_SAVE,
@@ -385,6 +386,32 @@ describe('searchSounds', () => {
     })
     expect(names.map((n) => n.name)).not.toContain('their-thunder.wav')
     expect(names.map((n) => n.name)).not.toContain('trashed-thunder.wav')
+  })
+
+  it('brings each file as the search card shows it', async () => {
+    const { items } = await searchSounds(ownerId, { vector: query })
+    const thunder = items.find((m) => m.itemId === best)!
+    expect(thunder.item).toMatchObject({
+      id: best,
+      name: 'thunder.wav',
+      ownerId,
+      status: 'normal',
+    })
+    // Its last moment starts at 30 s; moments are 10 s long.
+    expect(thunder.indexedSeconds).toBe(40)
+    expect(Array.isArray(thunder.item.thumbnails)).toBe(true)
+    expect(thunder.item).toHaveProperty('favorites')
+    expect(thunder.item).toHaveProperty('parent')
+  })
+
+  it('serializes as JSON once the route output schema has run', async () => {
+    const found = await searchSounds(ownerId, { vector: query })
+    // Item sizes are BigInt; the resource route answers with Response.json().
+    expect(() => JSON.stringify(found)).toThrow(/BigInt/)
+    const sent = JSON.parse(JSON.stringify(soundSearchRouteOutput.parse(found)))
+    const thunder = sent.items.find((m: { itemId: string }) => m.itemId === best)
+    expect(thunder.item.size).toBeTypeOf('number')
+    expect(thunder.moments).toHaveLength(3)
   })
 
   it('stops at take files', async () => {

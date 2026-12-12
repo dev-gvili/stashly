@@ -20,6 +20,7 @@ import { getHitPassages, getSearchIndexStats, searchItemsHybrid } from '@/servic
 import {
   searchApiRouteInput,
   searchApiRouteOutput,
+  soundSearchRouteOutput,
   searchApiRouteQuery,
   searchHitPassagesQuery,
   searchScope,
@@ -147,7 +148,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       return data({ error: 'Malformed query embedding' }, { status: 400 })
     }
     try {
-      return data(await searchSounds(session.user.id, { vector: soundVector, take: input.take }))
+      const found = await searchSounds(session.user.id, { vector: soundVector, take: input.take })
+      return data(soundSearchRouteOutput.parse(found))
     } catch (e) {
       const err = toErrorInfo(e)
       return data({ error: err.message ?? 'Sound search failed' }, { status: err.status ?? 500 })

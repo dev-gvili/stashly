@@ -470,6 +470,10 @@ export type SoundMatch = {
   /** The best moment's score. */
   score: number
   moments: SoundMoment[]
+  /** Seconds into the sound track the index reaches: the end of the file's last moment. */
+  indexedSeconds: number
+  /** The file, shaped and signed as a search result card needs it. */
+  item: StashItem
 }
 
 /**

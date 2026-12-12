@@ -13,7 +13,9 @@ import {
   clampTake,
   formatSearchScope,
   isSearchableQuery,
+  needsTranslation,
   normalizeQuery,
+  parseSoundQuery,
   parseSearchScope,
   reciprocalRankFusion,
   shouldEmbedQuery,
@@ -398,5 +400,38 @@ describe('hitPassageWindow', () => {
   it('reports a 1-based line only when the body has lines', () => {
     expect(hitPassageWindow(['one', 'two', 'three HIT'].join(String.fromCharCode(10)), 14).lineNum).toBe(3)
     expect(hitPassageWindow('no lines HIT', 9).lineNum).toBeNull()
+  })
+})
+
+describe('parseSoundQuery', () => {
+  it.each([
+    ['sound: dog barking', 'dog barking'],
+    ['Sound:rain', 'rain'],
+    ['SOUND:   church  bells ', 'church bells'],
+    ['צליל: גשם על החלון', 'גשם על החלון'],
+    ['צליל:כלב נובח', 'כלב נובח'],
+    ['sound:', ''],
+    ['  sound:  ', ''],
+  ])('reads %j as a sound search for %j', (raw, words) => {
+    expect(parseSoundQuery(raw)).toBe(words)
+  })
+
+  it.each(['soundtrack.mp3', 'rain sound:', 'sounds: rain', 'dog barking', ''])(
+    'leaves %j an ordinary search',
+    (raw) => {
+      expect(parseSoundQuery(raw)).toBeNull()
+    }
+  )
+})
+
+describe('needsTranslation', () => {
+  it('sends a query with Hebrew letters to the translator', () => {
+    expect(needsTranslation('גשם')).toBe(true)
+    expect(needsTranslation('rain on the גג')).toBe(true)
+  })
+
+  it('leaves English, digits and other scripts alone', () => {
+    expect(needsTranslation('dog barking 2')).toBe(false)
+    expect(needsTranslation('пёс лает')).toBe(false)
   })
 })

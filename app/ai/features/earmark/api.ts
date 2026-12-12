@@ -2,6 +2,7 @@
  * Earmark's calls to the server, from the browser. Plain `fetch`, never a
  * fetcher, so the page's loaders don't re-run while a file is indexed.
  */
+import type { SoundMatch } from '@/types/stash.types'
 import { retryAsync, SERVER_WRITE_RETRY } from '../../retry'
 
 /** A server answer that retrying won't change: a 4xx. */
@@ -126,4 +127,32 @@ export async function storedFileUrl(
     },
     { ...SERVER_WRITE_RETRY, signal, shouldRetry: retryUnlessRefused }
   )
+}
+
+/** Files a sound search shows at most. */
+export const SOUND_SEARCH_TAKE = 20
+
+/**
+ * POST /api/search/items `sound_search`: the files whose sound is closest to a
+ * CLAP text vector. Only the vector leaves the browser, never the words. Not
+ * retried: a search is replaced by the next one typed.
+ *
+ * @throws {EarmarkRequestError} When the server refuses or fails the search.
+ */
+export async function requestSoundSearch(
+  vector: Float32Array,
+  signal?: AbortSignal
+): Promise<SoundMatch[]> {
+  const body = new FormData()
+  body.append('intent', 'sound_search')
+  body.append('vector', JSON.stringify(Array.from(vector, shortFloat32)))
+  body.append('take', String(SOUND_SEARCH_TAKE))
+  const res = await fetch('/api/search/items', { method: 'POST', body, signal })
+  const data = (await res.json().catch(() => null)) as {
+    items?: SoundMatch[]
+    error?: string
+  } | null
+  if (!res.ok || !data?.items)
+    throw new EarmarkRequestError(data?.error ?? `sound search failed: ${res.status}`, res.status)
+  return data.items
 }

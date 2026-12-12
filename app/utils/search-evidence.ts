@@ -298,3 +298,72 @@ export const SEARCH_MODE_META: Record<
     hint: 'Meaning · vector embeddings · multilingual',
   },
 }
+
+/** Query parameter the audio and video stages read to open at a moment: seconds into the track. */
+export const TIME_PARAM = 't'
+
+/**
+ * The link query that opens a sound search moment where it starts.
+ *
+ * @example
+ * soundLinkSearch(20)   // → 't=20'
+ * soundLinkSearch(7.5)  // → 't=7.5'
+ */
+export function soundLinkSearch(tStart: number): string {
+  return new URLSearchParams({ [TIME_PARAM]: String(Math.max(0, tStart)) }).toString()
+}
+
+/**
+ * Seconds from a `?t=` value, or null for none or one that isn't a number of
+ * seconds from the start.
+ *
+ * @example
+ * parseLinkedTime('20')   // 20
+ * parseLinkedTime('-3')   // null
+ * parseLinkedTime('abc')  // null
+ */
+export function parseLinkedTime(raw: string | null): number | null {
+  if (raw == null || raw.trim() === '') return null
+  const seconds = Number(raw)
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : null
+}
+
+/**
+ * Where a linked time puts the playhead: the time itself, but never past the
+ * end of a track whose length the browser knows yet.
+ */
+export function linkedSeekTarget(seconds: number, duration: number): number {
+  return Number.isFinite(duration) && duration >= 0
+    ? Math.min(seconds, duration)
+    : seconds
+}
+
+/** Where a moment sits on a card's sound track, in percent of the indexed length. */
+export interface SoundMarker {
+  tStart: number
+  tEnd: number
+  score: number
+  left: number
+  width: number
+}
+
+/**
+ * Places a file's matched moments on a track as long as its index. Clamped to
+ * the track, so a moment can never draw past either end; a track with no
+ * length (nothing indexed) places nothing rather than inventing one.
+ *
+ * @example
+ * soundMarkers([{ tStart: 20, tEnd: 30, score: 0.3 }], 40)
+ * // → [{ tStart: 20, tEnd: 30, score: 0.3, left: 50, width: 25 }]
+ */
+export function soundMarkers(
+  moments: readonly { tStart: number; tEnd: number; score: number }[],
+  indexedSeconds: number
+): SoundMarker[] {
+  if (!(indexedSeconds > 0)) return []
+  const percent = (t: number) => (Math.min(Math.max(t, 0), indexedSeconds) / indexedSeconds) * 100
+  return moments.map(({ tStart, tEnd, score }) => {
+    const left = percent(tStart)
+    return { tStart, tEnd, score, left, width: Math.max(percent(tEnd) - left, 0) }
+  })
+}

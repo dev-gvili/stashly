@@ -479,3 +479,41 @@ export function toVectorLiteral(
   }
   return `[${vector.join(',')}]`
 }
+
+/**
+ * What turns a search into a sound search (Earmark): the English word or its
+ * Hebrew one, then a colon. Matched at the start of the query only, without
+ * regard to case, so "sound: rain" and "Sound:rain" both search sounds.
+ */
+export const SOUND_QUERY_PREFIXES = ['sound:', 'צליל:'] as const
+
+/**
+ * The words of a sound search, or `null` for an ordinary search. An empty
+ * string is a sound search with nothing typed after the prefix yet.
+ *
+ * @example
+ * parseSoundQuery('sound: dog barking') // 'dog barking'
+ * parseSoundQuery('Sound:rain')         // 'rain'
+ * parseSoundQuery('צליל: גשם')          // 'גשם'
+ * parseSoundQuery('sound:')             // ''
+ * parseSoundQuery('soundtrack.mp3')     // null
+ */
+export function parseSoundQuery(raw: string): string | null {
+  const query = normalizeQuery(raw)
+  const lower = query.toLowerCase()
+  const prefix = SOUND_QUERY_PREFIXES.find((p) => lower.startsWith(p))
+  return prefix === undefined ? null : query.slice(prefix.length).trim()
+}
+
+/**
+ * Whether a sound search's words need translating before CLAP reads them. CLAP's
+ * text side reads only English; a query with any Hebrew letter goes through the
+ * Hebrew-to-English translator first.
+ *
+ * @example
+ * needsTranslation('גשם על החלון') // true
+ * needsTranslation('rain')          // false
+ */
+export function needsTranslation(text: string): boolean {
+  return /\p{Script=Hebrew}/u.test(text)
+}

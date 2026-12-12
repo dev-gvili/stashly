@@ -1372,6 +1372,34 @@ export const searchApiRouteOutput = z
   })
   .loose()
 
+/**
+ * Earmark's sound search answer (`searchSounds`), shaped for `Response.json()`
+ * like {@link searchApiRouteOutput}: each match carries the search card's item,
+ * whose sizes are `BigInt` at every level of its ancestor chain.
+ */
+export const soundSearchRouteOutput = z.object({
+  items: z.array(
+    z.object({
+      itemId: z.string(),
+      score: z.number(),
+      moments: z.array(z.object({ tStart: z.number(), tEnd: z.number(), score: z.number() })),
+      indexedSeconds: z.number(),
+      item: z
+        .object({
+          ...serializableSizes,
+          parent: z
+            .object({
+              ...serializableSizes,
+              parent: z.object(serializableSizes).loose().nullish(),
+            })
+            .loose()
+            .nullish(),
+        })
+        .loose(),
+    })
+  ),
+})
+
 // ====================================================== //
 // ============ Source Types (cross-file) Route ========= //
 // ====================================================== //
