@@ -1,7 +1,7 @@
 # Audio fixtures
 
 Real recordings for the Earmark audio reader tests (`audio-demux.test.ts`,
-`audio-pcm.test.ts`). They are short so the repo stays small, and together
+`audio-pcm.test.ts`, `audio-demux-av.test.ts`). They are short so the repo stays small, and together
 they cover every container and sample format the reader claims to handle.
 
 ## Source and licence
@@ -30,6 +30,34 @@ resampling with ffmpeg 7, listed below.
 | `applause-11k-mono.flac`    | `ffmpeg -i $S/applause.wav -c:a flac`                                                                 | native FLAC                           |
 | `glasses-44k-stereo.oga`    | `ffmpeg -i $S/glasses.wav -ar 44100 -ac 2 -c:a flac`                                                  | Ogg FLAC (STREAMINFO total samples 0) |
 | `cow-11k-to-48k-soxr.wav`   | `ffmpeg -i cow-11k-mono-u8.wav -t 0.8 -af aresample=48000:resampler=soxr:precision=28 -c:a pcm_s16le` | resampler reference                   |
+
+### Video and audio containers (`audio-demux-av.test.ts`)
+
+`V` is a 64×36 test-pattern video: `-f lavfi -i testsrc2=size=64x36:rate=5`
+with `-c:v libx264 -preset ultrafast -crf 40 -pix_fmt yuv420p -g 5` (the
+WebM uses `-c:v libvpx -b:v 20k`). Each command also takes `-shortest
+-map 0:v -map 1:a` when it has video.
+
+| Fixture                          | From                                                                                                 | Covers                                          |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `gong-h264-aac.mp4`              | `ffmpeg $V -i $S/gong.wav … -c:a aac -b:a 48k -ac 2 -ar 44100 -movflags +faststart`                  | MP4, moov first, AAC with priming               |
+| `applause-h264-aac-moov-end.mov` | `ffmpeg $V -i $S/applause.wav … -c:a aac -b:a 32k -f mov`                                            | QuickTime, moov at the end                      |
+| `train-h264-aac-fragmented.mp4`  | `ffmpeg $V -i $S/train.wav … -c:a aac -b:a 32k -movflags frag_keyframe+empty_moov+default_base_moof` | fragmented MP4 (moof/trun)                      |
+| `gong-opus.mp4`                  | `ffmpeg -i $S/gong.wav -c:a libopus -b:a 32k`                                                        | Opus in MP4 (dOps)                              |
+| `glasses-flac.mp4`               | `ffmpeg -i $S/glasses.wav -c:a flac`                                                                 | FLAC in MP4 (dfLa)                              |
+| `applause-mp3.mp4`               | `ffmpeg -i $S/applause.wav -ar 22050 -c:a libmp3lame -b:a 32k`                                       | MP3 in MP4                                      |
+| `horse-alac.m4a`                 | `ffmpeg -i $S/horse.wav -c:a alac`                                                                   | a codec WebCodecs can't take                    |
+| `gong-vp8-opus.webm`             | `ffmpeg $V -i $S/gong.wav … -c:v libvpx -b:v 20k -c:a libopus -b:a 32k`                              | WebM, video and audio                           |
+| `train-opus-live.webm`           | `ffmpeg -i $S/train.wav -c:a libopus -b:a 24k -live 1 -f webm`                                       | live WebM: no duration, segment of unknown size |
+| `applause-h264-aac.mkv`          | `ffmpeg $V -i $S/applause.wav … -c:a aac -b:a 32k`                                                   | Matroska, AAC with CodecDelay                   |
+| `glasses-flac.mka`               | `ffmpeg -i $S/glasses.wav -c:a flac`                                                                 | FLAC in Matroska                                |
+| `cow-mp3.mka`                    | `ffmpeg -i $S/cow.wav -c:a libmp3lame -b:a 32k`                                                      | MP3 in Matroska                                 |
+| `train-vorbis.mka`               | `ffmpeg -i $S/train.wav -c:a libvorbis -q:a 2`                                                       | Vorbis in Matroska                              |
+
+Clusters of unknown size (what a browser's MediaRecorder writes) and
+laced blocks (what mkvmerge writes) can't be made with ffmpeg; the tests
+rewrite `train-opus-live.webm`'s cluster sizes in place, and lace real
+Opus packets from `gong-opus.mp4`.
 
 The commands rebuild identical files except two cases. Lossy encoders
 change their output with library versions. soxr's output differs by a

@@ -1,7 +1,8 @@
 /**
  * Opens an audio file for streaming: finds the container, reads its header and
  * hands out the encoded packets one at a time, without ever holding the whole
- * file. WAV, MP3, FLAC and Ogg (Opus, Vorbis, FLAC), from bytes alone, so it
+ * file. WAV, MP3, FLAC, Ogg (Opus, Vorbis, FLAC) and the sound track of MP4/MOV and
+ * Matroska/WebM (audio-demux-mp4.ts, audio-demux-mkv.ts), from bytes alone, so it
  * runs anywhere (worker, Node tests) and never decodes a compressed frame.
  *
  * WAV comes out as PCM. Every other format comes out as packets plus the
@@ -12,8 +13,10 @@
  * Nothing here guesses: a duration the header doesn't give is null.
  */
 
-import type { ByteSource } from '@/utils/video-container'
+import { isMatroska, type ByteSource } from '@/utils/video-container'
 import { oggCrc } from '@/utils/ogg-opus'
+import { openMatroskaAudio } from '@/utils/audio-demux-mkv'
+import { isMp4, openMp4Audio } from '@/utils/audio-demux-mp4'
 
 // ── What comes out ─────────────────────────────────────────────────────────
 
@@ -28,9 +31,13 @@ export interface AudioPacket {
 /** A compressed track: packets for WebCodecs' `AudioDecoder`. */
 export interface EncodedAudioTrack {
   kind: 'encoded'
-  container: 'mp3' | 'flac' | 'ogg'
-  /** The WebCodecs codec string: `mp3`, `flac`, `opus` or `vorbis`. */
-  codec: 'mp3' | 'flac' | 'opus' | 'vorbis'
+  container: 'mp3' | 'flac' | 'ogg' | 'mp4' | 'matroska' | 'webm'
+  /**
+   * The WebCodecs codec string: `mp3`, `flac`, `opus`, `vorbis` or
+   * `mp4a.40.N` for AAC. A codec WebCodecs has no string for (ALAC, PCM in a
+   * video file) keeps its container name, so the decoder can name it.
+   */
+  codec: string
   sampleRate: number
   numberOfChannels: number
   /** `AudioDecoderConfig.description`, where the codec needs one. */
@@ -425,7 +432,9 @@ export function parseFlacStreamInfo(b: Uint8Array): FlacStreamInfo {
 }
 
 /** WebCodecs' FLAC description: `fLaC` and the STREAMINFO block, marked last. */
-function flacDescription(streamInfo: Uint8Array): Uint8Array<ArrayBuffer> {
+export function flacDescription(
+  streamInfo: Uint8Array
+): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(4 + 4 + 34)
   out.set([0x66, 0x4c, 0x61, 0x43, 0x80, 0, 0, 34])
   out.set(streamInfo.subarray(0, 34), 8)
@@ -878,9 +887,9 @@ async function oggDuration(
 // ── Entry point ────────────────────────────────────────────────────────────
 
 /**
- * Opens an audio file by its bytes, not its name: WAV, MP3, FLAC or Ogg
- * (Opus, Vorbis, FLAC). Null for anything else, or a header that doesn't
- * check out.
+ * Opens an audio file by its bytes, not its name: WAV, MP3, FLAC, Ogg (Opus,
+ * Vorbis, FLAC), and the sound track of MP4/MOV and Matroska/WebM files.
+ * Null for anything else, or a header that doesn't check out.
  *
  * @example
  * const track = await openAudio(blobSource(file))
@@ -895,6 +904,8 @@ export async function openAudio(
   const magic = ascii(head, 0, 4)
   if (magic === 'RIFF' && ascii(head, 8, 4) === 'WAVE') return openWav(r)
   if (magic === 'OggS') return openOgg(r)
+  if (isMatroska(head)) return openMatroskaAudio(r)
+  if (isMp4(head)) return openMp4Audio(source)
   // Taggers put ID3v2 in front of MP3s, and some in front of FLAC files too.
   await skipId3v2(r)
   const start = r.pos

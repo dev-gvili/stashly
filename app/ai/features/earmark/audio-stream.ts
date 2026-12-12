@@ -3,7 +3,8 @@
  * read a chunk at a time from a `File` or a stored object, so a two-hour
  * recording never sits in memory whole. Runs in Earmark's worker.
  *
- * WAV is read as PCM here. MP3, FLAC, Opus and Vorbis go through WebCodecs'
+ * WAV is read as PCM here. Everything else (MP3, FLAC, Opus, Vorbis, AAC,
+ * including the sound of MP4/MOV and WebM/MKV video) goes through WebCodecs'
  * `AudioDecoder` (browser only); a browser that can't decode the codec gets
  * an {@link UnsupportedAudioError}, never a silent empty result.
  */
@@ -40,15 +41,24 @@ export class UnsupportedAudioError extends Error {
 /** Encoded chunks waiting in the decoder before we stop feeding it. */
 const MAX_DECODE_QUEUE = 16
 
-/** Mono blocks at the track's own rate. */
+/** Decoded mono samples and the rate they came out at. */
+export interface MonoBlock {
+  samples: Float32Array
+  sampleRate: number
+}
+
+/**
+ * Mono blocks as the decoder gives them. The rate is the decoder's, not the
+ * header's: HE-AAC doubles it, and Opus always decodes at 48 kHz.
+ */
 export async function* decodeToMono(
   track: AudioTrack,
   signal?: AbortSignal
-): AsyncGenerator<Float32Array> {
+): AsyncGenerator<MonoBlock> {
   if (track.kind === 'pcm') {
     for await (const planes of track.blocks()) {
       signal?.throwIfAborted()
-      yield downmixToMono(planes)
+      yield { samples: downmixToMono(planes), sampleRate: track.sampleRate }
     }
     return
   }
@@ -58,7 +68,7 @@ export async function* decodeToMono(
 async function* decodeEncoded(
   track: EncodedAudioTrack,
   signal?: AbortSignal
-): AsyncGenerator<Float32Array> {
+): AsyncGenerator<MonoBlock> {
   if (typeof AudioDecoder === 'undefined') {
     throw new UnsupportedAudioError(
       'This browser has no AudioDecoder',
@@ -80,7 +90,7 @@ async function* decodeEncoded(
   }
 
   // Decoded blocks wait here until the consumer takes them.
-  const ready: Float32Array[] = []
+  const ready: MonoBlock[] = []
   let failure: unknown = null
   let wake: (() => void) | null = null
   const notify = () => {
@@ -96,7 +106,10 @@ async function* decodeEncoded(
           data.copyTo(plane, { planeIndex: c, format: 'f32-planar' })
           planes.push(plane)
         }
-        ready.push(downmixToMono(planes))
+        ready.push({
+          samples: downmixToMono(planes),
+          sampleRate: data.sampleRate,
+        })
       } finally {
         data.close()
       }
@@ -151,17 +164,26 @@ export async function* streamAudioWindows(
   const track = await openAudio(source)
   if (!track)
     throw new UnsupportedAudioError('Not an audio format Earmark reads')
-  const resampler =
-    track.sampleRate === EARMARK_SAMPLE_RATE
-      ? null
-      : new Resampler(track.sampleRate, EARMARK_SAMPLE_RATE)
   const windower = new AudioWindower({
     sampleRate: EARMARK_SAMPLE_RATE,
     windowSeconds: EARMARK_WINDOW_SECONDS,
     hopSeconds: EARMARK_HOP_SECONDS,
   })
+  // Made at the first block's rate, and again if the decoder changes it.
+  let rate = 0
+  let resampler: Resampler | null = null
   for await (const block of decodeToMono(track, options.signal)) {
-    yield* windower.push(resampler ? resampler.push(block) : block)
+    if (block.sampleRate !== rate) {
+      if (resampler) yield* windower.push(resampler.flush())
+      rate = block.sampleRate
+      resampler =
+        rate === EARMARK_SAMPLE_RATE
+          ? null
+          : new Resampler(rate, EARMARK_SAMPLE_RATE)
+    }
+    yield* windower.push(
+      resampler ? resampler.push(block.samples) : block.samples
+    )
   }
   if (resampler) yield* windower.push(resampler.flush())
   yield* windower.flush()

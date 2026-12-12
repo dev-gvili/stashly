@@ -125,15 +125,15 @@ const MASTERS: ReadonlySet<number> = new Set([
   ID.audio,
 ])
 
-interface Vint {
+export interface Vint {
   value: number
   length: number
   /** The all-ones "size unknown" marker. */
   unknown: boolean
 }
 
-/** Reads an EBML variable-length integer; `keepMarker` for element ids. */
-function readVint(
+/** Reads an EBML variable-length integer; `keepMarker` for element ids. Shared with Earmark's audio reader. */
+export function readVint(
   bytes: Uint8Array,
   pos: number,
   keepMarker: boolean
@@ -157,13 +157,13 @@ function readVint(
   return { value, length, unknown: !keepMarker && allOnes }
 }
 
-function readUint(bytes: Uint8Array, start: number, end: number): number {
+export function readUint(bytes: Uint8Array, start: number, end: number): number {
   let value = 0
   for (let i = start; i < end; i++) value = value * 256 + bytes[i]
   return value
 }
 
-function readFloat(
+export function readFloat(
   bytes: Uint8Array,
   start: number,
   end: number
@@ -174,7 +174,7 @@ function readFloat(
   return null
 }
 
-function readString(bytes: Uint8Array, start: number, end: number): string {
+export function readString(bytes: Uint8Array, start: number, end: number): string {
   let out = ''
   for (let i = start; i < end && bytes[i] !== 0; i++) {
     out += String.fromCharCode(bytes[i])
@@ -316,7 +316,7 @@ export function parseMatroska(head: Uint8Array): VideoContainerInfo | null {
 
 // ── MP4 / QuickTime ────────────────────────────────────────────────────────
 
-interface Box {
+export interface Box {
   type: string
   /** Where the box starts, header included. */
   start: number
@@ -326,7 +326,7 @@ interface Box {
 }
 
 /** Boxes found one level deep in `bytes[start, end)`. A box cut off by the end is kept with the end it declares. */
-function listBoxes(bytes: Uint8Array, start: number, end: number): Box[] {
+export function listBoxes(bytes: Uint8Array, start: number, end: number): Box[] {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
   const boxes: Box[] = []
   let pos = start
@@ -353,7 +353,7 @@ function listBoxes(bytes: Uint8Array, start: number, end: number): Box[] {
   return boxes
 }
 
-function child(bytes: Uint8Array, parent: Box, type: string): Box | undefined {
+export function child(bytes: Uint8Array, parent: Box, type: string): Box | undefined {
   return listBoxes(
     bytes,
     parent.dataStart,
@@ -361,7 +361,7 @@ function child(bytes: Uint8Array, parent: Box, type: string): Box | undefined {
   ).find((b) => b.type === type)
 }
 
-function fourCC(bytes: Uint8Array, pos: number): string {
+export function fourCC(bytes: Uint8Array, pos: number): string {
   return String.fromCharCode(...bytes.subarray(pos, pos + 4))
 }
 
