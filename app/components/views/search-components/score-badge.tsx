@@ -31,16 +31,19 @@ const SCORE_BAND_TONE: Record<ScoreBand, string> = {
 export function ScoreBadge({
   score,
   kind,
+  title,
   className,
 }: {
   score: number
   /** Which scale this score is on. See `scoreTitle`. */
   kind?: MatchKind
+  /** What the number measures, for a scale no `kind` describes (sound search). */
+  title?: string
   className?: string
 }) {
   return (
     <span
-      title={`${scoreBand(score)} match. ${scoreTitle(kind)}`}
+      title={`${scoreBand(score)} match. ${title ?? scoreTitle(kind)}`}
       className={cn(
         // 20px tall, so a 4px corner (owner's rule: no pills).
         'font-stashly inline-flex h-5 items-center rounded-[4px] px-1.5 text-xs font-semibold tabular-nums bg-primary text-primary-foreground',

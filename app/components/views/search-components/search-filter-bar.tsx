@@ -2,9 +2,8 @@ import { SortListIcon, UndoIcon } from '@/components/icons'
 import { SegmentedControl, SegmentedControlItem } from '@/ui/segmented-control'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select'
 import { CATEGORIES } from '@/utils/filter-data'
-import { MATCH_KIND_LABEL } from '@/utils/search-evidence'
+import { RESULT_GROUP_LABEL, type ResultGroupKind } from '@/utils/search-evidence'
 import { cn } from '@/utils/styles'
-import type { MatchKind } from '@/types/stash.types'
 
 /** The file types whose body search reads: the ones worth narrowing by here. */
 const TEXT_CATEGORY_IDS = ['pdf', 'document', 'code'] as const
@@ -12,7 +11,7 @@ const TEXT_CATEGORIES = CATEGORIES.filter((c) =>
   (TEXT_CATEGORY_IDS as readonly string[]).includes(c.id)
 )
 
-export type MatchTier = MatchKind | 'all'
+export type MatchTier = ResultGroupKind | 'all'
 
 /**
  * How the loaded results are ordered within each group. `score` keeps the
@@ -47,7 +46,7 @@ export function SearchFilterBar({
   tier: MatchTier
   onTierChange: (tier: MatchTier) => void
   /** Loaded results per match group, in display order; empty groups left out. */
-  tierCounts: { kind: MatchKind; count: number }[]
+  tierCounts: { kind: ResultGroupKind; count: number }[]
   categories: string[]
   onToggleCategory: (id: string) => void
   onReset: () => void
@@ -61,7 +60,10 @@ export function SearchFilterBar({
     <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
       <SegmentedControl
         aria-label="Match tier"
-        className="rounded-[6px]"
+        // On a phone the tiers can be wider than the screen (four with sound
+        // search). Containment stops their width from stretching the page's
+        // scroll area, so the bar scrolls sideways inside its row instead.
+        className="rounded-[6px] max-sm:w-full max-sm:contain-inline-size"
         value={tier}
         onValueChange={(v) => onTierChange(v as MatchTier)}
       >
@@ -70,7 +72,7 @@ export function SearchFilterBar({
         </SegmentedControlItem>
         {tierCounts.map(({ kind, count }) => (
           <SegmentedControlItem key={kind} value={kind} className="rounded-[4px]">
-            {MATCH_KIND_LABEL[kind]}
+            {RESULT_GROUP_LABEL[kind]}
             <span className="bg-background/60 inline-flex h-4 items-center rounded-[4px] px-1 text-xs tabular-nums">
               {count}
             </span>

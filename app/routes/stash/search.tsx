@@ -5,6 +5,7 @@ import {
   getSearchScopeLabel,
   searchItemsHybrid,
 } from '@/services/search-actions'
+import { canSearchSounds } from '@/services/earmark-actions'
 import { SearchView } from '@/components/views/search-view'
 import {
   buildItemFilters,
@@ -68,9 +69,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // The label and the search both check access to it, in the actions.
   const scope = parseSearchScope(searchParams.get(SEARCH_SCOPE_KEY))
 
-  const [indexStats, scopeLabel] = await Promise.all([
+  // Sound search (Earmark) runs beside the text search, in the browser, once
+  // Sound search is on and something is indexed; it doesn't narrow to a folder.
+  const [indexStats, scopeLabel, soundSearch] = await Promise.all([
     getSearchIndexStats(session.user.id),
     scope ? getSearchScopeLabel(session.user.id, scope) : null,
+    scope ? false : canSearchSounds(session.user.id),
   ])
 
   // Meaning mode (the default) shows only the ranked list, which the browser
@@ -79,7 +83,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // `readState` is the hook's own reading of the URL, so the two can't disagree.
   const byNameOnly = readState(searchParams).searchMode === 'fuzzy'
   if (!isSearchableQuery(query) || !byNameOnly) {
-    return { me: session.user.id, results: EMPTY, indexStats, scope: scopeLabel }
+    return { me: session.user.id, results: EMPTY, indexStats, scope: scopeLabel, soundSearch }
   }
 
   const results = await searchItemsHybrid({
@@ -90,11 +94,11 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     scope: scopeLabel ? scope : null,
   })
 
-  return { me: session.user.id, results, indexStats, scope: scopeLabel }
+  return { me: session.user.id, results, indexStats, scope: scopeLabel, soundSearch }
 }
 
 export default function Search({ loaderData }: Route.ComponentProps) {
-  const { me, results, indexStats, scope } = loaderData
+  const { me, results, indexStats, scope, soundSearch } = loaderData
 
   return (
     <SearchView
@@ -102,6 +106,7 @@ export default function Search({ loaderData }: Route.ComponentProps) {
       initialResults={results as unknown as SearchResponse}
       indexStats={indexStats}
       scope={scope}
+      soundSearch={soundSearch}
     />
   )
 }

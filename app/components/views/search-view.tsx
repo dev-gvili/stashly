@@ -41,9 +41,15 @@ import { useEmbeddingBackfillState } from '@/hooks/useEmbeddingBackfill'
 import { useFilters } from '@/hooks/useFilters'
 import { useIndexStats } from '@/hooks/useIndexStats'
 import { useItemSearch } from '@/hooks/useItemSearch'
+import { useSoundSearch } from '@/hooks/useSoundSearch'
+import {
+  hasSoundResults,
+  SoundSearchResults,
+} from '@/components/views/search-components/sound-search-results'
 import { isBackfillActive } from '@/utils/embedding-backfill'
 import { formatSearchScope, isSearchableQuery, SEARCH_SCOPE_KEY } from '@/utils/search-query'
 import type { SearchDegradedReason } from '@/utils/search-query'
+import type { ResultGroupKind } from '@/utils/search-evidence'
 import { cn } from '@/utils/styles'
 import type { SearchResponse } from '@/types/stash.types'
 
@@ -67,9 +73,20 @@ export interface SearchViewProps {
   indexStats: { indexedChunks: number; pendingChunks: number }
   /** The folder or collection the search is limited to (`?in=`), if any. */
   scope?: { kind: 'folder' | 'collection'; id: string; name: string } | null
+  /**
+   * Also search by sound (Earmark): Sound search is on and something is
+   * indexed. The loader leaves it off inside a folder or collection.
+   */
+  soundSearch?: boolean
 }
 
-export function SearchView({ me, initialResults, indexStats, scope }: SearchViewProps) {
+export function SearchView({
+  me,
+  initialResults,
+  indexStats,
+  scope,
+  soundSearch = false,
+}: SearchViewProps) {
   const filters = useFilters()
   const [searchParams, setSearchParams] = useSearchParams()
   const { query, searchMode } = filters.state
@@ -125,6 +142,21 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
     )
 
   const searchable = isSearchableQuery(query)
+
+  // Every search also listens for the query (Earmark), in meaning mode: a
+  // name-only search asked about names. Its group shows only when something
+  // sounds like the query, so a search for "invoice" looks as it always did.
+  const sound = useSoundSearch(
+    soundSearch && searchable && searchMode === 'semantic' ? query : null
+  )
+  const categories = filters.state.category
+  const soundState = useMemo(() => {
+    if (!hasSoundResults(sound) || categories.length === 0) return sound
+    // A category filter narrows the sound matches like the text ones.
+    const results = sound.results.filter((match) => categories.includes(match.item.category))
+    return { ...sound, results }
+  }, [sound, categories])
+  const hasSounds = hasSoundResults(soundState)
 
   // Semantic was asked for, the query was long enough to embed, and the drive
   // still returned no dense hits — an index gap, not a miss.
@@ -187,9 +219,28 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
   // group a new search no longer has falls back to all, rather than showing
   // an empty page for a filter the bar no longer offers.
   const [tier, setTier] = useState<MatchTier>('all')
-  const effectiveTier = groups.some((g) => g.kind === tier) ? tier : 'all'
+  const effectiveTier =
+    groups.some((g) => g.kind === tier) || (tier === 'sound' && hasSounds) ? tier : 'all'
   const visibleGroups =
     effectiveTier === 'all' ? groups : groups.filter((g) => g.kind === effectiveTier)
+  const showSounds = effectiveTier === 'all' || effectiveTier === 'sound'
+  // Sounds sit after the literal groups and before the semantic one, as the
+  // groups below render: a match on the audio is closer evidence than a
+  // passage that only means something near the query.
+  const tierCounts = useMemo(() => {
+    const counts: { kind: ResultGroupKind; count: number }[] = groups.map((g) => ({
+      kind: g.kind,
+      count: g.items.length,
+    }))
+    if (hasSoundResults(soundState)) {
+      const at = counts.findIndex((c) => c.kind === 'semantic')
+      counts.splice(at === -1 ? counts.length : at, 0, {
+        kind: 'sound',
+        count: soundState.results.length,
+      })
+    }
+    return counts
+  }, [groups, soundState])
   const resetRefinements = () => {
     setTier('all')
     filters.clear('category')
@@ -203,6 +254,41 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
   // Dismissing hides the notice for that reason only; a different fallback shows again.
   const [dismissedReason, setDismissedReason] = useState<SearchDegradedReason | null>(null)
   const showDegradedNotice = degradedReason !== null && degradedReason !== dismissedReason
+
+  const renderGroup = (group: (typeof groups)[number]) => (
+    <MatchGroup
+      key={group.kind}
+      kind={group.kind}
+      count={group.items.length}
+      layout={listLayout ? 'list' : 'grid'}
+    >
+      {group.items.map((item) =>
+        listLayout ? (
+          <EvidenceRow
+            key={item.id}
+            result={item}
+            query={query}
+            terms={terms}
+            expandedTerms={expandedTerms}
+            inspected={item.id === inspectId}
+            onPeek={() => setInspectId(item.id)}
+          />
+        ) : (
+          <EvidenceCard
+            key={item.id}
+            result={item}
+            query={query}
+            terms={terms}
+            expandedTerms={expandedTerms}
+            inspected={item.id === inspectId}
+            onPeek={
+              item.type === 'folder' ? undefined : () => setInspectId(item.id)
+            }
+          />
+        )
+      )}
+    </MatchGroup>
+  )
 
   return (
     <div className="flex h-full flex-col gap-3 py-3">
@@ -241,11 +327,11 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
           />
         )}
 
-      {searchable && (groups.length > 0 || filters.state.category.length > 0) && (
+      {searchable && (groups.length > 0 || hasSounds || filters.state.category.length > 0) && (
         <SearchFilterBar
           tier={effectiveTier}
           onTierChange={setTier}
-          tierCounts={groups.map((g) => ({ kind: g.kind, count: g.items.length }))}
+          tierCounts={tierCounts}
           categories={filters.state.category}
           onToggleCategory={(id) => filters.toggleMulti('category', id)}
           onReset={resetRefinements}
@@ -292,8 +378,11 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
 
       {!searchable ? (
         <SearchIdleState me={me} />
-      ) : items.length === 0 && !isLoading ? (
-        <SearchNoResultsState query={query} />
+      ) : items.length === 0 && !isLoading && !hasSounds ? (
+        <>
+          <SoundSearchResults state={soundState} />
+          <SearchNoResultsState query={query} />
+        </>
       ) : (
         <>
           <SelectionProvider items={items.map((item) => item.id)}>
@@ -306,40 +395,17 @@ export function SearchView({ me, initialResults, indexStats, scope }: SearchView
                       <EvidenceCardSkeleton key={index} />
                     ))}
                   </div>
-                : visibleGroups.map((group) => (
-                    <MatchGroup
-                      key={group.kind}
-                      kind={group.kind}
-                      count={group.items.length}
-                      layout={listLayout ? 'list' : 'grid'}
-                    >
-                      {group.items.map((item) =>
-                        listLayout ? (
-                          <EvidenceRow
-                            key={item.id}
-                            result={item}
-                            query={query}
-                            terms={terms}
-                            expandedTerms={expandedTerms}
-                            inspected={item.id === inspectId}
-                            onPeek={() => setInspectId(item.id)}
-                          />
-                        ) : (
-                          <EvidenceCard
-                            key={item.id}
-                            result={item}
-                            query={query}
-                            terms={terms}
-                            expandedTerms={expandedTerms}
-                            inspected={item.id === inspectId}
-                            onPeek={
-                              item.type === 'folder' ? undefined : () => setInspectId(item.id)
-                            }
-                          />
-                        )
-                      )}
-                    </MatchGroup>
-                  ))}
+                : (
+                    <>
+                      {visibleGroups
+                        .filter((group) => group.kind !== 'semantic')
+                        .map(renderGroup)}
+                      {showSounds && <SoundSearchResults state={soundState} />}
+                      {visibleGroups
+                        .filter((group) => group.kind === 'semantic')
+                        .map(renderGroup)}
+                    </>
+                  )}
             </div>
           </SelectionProvider>
           {hasMore && (

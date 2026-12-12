@@ -1,7 +1,10 @@
 import { cn } from '@/utils/styles'
 import type { ReactNode } from 'react'
-import { MATCH_KIND_LABEL, MATCH_KIND_NOTE } from '@/utils/search-evidence'
-import type { MatchKind } from '@/types/stash.types'
+import {
+  RESULT_GROUP_LABEL,
+  RESULT_GROUP_NOTE,
+  type ResultGroupKind,
+} from '@/utils/search-evidence'
 
 /**
  * Results grouped by *why* they matched. The heading answers the question the
@@ -18,16 +21,17 @@ export function MatchGroup({
   layout = 'grid',
   className,
 }: {
-  kind: MatchKind
+  kind: ResultGroupKind
   count: number
   children: ReactNode
   /** `list` stacks rows (`?layout=list`); `grid` lays out cards. */
   layout?: 'grid' | 'list'
   className?: string
 }) {
-  // Semantic neighbours carry no literal hit, so their heading takes the
-  // accent: it marks a different kind of answer, not a lesser one.
-  const semantic = kind === 'semantic'
+  // Semantic neighbours and sound matches carry no literal hit, so their
+  // heading takes the accent: it marks a different kind of answer, not a
+  // lesser one.
+  const semantic = kind === 'semantic' || kind === 'sound'
   return (
     <section className={cn('flex flex-col gap-3.5', className)}>
       <div className="flex items-center gap-2.5">
@@ -37,7 +41,7 @@ export function MatchGroup({
             semantic ? 'text-primary' : 'text-foreground'
           )}
         >
-          {MATCH_KIND_LABEL[kind]}
+          {RESULT_GROUP_LABEL[kind]}
         </h2>
         <span
           className={cn(
@@ -48,14 +52,14 @@ export function MatchGroup({
           {count}
         </span>
         <span className="text-muted-foreground font-stashly hidden truncate text-xs sm:inline">
-          — {MATCH_KIND_NOTE[kind]}
+          — {RESULT_GROUP_NOTE[kind]}
         </span>
       </div>
       <div
         className={
           layout === 'list'
             ? 'flex flex-col gap-2.5'
-            : 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] grid-rows-[repeat(auto-fill,minmax(10rem,1fr))]'
+            : 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] grid-rows-[repeat(auto-fill,minmax(10rem,1fr))]'
         }
       >
         {children}
