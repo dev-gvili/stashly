@@ -1,3 +1,4 @@
+import { useLinkedTime } from '@/hooks/useLinkedTime'
 import {
   Forward10FillIcon,
   FullscreenFillIcon,
@@ -109,6 +110,9 @@ export function VideoStage({
     el.pause()
     el.currentTime = 0
   }, [item.id])
+
+  // A sound search result opens the file at its moment (`?t=`).
+  useLinkedTime(videoRef, item.id)
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     switch (e.key) {

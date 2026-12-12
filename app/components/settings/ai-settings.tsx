@@ -60,7 +60,7 @@ const ROWS = [
     key: 'soundSearch',
     visual: <AiSoundSearchVector className={VECTOR} />,
     label: 'Sound search',
-    description: 'Find audio and video by how they sound, like rain or a dog barking. Downloads a 36–63 MB model',
+    description: 'Find audio and video by how they sound, like rain or a dog barking, right from search. Downloads 160–190 MB, and 365 MB more to search in Hebrew',
   },
 ] as const
 
