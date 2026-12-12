@@ -24,10 +24,10 @@ A second pass (12 Dec 2026) adds eight more on the same platform: three Advanced
 
 | # | Feature | Tier | Effort (solo) | Core models | VRAM (est.) | First-run download |
 |---|---|---|---|---|---|---|
-| 1 | Tripwire: pre-share leak gate | Easy | 3–4 d | GLiNER-PII edge/small + BlazeFace | <300 MB | ~50–90 MB |
-| 2 | Echo: listen to any doc, render once | Easy | 3–5 d | Kokoro-82M | ~350 MB (fp32) | 88–310 MB |
+| 1 | Tripwire: pre-share leak gate | Easy | 3–4 d | Shipped: GLiNER PII Edge + exact detectors | ~610 MB (measured) | ~185 MB (WebGPU) or ~49 MB (WASM) |
+| 2 | Echo: listen to any doc, render once | Easy | 3–5 d | Shipped: BlueV3 + RenikudPlus + eSpeak NG | ~570 MB (measured) | 388 MB (+312 MB once for Hebrew) |
 | 3 | Earmark: search sounds, not words | Easy | 4–5 d | CLAP HTSAT-unfused | ~500 MB | ~160 MB (q8) |
-| 4 | Parallax: living, depth-aware photos | Easy | 3–4 d | Depth Anything V2 Small + MODNet | <250 MB | ~34 MB |
+| 4 | Parallax: living, depth-aware photos | Easy | 3–4 d | Shipped: Depth Anything V3 Mono Large | ~680 MB (measured) | 352 MB |
 | 5 | One Space: one index for every modality | Advanced | 2–3 wk | EmbeddingGemma 2 (text+vision+audio) | ~0.7–1 GB | ~175–473 MB |
 | 6 | Who Said What: library-wide voiceprints | Advanced | 2 wk | pyannote-seg-3.0 + WeSpeaker | <300 MB | ~34 MB |
 | 7 | Ledger: receipts → verified rows | Advanced | 2–3 wk | Qwen3.5-0.8B (→2B) VLM | ~1–2 GB | ~0.5–1.5 GB |
@@ -115,6 +115,7 @@ interface AIFeature<I, O> {
 
 **Models.**
 
+- Shipped (2 Dec 2026): `knowledgator/gliner-pii-edge-v1.0` (Apache-2.0, commit `9b7f39b0`), fp32 on WebGPU (181,078,966 bytes, ~610 MB measured on a GTX 1650) and quint8 on WASM (45,820,894 bytes) after any WebGPU failure, plus exact detectors for cards, Israeli IDs, IBANs, Israeli phones and credentials. About 850 ms per 1,500-character chunk on WebGPU, so most files are scanned at upload rather than in the 4 s share budget. The small model and BlazeFace below are not built.
 - `knowledgator/gliner-pii-edge-v1.0` (~49 MB quint8) as the default, `knowledgator/gliner-pii-small-v1.0` (~86 MB quint8) on T2+. Their cards advertise 60+ predefined PII categories and FP16/UINT8 ONNX [13][14]. Confirm the licence on each card before shipping.
 - For Hebrew and other languages, `onnx-community/gliner_multi_pii-v1` (Apache-2.0, ~365 MB uint8) as an opt-in [8][14].
 - Runtime: **GLiNER.js** (`npm i gliner`) on ONNX Runtime Web with `executionProvider: "webgpu"` [15]. It is not a Transformers.js pipeline.
@@ -144,6 +145,8 @@ const findings = await gliner.inference({ texts: chunks, entities: ['person','id
 **Use case.** A law student queues 30 pages of case PDFs on her desktop at night and listens on the bus the next morning, following the highlighted words when she opens the file.
 
 **Models.** `onnx-community/Kokoro-82M-v1.0-ONNX` (82M params, Apache-2.0) via `kokoro-js` [12]. q8 is ~88 MB; fp32 is ~310 MB, and the kokoro-js README recommends fp32 on WebGPU. Voices are ~510 KB each [12][17]. Languages: en, es, fr, hi, it, pt, ja, zh [18]. **Kokoro has no Hebrew**, so the button is hidden for `he` documents rather than producing bad audio. A Hebrew TTS can be added later in the same slot.
+
+**Shipped instead (7–8 Dec 2026, owner's choice after a spike).** Echo does not use Kokoro: its fp16 graphs gave NaN audio on the GTX 1650, fp32 ran at 2.6× real time against 4–6× for the replacement, and it has no Hebrew. It runs `notmax123/BlueV3-onnx` v3.0.1 (commit `e9fbcd9`) in fp32 on WebGPU: MIT, vocoder BigScience OpenRAIL-M, voices Noa and Adam trained on LibriTTS-R (CC BY 4.0), 388 MB, ~570 MB measured. Hebrew pronunciation comes from `notmax123/RenikudPlus` int8 on WASM (commit `679c56c`, Apache-2.0 weights, 312 MB, loaded only for Hebrew), English and Latin words from eSpeak NG through `phonemizer` 1.2.1 (GPL-3.0). It reads only Hebrew and English. The model gives no word timings, so the reader highlights the sentence being read, not the word. Narrations are saved as 48 kHz Opus at 64 kbps (`narration/{itemId}.ogg`) with a JSON sidecar of sentence segments; 7.90 s of speech was 63.9 KB. Warm, a 5 s Hebrew sentence took 0.8–1.4 s on a GTX 1650.
 
 **Cost.** Host: about 0.5 MB per minute of Opus at 64 kbps, roughly 0.2 MB per page (estimate), in the user's own Tigris bucket. User: 88–310 MB once; GPU time is a fraction of real time (measure on the 1650). Dev: 3–5 days. Licence: Apache-2.0.
 

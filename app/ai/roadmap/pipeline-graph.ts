@@ -162,18 +162,19 @@ function getRuntimeLabel(
 
   if (feature.num === 1) {
     return {
-      title: 'GLiNER.js + MediaPipe',
-      subtitle: 'ORT Web (WebGPU) + deterministic regex',
+      title: 'GLiNER worker + exact detectors',
+      subtitle: 'ORT Web (WebGPU fp32, WASM quint8 fallback)',
       details:
-        'Runs GLiNER-PII in ONNX Runtime Web alongside BlazeFace and Luhn / IBAN / Teudat Zehut check-digit scanners.',
+        'Runs GLiNER PII Edge in a worker, one AI-queue job per chunk, merged with exact card / Israeli ID / IBAN / phone / credential detectors.',
     }
   }
   if (feature.num === 2) {
     return {
-      title: 'kokoro-js + AudioEncoder',
-      subtitle: 'Transformers / ORT Web + WebCodecs Opus',
+      title: 'Echo worker + AudioEncoder',
+      subtitle:
+        'ORT Web: BlueV3 (WebGPU) + RenikudPlus (WASM) → WebCodecs Opus',
       details:
-        'Synthesises sentence chunks in Kokoro-82M (fp32) and streams PCM directly into WebCodecs Opus encoding.',
+        'Turns each sentence into phonemes on the CPU (RenikudPlus for Hebrew, eSpeak NG for English), synthesises it with BlueV3 fp32, then encodes 48 kHz Opus.',
     }
   }
   if (feature.num === 10 || feature.num === 17) {
@@ -246,20 +247,20 @@ function getShaderDetails(
   }
   if (feature.num === 2) {
     return {
-      title: 'Kokoro fp32 WGSL Shaders',
-      subtitle: 'Avoids fp16 NaNs & audio crackles',
+      title: 'BlueV3 fp32 WebGPU kernels',
+      subtitle: '8 flow-matching steps per sentence',
       details:
-        'Runs explicit fp32 WebGPU kernels per kokoro-js guidance, emitting token durations alongside PCM audio.',
-      kernelNote: 'fp32 acoustic + duration heads',
+        'Runs the duration predictor, text encoder, vector estimator and vocoder in fp32 on WebGPU; int8 was measured slower there.',
+      kernelNote: 'fp32 · 44.1 kHz · ~570 MB measured',
     }
   }
   if (feature.num === 4) {
     return {
-      title: 'Depth + Parallax Fragment Shader',
-      subtitle: 'WebGPU compute + 2.5D displacement',
+      title: 'Depth + Parallax mesh',
+      subtitle: 'WebGPU q4f16 depth + WebGL forward warp',
       details:
-        'Computes depth and alpha mattes via WGSL, then drives a pointer-reactive 2.5D parallax & focus-pull shader.',
-      kernelNote: 'Depth Anything V2 + WebGL/WGPU frag',
+        'Computes a 256 px depth map with Depth Anything V3 Mono Large, then warps the photo as a mesh on pointer movement, respecting reduced motion.',
+      kernelNote: 'Depth Anything V3 (q4f16, shader-f16) + WebGL mesh',
     }
   }
   if (feature.num === 19) {

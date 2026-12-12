@@ -322,7 +322,7 @@ function FeatureDetail({
           </Table>
           {feature.avoidModels && feature.avoidModels.length > 0 && (
             <p className="text-xs text-destructive">
-              <strong className="font-medium">Excluded (licence):</strong>{' '}
+              <strong className="font-medium">Not used:</strong>{' '}
               {feature.avoidModels.join(' · ')}
             </p>
           )}
