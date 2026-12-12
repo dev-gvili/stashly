@@ -175,6 +175,7 @@ describe('the app\'s features', () => {
       tripwire: ['gliner-pii-edge'],
       parallax: ['depth-anything-3-mono'],
       echo: ['bluev3', 'renikud-plus'],
+      earmark: ['clap-htsat-unfused-audio'],
     })
   })
 })

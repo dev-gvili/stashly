@@ -17,6 +17,7 @@
  * SHA-256 is what that check reported (every run of the model test).
  */
 import { assertModel, type AiModel, type AiModelSpec } from '@/ai/models'
+import { EARMARK_VECTOR_DIM } from '@/utils/earmark'
 
 const CLAP = { repo: 'Xenova/clap-htsat-unfused', revision: 'c28f2883575e590e04d3146ff0713c2448d691ba' } as const
 const TC_BIG = { repo: 'sivelsguy/opus-mt-tc-big-he-en-onnx', revision: '12ea8a2c09c6b445b616ecc601ec74a86086bb15' } as const
@@ -114,7 +115,7 @@ export const EARMARK_SAMPLE_RATE = 48_000
 /** One embedded moment, and the step between moments (model test settings). */
 export const EARMARK_WINDOW_SECONDS = 10
 export const EARMARK_HOP_SECONDS = 5
-/** CLAP's projection size, stored as `halfvec(512)`. */
-export const EARMARK_DIMS = 512
+/** CLAP's projection size; the `AudioMoment.vector` column's width. */
+export const EARMARK_DIMS = EARMARK_VECTOR_DIM
 
 EARMARK_MODELS.forEach(assertModel)

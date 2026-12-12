@@ -561,6 +561,79 @@ export function blobSource(blob: Blob): ByteSource {
   }
 }
 
+/** Per ranged read, so one stalled transfer cannot hold a run. */
+export const RANGED_READ_TIMEOUT_MS = 20_000
+
+/**
+ * A `ByteSource` over a signed URL. The first `head` bytes are served from
+ * memory (already read for the browser's measurement); anything else is one
+ * ranged request.
+ *
+ * @example
+ * const source = rangedSource(url, size, headBytes)
+ * const moov = await source.read(offset, offset + length)
+ */
+export function rangedSource(
+  url: string,
+  size: number,
+  head: Uint8Array = new Uint8Array(0),
+  timeoutMs = RANGED_READ_TIMEOUT_MS
+): ByteSource {
+  return {
+    size,
+    read: async (start, end) => {
+      if (end <= head.length) return head.subarray(start, end)
+      const res = await fetch(url, {
+        headers: { Range: `bytes=${start}-${end - 1}` },
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      // 206 is the range; a 200 means the whole object came back instead.
+      if (res.status !== 206 && res.status !== 200) {
+        throw new Error(`range read failed: ${res.status}`)
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer())
+      return res.status === 206 ? bytes : bytes.subarray(start, end)
+    },
+  }
+}
+
+/** The object's full size from a `Content-Range: bytes a-b/size` header, or null. */
+export function contentRangeTotal(header: string | null): number | null {
+  const match = header && /^bytes\s+\d+-\d+\/(\d+)$/i.exec(header.trim())
+  return match ? Number(match[1]) : null
+}
+
+/**
+ * A {@link rangedSource} over a signed URL whose size isn't known: one ranged
+ * read of the first `headBytes` learns it from `Content-Range` and is kept as
+ * the head. A server that ignores `Range` sends the whole object, which then
+ * is the head.
+ *
+ * @throws When the read fails, or a 206 carries no readable `Content-Range`.
+ *
+ * @example
+ * const source = await openRangedSource(signedUrl)
+ * source.size // 48_213_771
+ */
+export async function openRangedSource(
+  url: string,
+  headBytes = HEAD_BYTES,
+  timeoutMs = RANGED_READ_TIMEOUT_MS
+): Promise<ByteSource> {
+  const res = await fetch(url, {
+    headers: { Range: `bytes=0-${headBytes - 1}` },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
+  if (res.status !== 206 && res.status !== 200) {
+    throw new Error(`range read failed: ${res.status}`)
+  }
+  const head = new Uint8Array(await res.arrayBuffer())
+  if (res.status === 200) return rangedSource(url, head.length, head, timeoutMs)
+  const size = contentRangeTotal(res.headers.get('content-range'))
+  if (size === null) throw new Error('range read gave no object size')
+  return rangedSource(url, size, head, timeoutMs)
+}
+
 /**
  * Reads a video's container info: the first {@link HEAD_BYTES} for Matroska,
  * and for MP4 the `moov` box, wherever it sits, through the top-level box

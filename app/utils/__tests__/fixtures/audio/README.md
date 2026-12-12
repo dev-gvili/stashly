@@ -1,7 +1,8 @@
 # Audio fixtures
 
 Real recordings for the Earmark audio reader tests (`audio-demux.test.ts`,
-`audio-pcm.test.ts`, `audio-demux-av.test.ts`). They are short so the repo stays small, and together
+`audio-pcm.test.ts`, `audio-demux-av.test.ts`, `ranged-source.test.ts`,
+`app/ai/features/earmark/__tests__/moments.test.ts`). They are short so the repo stays small, and together
 they cover every container and sample format the reader claims to handle.
 
 ## Source and licence
@@ -30,6 +31,7 @@ resampling with ffmpeg 7, listed below.
 | `applause-11k-mono.flac`    | `ffmpeg -i $S/applause.wav -c:a flac`                                                                 | native FLAC                           |
 | `glasses-44k-stereo.oga`    | `ffmpeg -i $S/glasses.wav -ar 44100 -ac 2 -c:a flac`                                                  | Ogg FLAC (STREAMINFO total samples 0) |
 | `cow-11k-to-48k-soxr.wav`   | `ffmpeg -i cow-11k-mono-u8.wav -t 0.8 -af aresample=48000:resampler=soxr:precision=28 -c:a pcm_s16le` | resampler reference                   |
+| `gong-silence-applause-8k-u8.wav` | `ffmpeg -i $S/gong.wav -f lavfi -t 30 -i anullsrc=r=8000:cl=mono -i $S/applause.wav -filter_complex "[0:a]aresample=8000,aformat=channel_layouts=mono[g];[2:a]aresample=8000,aformat=channel_layouts=mono[a];[g][1:a][a]concat=n=3:v=0:a=1" -c:a pcm_u8` | Earmark's silence gate: 30 s of digital silence between two sounds |
 
 ### Video and audio containers (`audio-demux-av.test.ts`)
 

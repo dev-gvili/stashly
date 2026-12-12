@@ -32,6 +32,7 @@ export const DEGRADED_STAGES = [
   'tripwire',
   'parallax',
   'echo',
+  'earmark',
 ] as const
 
 /** Why the step was skipped. Coarse on purpose — see the note below. */
@@ -452,7 +453,7 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     // (`recordAiResult`).
     intent: z.literal('record_ai_result'),
     itemId: z.string().nonempty(),
-    featureId: z.enum(['caption', 'ocr', 'parallax', 'echo']),
+    featureId: z.enum(['caption', 'ocr', 'parallax', 'echo', 'earmark']),
     madeBy: madeByField,
     s3Keys: jsonField(z.array(z.string().min(1)).max(4)),
   }),

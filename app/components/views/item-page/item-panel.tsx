@@ -576,7 +576,8 @@ export function ItemPanel({
               )}
 
               {/* On-demand AI buttons: Caption and Depth map for an image (Caption
-                  only while it has no description), Listen for a document. */}
+                  only while it has no description), Listen for a document,
+                  Index sounds for audio and video. */}
               <section>
                 <AiActions
                   item={item}
