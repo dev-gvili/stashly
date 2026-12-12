@@ -203,7 +203,7 @@ Defined in `tsconfig.json` under `compilerOptions.paths` — read it there. Note
 
 ### UI Components
 
-shadcn/ui (source-owned, in `app/components/ui/`) built on Radix UI, styled with TailwindCSS 4. Use `cn()` from `@/utils/styles` for conditional classNames. **Before writing or editing any component, load the `stashly-ui-conventions` skill** — it holds the full icon/ItemCard/DataTable/dialog/card/layering/styling rules.
+shadcn/ui (source-owned, in `app/components/ui/`) built on Radix UI, styled with TailwindCSS 4. Use `cn()` from `@/utils/styles` for conditional classNames. **Before writing or editing any component, load the `stashly-ui-conventions` skill** — it holds the full icon/ItemCard/DataTable/dialog/card/layering/styling rules. When the work touches colour, radius, type, shadow or surface tokens, or adds one, load `stashly-design-tokens` too; the token values are in `docs/Stashly Design System.md`.
 
 ## Frontend Verification
 
@@ -222,6 +222,7 @@ Detailed conventions for these areas live in on-demand project skills (`.claude/
 | Skill | Load when working on… |
 |-------|-----------------------|
 | `stashly-ui-conventions` | Any `app/components` UI — icons, ItemCard, DataTable, dialogs, dropdowns, cards, filters, pagination, surface/z-index layering, Tailwind styling |
+| `stashly-design-tokens` | Colour, radius, type, shadow, surface, background and motion tokens in `app/styles/globals.css`; adding or changing a token; translating a mockup's values; light/dark checks |
 | `stashly-prisma-data` | Prisma queries, migrations, schema changes, `orderBy`/relation filters, ItemCard select shapes, Zod schemas, SQL |
 | `stashly-upload-xstate` | The upload flow — upload/file machines, S3 multipart, item-creation gate, `parentId` derivation, AI machines |
 | `stashly-thumbnail-pipeline` | Thumbnails/previews — the XState scheduler in `app/machines/thumbnail/` (made only for cards on screen), `useThumbnailWhenVisible`, held upload files, compute worker, PDF.js, presign/PUT/PATCH, gallery thumbnail queries, Web Workers |

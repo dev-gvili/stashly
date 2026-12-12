@@ -30,12 +30,12 @@ Then implement working code (TS, React, etc.) that is:
 
 Focus on:
 
-- **Typography**: Use css variables as defined in ./app/styles/globals.css, font class must be font-stashly. Use size, weight, spacing, and pairing to create hierarchy and interest. Consider custom font combinations that fit the tone.
-- **Color & Theme**: Commit to a cohesive aesthetic. Use tailwind classes for consistency. Theme colors and css variables can be found in ./app/styles/globals.css.
+- **Typography**: Font class must be font-stashly (the only typeface; `text-xs` is the smallest size). Use size, weight and spacing from the Stashly type scale to create hierarchy and interest.
+- **Color & Theme**: Commit to a cohesive aesthetic. Use Tailwind token classes (`bg-card`, `text-muted-foreground`, never raw `var(--*)` or hex). Tokens are defined in ./app/styles/globals.css and described in the `stashly-design-tokens` skill.
 - **Motion**: Use animations for effects and micro-interactions. Prioritize CSS-only solutions for HTML. Use Motion library for React when available. Focus on high-impact moments: one well-orchestrated page load with staggered reveals (animation-delay) creates more delight than scattered micro-interactions. Use scroll-triggering and hover states that surprise.
 - **Spatial Composition**: Unexpected layouts. Asymmetry. Overlap. Diagonal flow. Grid-breaking elements. Generous negative space OR controlled density.
 - **Backgrounds & Visual Details**: Create atmosphere and depth rather than defaulting to solid colors. Add contextual effects and textures that match the overall aesthetic. Apply creative forms like gradient meshes, noise textures, geometric patterns, layered transparencies, dramatic shadows, decorative borders, custom cursors, and grain overlays.  
-- **UI Components**: buttons, cards, forms, modals, etc. should be designed to fit the aesthetic and not rely on common patterns. Use only components that are in ./app/components/ui, those components are from shadcn-ui and can be customized with css variables and tailwind classes. Consider custom shapes, unexpected interactions, and unique visual treatments that make them feel bespoke rather than stock.
+- **UI Components**: buttons, cards, forms, modals, etc. should be designed to fit the aesthetic and not rely on common patterns. Use only components that are in ./app/components/ui, those components are from shadcn-ui and are customized with Tailwind token classes. Consider custom shapes, unexpected interactions, and unique visual treatments that make them feel bespoke rather than stock.
 - **Interaction Design**: Beyond motion, consider how users interact with the interface. Are there custom drag-and-drop behaviors, unique input methods, or playful feedback mechanisms?
 
 NEVER use generic AI-generated aesthetics like overused font families (Inter, Roboto, Arial, system fonts), cliched color schemes (particularly purple gradients on white backgrounds), predictable layouts and component patterns, and cookie-cutter design that lacks context-specific character.

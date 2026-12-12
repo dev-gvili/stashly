@@ -24,7 +24,7 @@ Keep it to one page.
 
 1. **Regions**: each distinct area of the page, in order, with its purpose.
 2. **Components**: for each region, the existing Stashly component it maps to (grep `app/components/` and `app/components/ui/`; check `ItemCard` parts, `DataTable`, dialogs, `SelectionProvider`). Mark "no match" explicitly.
-3. **Tokens**: the design's colours, radii, spacing and type, translated to Stashly tokens and the type scale (see `app/styles/globals.css`). Raw fonts become `font-stashly`. List anything with no token.
+3. **Tokens**: the design's colours, radii, spacing and type, translated to Stashly tokens and the type scale (see `app/styles/globals.css`, the `stashly-design-tokens` skill and `docs/Stashly Design System.md`). Raw fonts become `font-stashly`. List anything with no token.
 4. **States**: empty, loading, error, selected, hover, dark mode. Mark states the design omits as "not in design" — do not invent them.
 5. **Data**: for each region, the field it needs and whether it exists today (loader/action/Prisma select). List missing fields as backend dependencies.
 6. **Not in spec**: controls, avatars or behaviours the design does not show. The implementer must not add them.
