@@ -7,7 +7,7 @@ import {
   AiShareScanVector,
   AiVideoTranscriptionVector,
 } from '@/components/states/vectors/ai-vectors'
-import { setAiGates } from '@/machines/indexing/ai-gates'
+import { setAiGates, type AiGates } from '@/machines/indexing/ai-gates'
 import { useAiDevice } from '@/hooks/useAiDevice'
 import { useModelLibrary } from '@/hooks/useModelLibrary'
 import type { AiBackfillWaiting } from '@/types/api.types'
@@ -20,8 +20,6 @@ import { AiModelsCard } from './ai-models-card'
 import { SaveError, useSaveError } from './notifications-settings'
 import { SETTINGS_CARD } from './settings-layout'
 import { SettingsSwitchRow } from './settings-switch-row'
-
-type AiKey = (typeof ROWS)[number]['key']
 
 // Each row's pipeline, drawn at two thirds of the vectors' 144×96 canvas.
 const VECTOR = 'h-16 w-24'
@@ -68,7 +66,7 @@ export function AiSettings({
   prefs,
   waiting,
 }: {
-  prefs: Record<AiKey, boolean>
+  prefs: AiGates
   waiting: Promise<AiBackfillWaiting>
 }) {
   const [failed, onError] = useSaveError()
