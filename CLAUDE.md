@@ -227,7 +227,7 @@ Detailed conventions for these areas live in on-demand project skills (`.claude/
 | `stashly-upload-xstate` | The upload flow — upload/file machines, S3 multipart, item-creation gate, `parentId` derivation, AI machines |
 | `stashly-thumbnail-pipeline` | Thumbnails/previews — the XState scheduler in `app/machines/thumbnail/` (made only for cards on screen), `useThumbnailWhenVisible`, held upload files, compute worker, PDF.js, presign/PUT/PATCH, gallery thumbnail queries, Web Workers |
 | `stashly-search` | Search — hybrid ranking, `SearchChunk`, the keyword→semantic client flow, query expansion, evidence cards, reindex intents |
-| `stashly-ai-inference` | Browser AI — the WebGPU `ai-queue` and its priorities, PDF OCR engines, the search-embedding backfill |
+| `stashly-ai-inference` | Browser AI — the WebGPU `ai-queue` and its priorities, PDF OCR engines, the search-embedding backfill, Earmark sound search |
 | `stashly-gallery-views` | Gallery layouts (grid/river/waterfall), view transitions into the item page, scroll restoration, theme blocks |
 | `stashly-activity-recording` | Activity tracking, new action kinds, pins/favorites, `openedAt`, `StashlyPrefixMap` |
 | `stashly-item-lifecycle` | Trash, restore, permanent delete — quota refunds, size triggers, S3 object cleanup, the Trash page, the orphan sweep |

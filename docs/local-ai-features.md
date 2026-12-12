@@ -144,6 +144,8 @@ const findings = await gliner.inference({ texts: chunks, entities: ['person','id
 
 ### 3. Earmark: search the sounds, not just the words
 
+> **Built on 12 Dec 2026 (PR #46).** How it works now is in the `stashly-ai-inference` skill, under Earmark. One change from the proposal below: there is no `/search?mode=sound` page and no prefix. Sound matches appear in the normal search results as a "Sounds like" group, and matches under a cosine of 0.28 are hidden.
+>
 > **Model test on 11 Dec 2026, owner's pick on 12 Dec.** The text below is the original proposal. Measured on the GTX 1650 over 15 real clips with 13 queries in English and in Hebrew (`docs/measurements/earmark-model-test-2026-12-11.md`):
 >
 > - **Model: CLAP A, as proposed.** `Xenova/clap-htsat-unfused` @ `c28f2883`, audio fp16 on WebGPU (60.4 MB) and text q8 on WASM (126.6 MB). English 13 of 13, 178× real time, 77 MB of GPU buffers. EmbeddingGemma 2 found 7 of 13 at best (q4f16, fp16, q8 and q4 variants all tried), at 52× and 376 MB or more, so it doesn't replace CLAP here and Earmark isn't One Space's backbone.
