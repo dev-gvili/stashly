@@ -11,6 +11,7 @@ const gatesOn = {
   transcribeVideo: true,
   index: true,
   shareScan: true,
+  soundSearch: true,
 }
 /** What the item panel hands `appliesTo`: an empty file with the stored name and type. */
 const stored = (name: string, type: string) => ({
@@ -27,13 +28,22 @@ describe('earmarkFeature', () => {
     })
   })
 
-  it('never runs after an upload yet: that waits for its switch', () => {
-    expect(
-      selectFeatures([earmarkFeature], stored('rain.wav', 'audio/wav'), gatesOn)
-    ).toEqual([])
+  it('runs after audio and video uploads only while Sound search is on', () => {
+    const upload = (name: string, type: string, soundSearch: boolean) =>
+      selectFeatures([earmarkFeature], stored(name, type), {
+        ...gatesOn,
+        soundSearch,
+      }).length === 1
+    expect(earmarkFeature.gate).toBe('soundSearch')
+    expect(upload('rain.wav', 'audio/wav', true)).toBe(true)
+    expect(upload('clip.mp4', 'video/mp4', true)).toBe(true)
+    expect(upload('photo.jpg', 'image/jpeg', true)).toBe(false)
+    expect(upload('rain.wav', 'audio/wav', false)).toBe(false)
+    expect(upload('clip.mp4', 'video/mp4', false)).toBe(false)
   })
 
   it('offers its button for audio and video, the categories the server accepts', () => {
+    // The button reads no switch: pressing it is asking for the run.
     const offered = (name: string, type: string) =>
       manualFeatures([earmarkFeature], stored(name, type)).length === 1
     expect(offered('rain.wav', 'audio/wav')).toBe(true)

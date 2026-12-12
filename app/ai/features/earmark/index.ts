@@ -5,8 +5,9 @@
  * barks. The model runs in `app/workers/earmark.worker.ts` through the shared
  * AI queue.
  *
- * Button only for now: indexing after every upload waits for its switch in
- * AI & privacy.
+ * Runs after uploads when Settings → AI & privacy → "Sound search" is on
+ * (`soundSearch`, off by default because it downloads the model), and on any
+ * audio or video item from its Index sounds button.
  */
 import { toCategory } from '@/utils/converters'
 import { defineAiFeature } from '../../feature'
@@ -27,7 +28,7 @@ export const earmarkFeature = defineAiFeature({
     doneHint: earmarkHint,
     input: 'none',
   },
-  manualOnly: true,
+  gate: 'soundSearch',
   models: [CLAP_AUDIO_MODEL],
   appliesTo: ({ file }) => hasEarmarkSound(file),
   run: runEarmark,

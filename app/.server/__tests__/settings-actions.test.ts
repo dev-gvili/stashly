@@ -108,6 +108,10 @@ describe('connected accounts and preferences (database)', () => {
       caption: true,
       index: false,
       shareScan: false,
+      soundSearch: false,
     })
+    // Sound search starts off and saves like any other switch.
+    await setAiPreference({ userId, key: 'soundSearch', value: true })
+    expect((await getAiPreferences(userId)).soundSearch).toBe(true)
   })
 })

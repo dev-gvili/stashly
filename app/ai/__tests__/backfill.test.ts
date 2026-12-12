@@ -44,7 +44,7 @@ function memoryStorage() {
 
 /** A server that keeps listing `files`, like one whose runs all ended without a result. */
 function setup(files: Partial<Record<string, AiBackfillCandidate[]>>, overrides: Partial<BackfillDeps> = {}) {
-  const gates: AiGates = { transcribe: true, transcribeVideo: true, caption: true, index: true, shareScan: true }
+  const gates: AiGates = { transcribe: true, transcribeVideo: true, caption: true, index: true, shareScan: true, soundSearch: true }
   const runs: string[] = []
   const deps: BackfillDeps = {
     features: [caption, ocr, tripwire, buttonOnly],
