@@ -39,6 +39,7 @@ const RULES = [
   [/^app\/.*caption/i, ['image-caption']],
   [/^app\/.*(tripwire|sensitiv|gliner|share-dialog)/i, ['tripwire']],
   [/^app\/.*(bucket|\/s3\.)/i, ['bucket-repair']],
+  [/^app\/.*(earmark|audio-demux|audio-moment|sound-search|sound-evidence)/i, ['earmark']],
   [/^app\/.*(header|filters)/i, ['header-responsive']],
   [/^app\/(\.server|routes\/api)\//, ['navigation']],
 ]
