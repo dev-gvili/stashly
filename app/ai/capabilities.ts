@@ -47,7 +47,20 @@ async function readDevice(): Promise<AiDevice> {
  */
 export function detectAiDevice(): Promise<AiDevice> {
   device ??= readDevice()
-  return device
+  return gpuLost ? device.then((found) => ({ ...found, webgpu: false, shaderF16: false })) : device
+}
+
+/** Set when this tab lost WebGPU twice (`ai-queue.ts`). It stays off until a reload. */
+let gpuLost = false
+
+/** WebGPU was lost twice in this tab: from now on clients step down to WASM or report they can't run. */
+export function markGpuLost(): void {
+  gpuLost = true
+}
+
+/** True once this tab gave up on WebGPU. */
+export function isGpuLost(): boolean {
+  return gpuLost
 }
 
 /** T0 no WebGPU, T1 up to 4 GB, T2 6–8 GB, T3 12 GB or more (docs/local-ai-features.md). */

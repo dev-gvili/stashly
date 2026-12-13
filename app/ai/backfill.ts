@@ -13,7 +13,6 @@
  */
 import type { AiGates } from '@/machines/indexing/ai-gates'
 import type { AiBackfillCandidate, AiBackfillFeatureId } from '@/types/api.types'
-import { isDeviceLostError } from '@/workers/ai-queue'
 import { detectAiDevice } from './capabilities'
 import type { AiFeature } from './feature'
 import type { FeatureOutput } from './feature.machine'
@@ -217,11 +216,11 @@ export async function drainBackfill(deps: BackfillDeps, signal: AbortSignal): Pr
         // The download took a while: someone may be back, or have turned the feature off.
         await deps.waitUntilIdle(signal)
         if (gate && !deps.gates()[gate]) break
-        const { outcome, failureReason } = await deps.run(feature, { itemId: candidate.id, file, needsOcr })
+        const { outcome } = await deps.run(feature, { itemId: candidate.id, file, needsOcr })
         ran++
         console.info(`[ai backfill] ${feature.id} ${candidate.id}: ${outcome}`)
-        if (failureReason && isDeviceLostError(failureReason)) throw new Error(failureReason)
-        // The model stopped working in this tab, so the result says nothing about the file.
+        // The model stopped working in this tab (WebGPU lost twice, say: the AI queue
+        // retried the first loss), so the result says nothing about the file.
         if (!(await deps.isReady(feature))) break
       }
       deps.attempts.set(key, MAX_ATTEMPTS)

@@ -20,7 +20,7 @@
  * 2026), and a search would wait behind it. The worker is also ended after a
  * minute without a page.
  */
-import { detectAiDevice } from '@/ai/capabilities'
+import { detectAiDevice, isGpuLost } from '@/ai/capabilities'
 import { OCR_MODEL } from '@/ai/features/ocr/models'
 import type { AiBackend } from '@/ai/models'
 import { createDebouncer } from '@/utils/debounce'
@@ -74,14 +74,12 @@ let nextRequestId = 1
 const pending = new Map<number, PendingRequest>()
 let lastUsedAt = 0
 const idleRelease = createDebouncer()
-/** Set once a page lost the GPU: the tab reads on the CPU from then on. */
-let gpuLost = false
 /** Settles when the last CPU page does: the worker reads one page at a time. */
 let cpuTurn: Promise<unknown> = Promise.resolve()
 
 /** False once this tab lost the GPU: its pages are then read on the CPU. */
 export function canReadOnGpu(): boolean {
-  return !gpuLost
+  return !isGpuLost()
 }
 
 const gpuModel: GpuModel = {
@@ -150,27 +148,6 @@ function releaseIfIdle(): Promise<void> {
   }, 'background')
 }
 
-/** Runs `job` as one queue job on the GPU. Null when the GPU is lost, now or before its turn. */
-function runOnGpu<T>(job: (backend: AiBackend) => Promise<T>): Promise<{ result: T } | null> {
-  return enqueue(
-    async () => {
-      if (!gpuLost) {
-        try {
-          return { result: await job('webgpu') }
-        } catch (error) {
-          if (!isDeviceLostError(error)) throw error
-          gpuLost = true
-          console.warn('[ocr] PaddleOCR lost the GPU, reading on the CPU from now on')
-        }
-      }
-      gpuModelEnded(gpuModel)
-      return null
-    },
-    'background',
-    gpuModel,
-  )
-}
-
 /** Runs `job` on the CPU once earlier CPU jobs are done, outside the AI queue. */
 function runOnCpu<T>(job: (backend: AiBackend) => Promise<T>): Promise<T> {
   const turn = cpuTurn.then(() => job('wasm'))
@@ -178,11 +155,23 @@ function runOnCpu<T>(job: (backend: AiBackend) => Promise<T>): Promise<T> {
   return turn
 }
 
-/** Runs `job` on the GPU, or on the CPU without WebGPU or once the GPU is lost. */
+/**
+ * Runs `job` on the GPU, or on the CPU without WebGPU or once the tab lost it.
+ * A page whose device was lost has already been run once more on a fresh one by
+ * the queue; a lost device reaching here means WebGPU is off for the tab, so the
+ * same page is read on the CPU.
+ */
 async function runJob<T>(job: (backend: AiBackend) => Promise<T>): Promise<T> {
   try {
-    const onGpu = gpuLost || !(await detectAiDevice()).webgpu ? null : await runOnGpu(job)
-    return onGpu ? onGpu.result : await runOnCpu(job)
+    if ((await detectAiDevice()).webgpu) {
+      try {
+        return await enqueue(() => job('webgpu'), 'background', gpuModel)
+      } catch (error) {
+        if (!isDeviceLostError(error)) throw error
+        console.warn('[ocr] PaddleOCR lost the GPU, reading on the CPU from now on')
+      }
+    }
+    return await runOnCpu(job)
   } finally {
     lastUsedAt = Date.now()
     idleRelease.call(() => void releaseIfIdle(), PADDLE_IDLE_RELEASE_MS)

@@ -24,7 +24,7 @@
  * memory after its job, so a job that names its `GpuModel` first makes the
  * queue end the least recently used ones until it fits.
  */
-import { chosenGpuMemoryGB, gpuBudgetMB } from '@/ai/capabilities'
+import { chosenGpuMemoryGB, gpuBudgetMB, isGpuLost, markGpuLost } from '@/ai/capabilities'
 
 export type AiPriority =
   /** Someone is watching a spinner. Jumps the queue. */
@@ -128,6 +128,50 @@ function makeRoomFor(model: GpuModel) {
   loaded.push(model)
 }
 
+/** WebGPU devices lost in this tab. The first loss is retried; the second ends WebGPU for the tab. */
+let devicesLost = 0
+
+/** A reset takes every device on the adapter with it, so every loaded model is dead. */
+function endAllModels() {
+  for (const model of loaded.splice(0)) {
+    try {
+      model.release()
+    } catch (error) {
+      console.warn(`[ai] could not end ${model.id}`, error)
+    }
+  }
+}
+
+/**
+ * Runs one job. A GPU job whose device was lost runs once more on a fresh one
+ * (each client's next request starts a new worker). A second loss in the tab
+ * turns WebGPU off for it: `detectAiDevice` reports none from then on, so
+ * clients step down to a WASM variant or report that they can't run, and a GPU
+ * job still waiting is refused rather than allowed to hang the GPU again.
+ * One retry, not more: Chrome turns GPU acceleration off after repeated GPU
+ * process crashes, and Windows stops the machine after 5 resets in 60 s.
+ */
+async function runJob<T>(fn: () => Promise<T>, model?: GpuModel): Promise<T> {
+  if (!model) return fn()
+  // Reads as a lost device (`isDeviceLostError`), so clients' existing catches step down.
+  if (isGpuLost()) throw new Error('WebGPU device lost earlier in this tab')
+  for (;;) {
+    makeRoomFor(model)
+    try {
+      return await fn()
+    } catch (error) {
+      if (!isDeviceLostError(error)) throw error
+      devicesLost++
+      endAllModels()
+      if (devicesLost > 1) {
+        markGpuLost()
+        throw error
+      }
+      console.warn(`[ai] WebGPU device lost under ${model.id}, running the job once more`)
+    }
+  }
+}
+
 /**
  * Run `fn` once the WebGPU context is free.
  *
@@ -159,10 +203,7 @@ export function enqueue<T>(
         // A failure must settle the caller *and* free the queue — an
         // unreleased `running` flag would deadlock every later job.
         Promise.resolve()
-          .then(() => {
-            if (model) makeRoomFor(model)
-            return fn()
-          })
+          .then(() => runJob(fn, model))
           .then(resolve, reject)
           .finally(() => {
             running = false

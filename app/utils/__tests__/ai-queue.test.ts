@@ -295,3 +295,110 @@ describe('the GPU memory budget', () => {
     expect(loaded()).toEqual(['b'])
   })
 })
+
+describe('a lost WebGPU device', () => {
+  // Each test loads fresh copies: the loss count and the tab's lost flag are per page load.
+  async function freshQueue() {
+    vi.resetModules()
+    const queue = await import('@/workers/ai-queue')
+    const capabilities = await import('@/ai/capabilities')
+    const model = (id: string) => {
+      const m: GpuModel = { id, vramMB: 500, release: vi.fn(() => queue.gpuModelEnded(m)) }
+      return m
+    }
+    return { ...queue, ...capabilities, model }
+  }
+  const LOST = "Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost."
+
+  it('runs the job once more on a fresh device, after ending every loaded model', async () => {
+    const { enqueue, loadedGpuModels, model, isGpuLost } = await freshQueue()
+    const embed = model('embed')
+    const ocr = model('ocr')
+    await enqueue(async () => {}, 'default', embed)
+    let tries = 0
+    const page = await enqueue(
+      async () => {
+        if (++tries === 1) throw new Error(LOST)
+        return 'page text'
+      },
+      'background',
+      ocr
+    )
+    expect(page).toBe('page text')
+    expect(tries).toBe(2)
+    // The reset killed the embedding model too: it is ended, not left to fail its next job.
+    expect(embed.release).toHaveBeenCalledTimes(1)
+    expect(loadedGpuModels().map((m) => m.id)).toEqual(['ocr'])
+    expect(isGpuLost()).toBe(false)
+  })
+
+  it('turns WebGPU off for the tab on a second loss, and refuses GPU jobs from then on', async () => {
+    const { enqueue, model, isGpuLost, detectAiDevice } = await freshQueue()
+    // An adapter shaped like the browser's, so the before/after difference is the loss.
+    const adapter = { info: { vendor: 'nvidia' }, features: new Set(['shader-f16']), limits: { maxBufferSize: 2 ** 31 } }
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => adapter } })
+    expect(await detectAiDevice()).toMatchObject({ webgpu: true, shaderF16: true })
+    const ocr = model('ocr')
+    let tries = 0
+    const failing = enqueue(
+      async () => {
+        tries++
+        throw new Error(LOST)
+      },
+      'background',
+      ocr
+    )
+    await expect(failing).rejects.toThrow('is lost')
+    expect(tries).toBe(2)
+    expect(isGpuLost()).toBe(true)
+    expect(await detectAiDevice()).toMatchObject({ webgpu: false, shaderF16: false, gpuName: 'nvidia' })
+    vi.unstubAllGlobals()
+
+    const neverRuns = vi.fn(async () => 'vector')
+    const refused = enqueue(neverRuns, 'interactive', model('embed'))
+    await expect(refused).rejects.toSatisfy((e: unknown) => isDeviceLostError(e))
+    expect(neverRuns).not.toHaveBeenCalled()
+    // CPU work still runs.
+    await expect(enqueue(async () => 'cpu')).resolves.toBe('cpu')
+  })
+
+  it('counts losses across jobs: a later loss in the same tab is not retried', async () => {
+    const { enqueue, model, isGpuLost } = await freshQueue()
+    let first = 0
+    await enqueue(
+      async () => {
+        if (++first === 1) throw new Error(LOST)
+      },
+      'default',
+      model('caption')
+    )
+    let second = 0
+    await expect(
+      enqueue(
+        async () => {
+          second++
+          throw new Error('DXGI_ERROR_DEVICE_HUNG')
+        },
+        'default',
+        model('depth')
+      )
+    ).rejects.toThrow('DEVICE_HUNG')
+    expect(second).toBe(1)
+    expect(isGpuLost()).toBe(true)
+  })
+
+  it('does not retry another error, or a job that names no GPU model', async () => {
+    const { enqueue, model, isGpuLost } = await freshQueue()
+    const other = vi.fn(async () => {
+      throw new Error('out of memory')
+    })
+    await expect(enqueue(other, 'default', model('a'))).rejects.toThrow('out of memory')
+    expect(other).toHaveBeenCalledTimes(1)
+    const cpu = vi.fn(async () => {
+      throw new Error(LOST)
+    })
+    await expect(enqueue(cpu)).rejects.toThrow('is lost')
+    expect(cpu).toHaveBeenCalledTimes(1)
+    expect(isGpuLost()).toBe(false)
+  })
+})

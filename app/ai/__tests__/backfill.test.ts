@@ -136,17 +136,24 @@ describe('drainBackfill', () => {
     }
   })
 
-  it('stops when the GPU is lost, and gives up on a file that keeps losing it', async () => {
-    const lost = vi.fn(async () => ({
-      itemId: 'a',
-      featureId: 'caption',
-      outcome: 'failed',
-      failureReason: 'A valid external Instance reference no longer exists: [Device] is lost.',
-    }))
-    const { deps, drain } = setup({ caption: [file('a'), file('b')] }, { run: lost })
-    for (let i = 0; i < MAX_ATTEMPTS; i++) await expect(drain()).rejects.toThrow('is lost')
-    expect(lost).toHaveBeenCalledTimes(MAX_ATTEMPTS)
-    expect(deps.attempts.get('caption:a')).toBe(MAX_ATTEMPTS)
+  it('stops without throwing when the tab lost WebGPU, and keeps the file for a later tab', async () => {
+    // A lost device that reaches the feature means the AI queue's one retry
+    // failed too, so WebGPU is off for the tab and isReady turns false.
+    let gpu = true
+    const lost = vi.fn(async () => {
+      gpu = false
+      return {
+        itemId: 'a',
+        featureId: 'caption',
+        outcome: 'failed',
+        failureReason: 'A valid external Instance reference no longer exists: [Device] is lost.',
+      }
+    })
+    const { deps, drain } = setup({ caption: [file('a'), file('b')] }, { run: lost, isReady: async () => gpu })
+    expect(await drain()).toBe(1)
+    expect(await drain()).toBe(0)
+    expect(lost).toHaveBeenCalledTimes(1)
+    expect(deps.attempts.get('caption:a')).toBe(1)
     expect(deps.attempts.get('caption:b')).toBe(0)
   })
 
