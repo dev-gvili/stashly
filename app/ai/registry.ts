@@ -85,6 +85,11 @@ export function manualFeatures(
  * check: the file isn't in memory at share time, so each `share.run` decides
  * from what the server stored whether it has anything to say.
  *
+ * Planned, not wired yet: no runtime code calls this. The share dialog runs
+ * Tripwire through `useTripwireScan`, which also runs the exact detectors
+ * when the switch is off, where this filter drops the feature. See `share`
+ * in `feature.ts` for what wiring it needs.
+ *
  * @param gates - Defaults to the tab's current switches.
  */
 export function shareFeatures(

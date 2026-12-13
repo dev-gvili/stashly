@@ -58,7 +58,10 @@ export interface AiFeatureRun extends AiFeatureTarget {
 export interface AiShareRun {
   itemId: string
   trigger: 'share'
-  /** Aborted when the share dialog closes or its time budget runs out. */
+  /**
+   * Aborted when the share dialog closes. (Planned: also when a share-time
+   * budget runs out. No budget exists yet.)
+   */
   signal: AbortSignal
 }
 
@@ -124,6 +127,14 @@ export interface AiFeature {
    * Makes this feature run when the item is about to be shared, before the
    * link exists. Omit for a feature with nothing to say at share time. Gated
    * by `gate` like an upload run: opening a share dialog is not a request for AI.
+   *
+   * **Planned, not wired yet.** Nothing calls `share.run` or `shareFeatures`:
+   * the share dialog runs Tripwire through `useTripwireScan`, which calls
+   * `runTripwire` itself. Kept on purpose for when a second share-time feature
+   * exists. Wiring the dialog to it first needs what the hook does and this
+   * contract can't: a progress callback ("Scanning 3/15"), an exact-detectors-
+   * only run when the switch is off (`shareFeatures` drops the feature
+   * instead), and reading the stored result before scanning again.
    */
   share?: {
     run: (run: AiShareRun) => Promise<AiFeatureOutcome | AiFeatureResult>

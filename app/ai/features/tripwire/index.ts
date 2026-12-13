@@ -46,6 +46,9 @@ export const tripwireFeature = defineAiFeature({
       priority: 'background',
     }),
   share: {
+    // Planned, not called yet: the share dialog runs `useTripwireScan`, which
+    // calls `runTripwire` itself (stored scan first, progress, exact detectors
+    // only when the switch is off). See `share` in `feature.ts`.
     // Someone is waiting on the share dialog: jump ahead of background work.
     run: ({ itemId, signal }) =>
       runTripwire({
