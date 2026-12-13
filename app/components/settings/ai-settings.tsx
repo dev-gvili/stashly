@@ -31,12 +31,16 @@ const ROWS = [
     visual: <AiAudioTranscriptionVector className={VECTOR} />,
     label: 'Transcribe audio',
     description: 'Whisper, 120+ languages, detected automatically',
+    // No upload runs Whisper yet: nothing reads this switch (`ai-gates.ts`).
+    unavailable: 'Not built yet',
   },
   {
     key: 'transcribeVideo',
     visual: <AiVideoTranscriptionVector className={VECTOR} />,
     label: 'Transcribe video',
     description: 'Subtitles from the soundtrack, searchable by what is said',
+    // No upload runs Whisper yet: nothing reads this switch (`ai-gates.ts`).
+    unavailable: 'Not built yet',
   },
   {
     key: 'caption',
@@ -97,6 +101,7 @@ export function AiSettings({
             label={row.label}
             description={row.description}
             visual={row.visual}
+            unavailable={'unavailable' in row ? row.unavailable : undefined}
             checked={prefs[row.key]}
             onError={onError}
           />

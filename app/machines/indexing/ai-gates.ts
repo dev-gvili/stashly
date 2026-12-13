@@ -4,13 +4,15 @@
  * updated by Settings → AI & privacy when a switch saves, so the indexing
  * queue reads it synchronously when it decides what to queue.
  *
- * Two gate a pipeline today, both in `indexing-queue.machine.ts`: `index`
- * (scanned-PDF OCR) and `caption` (image captions, `caption.machine.ts`).
- * Uploads run no Whisper yet, so `transcribe` (audio) and `transcribeVideo`
- * are stored for when they do. `shareScan` gates Tripwire's model scan of new
- * uploads (the registry feature in `app/ai/features/tripwire/`); it starts off,
- * because turning it on downloads the model. `soundSearch` gates Earmark's
- * sound index of new audio and video uploads; it starts off for the same reason.
+ * Four gate work today. `index` (scanned-PDF OCR) and `caption` (image
+ * captions) are read by `indexing-queue.machine.ts` for the legacy machines,
+ * and every registry feature names its switch as `gate` (`app/ai/registry.ts`).
+ * `shareScan` gates Tripwire's model scan, in the share dialog
+ * (`useTripwireScan`) and in the registry's runs. `soundSearch` gates Earmark's
+ * sound index. Both start off, because turning them on downloads a model.
+ *
+ * `transcribe` (audio) and `transcribeVideo` gate nothing: no code reads them,
+ * and uploads run no Whisper. They are stored and shown in Settings only.
  */
 export interface AiGates {
   transcribe: boolean

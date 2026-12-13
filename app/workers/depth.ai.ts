@@ -1,5 +1,6 @@
 /**
- * Browser-side depth maps with Depth Anything V2 Small, for Parallax.
+ * Browser-side depth maps with Depth Anything V3 Mono Large (q4f16), for
+ * Parallax. The model file is `DEPTH_MODEL` in `app/utils/depth-map.ts`.
  *
  * This module is the main-thread client; the model runs in `depth.worker.ts`.
  * Each image is one job on the shared `ai-queue` that waits for the worker's

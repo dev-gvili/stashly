@@ -22,7 +22,10 @@ export type RecordedFeatureId = keyof typeof AI_RESULT_VERSIONS
 /** One weight file that ran. */
 export interface AiModelUse {
   repo: string
-  /** Null for Tesseract, whose data comes from an npm CDN without a version. */
+  /**
+   * A Hugging Face commit, or the npm release of Tesseract's language data.
+   * Null in Tesseract results recorded before that data was pinned.
+   */
   revision: string | null
   file: string
   /** Null for Tesseract, which doesn't name one. */
