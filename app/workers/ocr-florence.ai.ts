@@ -29,8 +29,9 @@
  * It is also English-only, with no published RTL support, so it never
  * addressed the Hebrew requirement that started the search for a model.
  *
- * Kept so the comparison can be re-run rather than re-argued. Selectable via
- * `app/utils/ocr-engine.ts` (`'florence'` or `'compare'`).
+ * Kept so it can be measured again rather than re-argued. Selectable via
+ * `app/utils/ocr-engine.ts` (`'florence'`). It has no `'compare'` mode any
+ * more, so a new comparison runs each engine in turn.
  *
  * Also worth knowing: unlike GLM-OCR, every Florence-2 ONNX variant is a
  * single self-contained file — no `.onnx_data` sidecars — so the
