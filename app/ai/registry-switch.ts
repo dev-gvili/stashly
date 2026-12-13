@@ -22,8 +22,16 @@
 
 export const REGISTRY_FLAG_KEY = 'stashly:ai-registry'
 
-/** Features that run through the registry unless the flag says otherwise. */
-export const DEFAULT_REGISTRY_FEATURES: ReadonlySet<string> = new Set(['ocr'])
+/**
+ * Features that run through the registry unless the flag says otherwise.
+ *
+ * TEMPORARY (13 Dec 2026, owner's go-ahead pending a decision on this
+ * switch): `earmark` is here so an upload is indexed for sound when
+ * "Sound search" is on. It has no legacy machine, so without it Earmark never
+ * ran after an upload. Tripwire stays out: it scans only at share time.
+ * See docs/ai-features-legacy-vs-registry.md, finding 1.
+ */
+export const DEFAULT_REGISTRY_FEATURES: ReadonlySet<string> = new Set(['ocr', 'earmark'])
 
 /** Splits the stored value into its tokens. Nothing stored means no tokens. */
 export function parseRegistryFlag(raw: string | null): readonly string[] {

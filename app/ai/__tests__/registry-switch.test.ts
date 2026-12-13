@@ -17,10 +17,14 @@ describe('parseRegistryFlag', () => {
 describe('isRegistryFeatureEnabled', () => {
   const on = (id: string, raw: string | null) => isRegistryFeatureEnabled(id, () => raw)
 
-  it('runs OCR through the registry by default and leaves caption on its legacy machine', () => {
-    expect(DEFAULT_REGISTRY_FEATURES).toEqual(new Set(['ocr']))
+  it('runs OCR and Earmark through the registry by default and leaves caption on its legacy machine', () => {
+    expect(DEFAULT_REGISTRY_FEATURES).toEqual(new Set(['ocr', 'earmark']))
     expect(on('ocr', null)).toBe(true)
+    expect(on('earmark', null)).toBe(true)
     expect(on('caption', null)).toBe(false)
+  })
+  it('never runs Tripwire on upload by default: it scans only at share time', () => {
+    expect(on('tripwire', null)).toBe(false)
   })
   it('keeps the defaults for a blank value', () => {
     expect(on('ocr', '')).toBe(true)
