@@ -55,23 +55,44 @@ marked.use({
 // The page header replaces the document's H1.
 let body = marked.parse(source.replace(/^# .*\n/, ''))
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const shortDate = (iso) => {
-  const [, m, d] = iso.split('-').map(Number)
-  return `${d} ${MONTHS[m - 1]}`
+// A status opens with one of these words and an optional "13 Dec"; the pill
+// takes that head, and the rest ("; first fly deploy unconfirmed",
+// ", split into 105–111") stays plain text after it.
+// Resolved green · New red · Partly done / Resolved in code yellow · Declined grey · Closed blue.
+const STATUS_HEAD = /^(Resolved in code|Resolved|Partly done|Declined|Closed|New|Open)( \d{1,2} [A-Z][a-z]{2})?/
+const PILL = {
+  'Resolved in code': 'm',
+  Resolved: 'g',
+  'Partly done': 'm',
+  Declined: 'x',
+  Closed: 'b',
+  New: 'c',
+  Open: 'c',
+}
+const pill = (status) => {
+  const head = status.match(STATUS_HEAD)
+  if (!head) return null
+  return {
+    html: `<span class="pill ${PILL[head[1]]}">${head[0]}</span>`,
+    rest: status.slice(head[0].length),
+  }
 }
 
-const pillFor = (status) => {
-  if (/^Resolved in code/.test(status)) return null
-  if (/^Resolved/.test(status)) return 'g'
-  if (/^Partly done/.test(status)) return 'm'
-  if (/^Open/.test(status)) return 'o'
-  if (/^New/.test(status)) return 'c'
-  if (/^Declined/.test(status)) return 'x'
-  return null
+// The register is the one place each item's status is written; the
+// What's-left table shows the same pill beside the item, so the two can't
+// disagree on colour or date.
+const registerStatus = new Map()
+{
+  const lines = source.split('\n')
+  const start = lines.findIndex((l) => /^\| # \| Item \| Type \|/.test(l))
+  for (let i = start + 2; start >= 0 && lines[i]?.startsWith('|'); i++) {
+    const cells = lines[i].split('|').slice(1, -1).map((s) => s.trim())
+    registerStatus.set(cells[0], cells[cells.length - 1])
+  }
 }
 
 // Tables: wrap for horizontal scroll, grey out struck rows, pill the statuses.
+let unpilled = 0
 body = body.replace(/<table>([\s\S]*?)<\/table>/g, (_table, inner) => {
   const headers = [...inner.matchAll(/<th>(.*?)<\/th>/g)].map((m) => m[1])
   const isLeft = headers.includes('What remains')
@@ -81,24 +102,26 @@ body = body.replace(/<table>([\s\S]*?)<\/table>/g, (_table, inner) => {
     if (tds.length === 0) return row
     if (isLeft) {
       let [num, item, score, remains, blocked] = tds
-      item = item.replace(/<strong>new<\/strong>/, '<span class="pill c">new</span>')
+      item = item.replace(/<strong>new<\/strong>\s*/, '')
+      const p = pill(registerStatus.get(num) ?? '')
+      if (p) item += ` ${p.html}`
+      else unpilled++
+      // The pill carries the outcome and its date; the text keeps the why.
       const done = remains.match(/^Resolved (\d{4}-\d{2}-\d{2})(.*?):\s*/)
-      if (done) {
-        item += ` <span class="pill g">Resolved ${shortDate(done[1])}</span>`
-        remains = `Done${done[2]}: ${remains.slice(done[0].length)}`
-      }
-      const declined = remains.match(/^Declined (\d{4}-\d{2}-\d{2}):\s*/)
-      if (declined) {
-        item += ` <span class="pill x">Declined ${shortDate(declined[1])}</span>`
-        const rest = remains.slice(declined[0].length)
-        remains = rest.charAt(0).toUpperCase() + rest.slice(1)
+      if (done) remains = `Done${done[2]}: ${remains.slice(done[0].length)}`
+      const closed = remains.match(/^(Declined|Closed) (\d{4}-\d{2}-\d{2})(.*?):\s*/)
+      if (closed) {
+        const rest = remains.slice(closed[0].length)
+        remains = closed[3].trim()
+          ? `${closed[1]}${closed[3]}: ${rest}`
+          : rest.charAt(0).toUpperCase() + rest.slice(1)
       }
       tds.splice(0, 5, num, item, score, remains, blocked)
     }
     if (isRegister) {
-      const status = tds[tds.length - 1]
-      const cls = pillFor(status)
-      if (cls) tds[tds.length - 1] = `<span class="pill ${cls}">${status}</span>`
+      const p = pill(tds[tds.length - 1])
+      if (p) tds[tds.length - 1] = `${p.html}${p.rest}`
+      else unpilled++
     }
     const struck = /<del>/.test(tds[1] ?? '')
     return `<tr${struck ? ' class="done"' : ''}>\n${tds.map((t) => `<td>${t}</td>`).join('\n')}\n</tr>`
@@ -129,5 +152,5 @@ const leftoverStrike = (page.match(/~~/g) ?? []).length
 const items = (source.match(/^### \d+\. /gm) ?? []).length
 const itemAnchors = (page.match(/<h3 id="\d+-/g) ?? []).length
 console.log(`wrote ${outPath} (${page.length} bytes) · marked ${markedDir.split('@')[1]} · updated ${updated}`)
-console.log(`items ${items}, item anchors ${itemAnchors}, leftover ~~ ${leftoverStrike}`)
-if (leftoverStrike > 0 || itemAnchors !== items) process.exit(2)
+console.log(`items ${items}, item anchors ${itemAnchors}, leftover ~~ ${leftoverStrike}, unstyled statuses ${unpilled}`)
+if (leftoverStrike > 0 || itemAnchors !== items || unpilled > 0) process.exit(2)

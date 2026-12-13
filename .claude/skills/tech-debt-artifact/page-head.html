@@ -4,7 +4,7 @@
 :root{
   --bg:#f6f6f8; --surface:#ffffff; --sunk:#eeeef3; --line:#dcdce4;
   --ink:#16161c; --muted:#5d5d6b; --accent:#5b5bd6;
-  --crit:#c4312b; --crit-bg:#fbe9e8; --mod:#a86400; --mod-bg:#fcf1de; --minor:#2f7a4a; --minor-bg:#e5f3ea;
+  --crit:#c4312b; --crit-bg:#fbe9e8; --mod:#a86400; --mod-bg:#fcf1de; --minor:#2f7a4a; --minor-bg:#e5f3ea; --closed:#2d5fc4; --closed-bg:#e5edfb;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
   --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
@@ -13,14 +13,14 @@
     color-scheme:dark;
     --bg:#0e0e12; --surface:#17171d; --sunk:#1f1f27; --line:#2c2c36;
     --ink:#ececf2; --muted:#a2a2b0; --accent:#9d9cf5;
-    --crit:#ff7b72; --crit-bg:#3a1a19; --mod:#f0b35a; --mod-bg:#35270f; --minor:#6fcf97; --minor-bg:#14301f;
+    --crit:#ff7b72; --crit-bg:#3a1a19; --mod:#f0b35a; --mod-bg:#35270f; --minor:#6fcf97; --minor-bg:#14301f; --closed:#7eaaff; --closed-bg:#16233f;
   }
 }
 :root[data-theme="dark"]{
   color-scheme:dark;
   --bg:#0e0e12; --surface:#17171d; --sunk:#1f1f27; --line:#2c2c36;
   --ink:#ececf2; --muted:#a2a2b0; --accent:#9d9cf5;
-  --crit:#ff7b72; --crit-bg:#3a1a19; --mod:#f0b35a; --mod-bg:#35270f; --minor:#6fcf97; --minor-bg:#14301f;
+  --crit:#ff7b72; --crit-bg:#3a1a19; --mod:#f0b35a; --mod-bg:#35270f; --minor:#6fcf97; --minor-bg:#14301f; --closed:#7eaaff; --closed-bg:#16233f;
 }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--sans);padding-inline:20px;padding-block:40px 72px}
@@ -81,7 +81,7 @@ ol.prio strong{display:block;margin-bottom:4px}
 .doc del{text-decoration-color:var(--muted)}
 .pill{display:inline-block;font:600 10.5px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:5px 7px;border-radius:4px;white-space:nowrap}
 .pill.g{color:var(--minor);background:var(--minor-bg)} .pill.c{color:var(--crit);background:var(--crit-bg)}
-.pill.m{color:var(--mod);background:var(--mod-bg)} .pill.o{color:var(--ink);background:var(--sunk)} .pill.x{color:var(--muted);background:var(--sunk)}
+.pill.m{color:var(--mod);background:var(--mod-bg)} .pill.b{color:var(--closed);background:var(--closed-bg)} .pill.x{color:var(--muted);background:var(--sunk)}
 .doc a{color:var(--accent)}
 .doc header{margin-bottom:8px}
 </style>
