@@ -6,15 +6,15 @@
 
 **At the audit (24 Sep):** Stashly already had good habits: subsystem docs and skills, bugs root-caused in TASKS.md, and a type baseline. Most of the debt sat around the code rather than in it. Nothing ran automatically (no CI, lint or error tracking), the deploy path didn't build, and thumbnails of private files were publicly readable.
 
-**Now (22 Nov):** the safety net is in place, and what's open waits on the owner.
+**Now (13 Dec):** the safety net is in place, and what's open waits on the owner.
 - **CI:** every push to `main` applies the migrations to a real Postgres and runs the typecheck, ESLint, every unit test with none excluded (1479 in 120 files), and the build. Green on `6c79562` (22 Nov). A second job runs the 11 Playwright specs (97 tests) against the dev server, a throwaway Postgres and real Tigris storage (item 20). It also migrates and boots the production image against that database, and checks that it answers `/api/health` 200 with a database and 503 without one. The type baseline is down from 249 errors to 10, and CI won't let it loosen.
 - **Linter:** ESLint with `typescript-eslint` since 12 Nov, `as any` banned everywhere (item 12, resolved). `react-hooks`, `jsx-a11y` and `prettier --check` each need the owner's OK on a package.
 - **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` is still to happen (item 2).
 - **Thumbnails:** reads are signed and uploads are private.
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
-- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; items 10, 13 and 16 open and unblocked.
+- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109 on the owner's word; items 10, 13 and 16 open and unblocked.
 
-**Status at 13 Dec 2026 (latest, items 104, 110, 111):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 1 open from the audit (13) · 4 new and open: 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Each of the five select-all phase 1 fixes now has its own item: 105–107 from 8 Dec, and 110 (rename checked no permission, `62e5c6a`) and 111 (a refused move or rename answered 200, `85417f5`, `60efb6f`), both resolved 23 Nov. Item 104 and items 105–109 were both added on 8 Dec and covered the same ground, so 104 is closed as split into 105–111.
+**Status at 13 Dec 2026 (latest, items 104, 110, 111):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 from the audit and unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Each of the five select-all phase 1 fixes now has its own item: 105–107 from 8 Dec, and 110 (rename checked no permission, `62e5c6a`) and 111 (a refused move or rename answered 200, `85417f5`, `60efb6f`), both resolved 23 Nov. Item 104 and items 105–109 were both added on 8 Dec and covered the same ground, so 104 is closed as split into 105–111.
 
 **Status at 8 Dec 2026 (items 103–109):** 95 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 open from the audit (13) · 5 new and open: 19 and 57 deferred by the owner, 104 and 108 waiting on a design proposal, 109 waiting on the owner's word. Item 103 closed 3 Dec: no measured replacement beat PaddleOCR with the 0.89 Tesseract fallback. Items 105–109 come from select-all (TASKS.md "Select-all, phase 3 onward"): its phase 1 on 23 Nov fixed three bugs the register missed, all measured on the throwaway database `stashly_p51` with 20,000 files: a permanent delete rewrote each folder once per deleted row, 45–57 s → 10.9 s (105, `4aad7c4`); trash wrote its Trash entries through the client, a first trash 6.9–8.6 → 4.4–4.5 s (106, `1dff641`); and more than 21,845 ids overflowed Postgres's parameter limit, so a 25,000-id restore or delete failed (107, `9a0f34f`). Phase 2 was reverted (`d85856d`); what comes next is item 108, and the throwaway database is item 109.
 
@@ -176,7 +176,7 @@
 | 35 | ~~A session lookup on every request~~ | 20 | Resolved 2026-10-25: 5-minute encrypted cookie cache, refreshed by the page and upload routes; session reads per upload 12 → 0–1, measured | — |
 | 21 | ~~Embedding backfill runs in every tab~~ | 18 | Resolved 2026-10-09: model in a worker (main-thread blocking 1,279 → 0 ms, measured), one tab via a Web Lock | — |
 | 12 | ~~Linter~~ | 16 | Resolved 2026-11-12: ESLint + typescript-eslint, `as any` banned, `pnpm lint` in CI | — |
-| 13 | Tests where the risk is | 16 | The rest of `quota-actions`; routes and components (`item-actions` create, move and copy covered 12 Nov) | — |
+| 13 | **new** Tests where the risk is | 16 | The rest of `quota-actions`; routes and components (`item-actions` create, move and copy covered 12 Nov) | — |
 | 23 | ~~Prisma calls in route modules~~ | 16 | Resolved 2026-11-01: `workspace.tsx` calls `getWorkspaceOverview`; the guard test has no exceptions left | — |
 | 24 | ~~Slow first page load~~ | 15 | Resolved 2026-10-09: server dependencies bundled; first page 4–15 s → ~1 s here, first request 1.6 → 0.57 s on Linux (CI) | — |
 | 36 | ~~Folder path resolved again for every file~~ | 15 | Resolved 2026-10-26: tree resolved once per batch, each file row one statement; 639-file upload 11,600 → 1,284 statements, 1,824 → 1 locks, measured | — |
@@ -248,7 +248,7 @@
 | 100 | ~~Raw SQL compares and stamps `timestamp` columns in local time~~ | 20 | Resolved 2026-11-16 (`773b3d6`, `9ac4296`): share expiry and chunk stamps use UTC now; tests. No sweep of the other `NOW()` sites | — |
 | 101 | ~~A NUL character in extracted text stops a file being indexed~~ | 20 | Resolved 2026-11-12 (`11a8aeb`): NULs stripped at the three entry points; tests | — |
 | 102 | ~~The embedding worker keeps a failed model load and a lost device~~ | 20 | Resolved 2026-11-15 (`fa2e0e2`): model in `createModelCache`; 3 of 6 new cases red first | — |
-| 103 | OCR picks its fallback engine by recognizer confidence, not by language | 16 | Closed 2026-12-03 after measuring: no replacement beat PaddleOCR with the 0.89 fallback; a Hebrew line on an otherwise English page is still missed | — |
+| 103 | ~~OCR picks its fallback engine by recognizer confidence, not by language~~ | 16 | Closed 2026-12-03 after measuring: no replacement beat PaddleOCR with the 0.89 fallback; a Hebrew line on an otherwise English page is still missed | — |
 | 104 | ~~Select-all can't reach rows that aren't loaded yet~~ | 15 | Closed 2026-12-13 as split: the five phase 1 fixes are items 105–107, 110 and 111; the design is item 108; the throwaway database is item 109 | — |
 | 105 | ~~A permanent delete rewrites each folder once per deleted row~~ | 20 | Resolved 2026-11-23 (`4aad7c4`): a statement-level delete rollup writes each folder once; 20,000 files 45–57 → 10.9 s | — |
 | 106 | ~~Trash writes its Trash entries through the client~~ | 15 | Resolved 2026-11-23 (`1dff641`): two `INSERT … SELECT`; a first trash of 20,000 items 6.9–8.6 → 4.4–4.5 s | — |
@@ -264,19 +264,19 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 
 | # | Item | Type | I | R | E | Priority | Effort | Status |
 |---|------|------|---|---|---|----------|--------|--------|
-| 1 | ~~No CI: nothing runs typecheck, tests or build automatically~~ | Infrastructure | 4 | 4 | 2 | **32** (High) | 0.5–1 day | Resolved |
+| 1 | ~~No CI: nothing runs typecheck, tests or build automatically~~ | Infrastructure | 4 | 4 | 2 | **32** (High) | 0.5–1 day | Resolved 30 Sep |
 | 2 | Deploy path is broken and runs an end-of-life Node | Infrastructure | 3 | 5 | 2 | **32** (High) | 1–2 days | Resolved in code; first `fly deploy` unconfirmed |
-| 3 | ~~Two known 500s on ordinary requests~~ | Code | 3 | 3 | 1 | **30** (High) | 0.5 day | Resolved |
+| 3 | ~~Two known 500s on ordinary requests~~ | Code | 3 | 3 | 1 | **30** (High) | 0.5 day | Resolved 24 Sep |
 | 4 | ~~No error tracking or structured logging~~ | Infrastructure | 3 | 4 | 2 | **28** (High) | 1 day | Resolved 31 Oct |
-| 5 | ~~Thumbnails of private files are publicly readable~~ | Architecture | 4 | 5 | 3 | **27** (High) | 3–5 days | Resolved |
-| 6 | ~~Unused, unpinned and unmaintained dependencies~~ | Dependency | 2 | 3 | 1 | **25** (High) | 0.5 day | Resolved |
-| 7 | ~~The type baseline is stale, and escape hatches are growing~~ | Code | 3 | 3 | 2 | **24** (Medium) | 1–2 days | Resolved |
-| 8 | ~~Data-integrity gaps in loaders and deletes~~ | Code | 2 | 4 | 2 | **24** (Medium) | 1–2 days | Resolved |
-| 9 | ~~Failed uploads leave S3 bytes and charged quota with no Item~~ | Architecture | 3 | 4 | 3 | **21** (Medium) | 2–3 days | Resolved |
+| 5 | ~~Thumbnails of private files are publicly readable~~ | Architecture | 4 | 5 | 3 | **27** (High) | 3–5 days | Resolved 1 Oct |
+| 6 | ~~Unused, unpinned and unmaintained dependencies~~ | Dependency | 2 | 3 | 1 | **25** (High) | 0.5 day | Resolved 1 Oct |
+| 7 | ~~The type baseline is stale, and escape hatches are growing~~ | Code | 3 | 3 | 2 | **24** (Medium) | 1–2 days | Resolved 1 Oct |
+| 8 | ~~Data-integrity gaps in loaders and deletes~~ | Code | 2 | 4 | 2 | **24** (Medium) | 1–2 days | Resolved 1 Oct |
+| 9 | ~~Failed uploads leave S3 bytes and charged quota with no Item~~ | Architecture | 3 | 4 | 3 | **21** (Medium) | 2–3 days | Resolved 2 Oct |
 | 10 | UI accessibility and responsive debt | Code | 4 | 3 | 3 | **21** (Medium) | 5–8 days | Partly done (12 Nov) |
-| 11 | ~~Generated and personal files in git~~ | Documentation | 2 | 2 | 1 | **20** (Medium) | 0.5 day | Resolved |
+| 11 | ~~Generated and personal files in git~~ | Documentation | 2 | 2 | 1 | **20** (Medium) | 0.5 day | Resolved 26 Sep |
 | 12 | ~~No linter~~ | Code | 2 | 2 | 2 | **16** (Medium) | 1 day + fixes | Resolved 12 Nov |
-| 13 | Tests are missing where the risk is | Test | 4 | 4 | 4 | **16** (Medium) | ongoing, ~2 weeks | Open |
+| 13 | Tests are missing where the risk is | Test | 4 | 4 | 4 | **16** (Medium) | ongoing, ~2 weeks | New 24 Sep |
 | 14 | ~~Two thumbnail orchestrators~~ | Architecture | 3 | 2 | 3 | **15** (Low) | 2–3 days | Resolved 3 Oct |
 | 15 | ~~`item-actions.ts` god module~~ | Code | 3 | 2 | 3 | **15** (Low) | 3–5 days, incremental | Declined |
 | 16 | Overlapping UI primitives | Code | 2 | 1 | 2 | **12** (Low) | 2–3 days | Partly done |
@@ -295,11 +295,11 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 29 | ~~Trash listed every user's trashed items~~ | Code | 4 | 4 | 1 | **40** (High) | 0.5 day | Resolved 3 Oct (recorded 25 Oct) |
 | 30 | ~~Signed cookies fall back to the literal secret `'secret'`~~ | Code | 2 | 2 | 1 | **20** (Medium) | 0.5 day | Resolved 26 Oct |
 | 31 | ~~Uploads can go past the storage total~~ | Code | 3 | 4 | 1 | **35** (High) | merge | Resolved 25 Oct |
-| 32 | ~~Search-index writes skip the ownership check~~ | Code | 3 | 5 | 2 | **32** (High) | 0.5–1 day | Resolved |
-| 33 | ~~Cancelled and failed uploads never abort the multipart upload~~ | Infrastructure | 2 | 3 | 2 | **20** (Medium) | 0.5 day | Resolved |
-| 34 | ~~Upload requests retry 4xx answers five times~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1–2 h | Resolved |
-| 35 | ~~A database session lookup on every request~~ | Architecture | 3 | 2 | 2 | **20** (Medium) | 0.5 day | Resolved |
-| 36 | ~~The folder path is resolved again for every file of a folder upload~~ | Architecture | 3 | 2 | 3 | **15** (Low) | 1–2 days | Resolved |
+| 32 | ~~Search-index writes skip the ownership check~~ | Code | 3 | 5 | 2 | **32** (High) | 0.5–1 day | Resolved 25 Oct |
+| 33 | ~~Cancelled and failed uploads never abort the multipart upload~~ | Infrastructure | 2 | 3 | 2 | **20** (Medium) | 0.5 day | Resolved 25 Oct |
+| 34 | ~~Upload requests retry 4xx answers five times~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1–2 h | Resolved 25 Oct |
+| 35 | ~~A database session lookup on every request~~ | Architecture | 3 | 2 | 2 | **20** (Medium) | 0.5 day | Resolved 25 Oct |
+| 36 | ~~The folder path is resolved again for every file of a folder upload~~ | Architecture | 3 | 2 | 3 | **15** (Low) | 1–2 days | Resolved 26 Oct |
 | 37 | ~~The `.ts` sniff reads from S3 and nothing uses the result~~ | Code | 1 | 2 | 1 | **15** (Low) | 1–2 h | Resolved 1 Nov |
 | 38 | ~~Which upload concurrency limit applies (10 or 100) is unknown~~ | Documentation | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 26 Oct |
 | 39 | ~~One presign request per 5 MiB part~~ | Architecture | 2 | 1 | 2 | **12** (Low) | 0.5–1 day | Resolved 26 Oct |
@@ -326,7 +326,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 60 | ~~Deleting a file deletes its copies' bytes~~ | Code | 4 | 4 | 2 | **32** (High) | 2 h | Resolved 1 Nov |
 | 61 | ~~`/api/permissions` had no access check~~ | Code | 5 | 5 | 1 | **50** (High) | 2 h | Resolved 1 Nov |
 | 62 | ~~19 API routes read the session themselves~~ | Code | 2 | 2 | 2 | **16** (Medium) | 0.5–1 day | Resolved 1 Nov |
-| 63 | ~~Two GET routes answer 500 on a `BigInt`~~ | Code | 2 | 2 | 3 | **12** (Medium) | 2 h | Resolved 1 Nov |
+| 63 | ~~Two GET routes answer 500 on a `BigInt`~~ | Code | 2 | 2 | 3 | **12** (Low) | 2 h | Resolved 1 Nov |
 | 64 | ~~"Folders first" lists files first~~ | Code | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 1 Nov |
 | 65 | ~~A `shouldRevalidate` guard that does nothing~~ | Code | 1 | 1 | 1 | **10** (Low) | 1 h | Resolved 1 Nov |
 | 66 | ~~An upload into a folder being trashed stays live inside it~~ | Code | 3 | 3 | 2 | **24** (Medium) | 1 day | Resolved 7 Nov |
@@ -366,7 +366,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 100 | ~~Raw SQL compares and stamps `timestamp` columns in local time~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 16 Nov |
 | 101 | ~~A NUL character in extracted text stops a file being indexed~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 12 Nov |
 | 102 | ~~The embedding worker keeps a failed model load and a lost device~~ | Code | 2 | 2 | 1 | **20** (Medium) | 1 h | Resolved 15 Nov |
-| 103 | OCR picks its fallback engine by recognizer confidence, not by language | Architecture | 2 | 2 | 2 | **16** (Low) | 1–2 days | Closed 3 Dec |
+| 103 | ~~OCR picks its fallback engine by recognizer confidence, not by language~~ | Architecture | 2 | 2 | 2 | **16** (Medium) | 1–2 days | Closed 3 Dec |
 | 104 | ~~Select-all can't reach rows that aren't loaded yet~~ | Architecture | 3 | 2 | 3 | **15** (Low) | 2–3 days | Closed 13 Dec, split into 105–111 |
 | 105 | ~~A permanent delete rewrites each folder once per deleted row~~ | Architecture | 3 | 2 | 2 | **20** (Medium) | 0.5 day | Resolved 23 Nov |
 | 106 | ~~Trash writes its Trash entries through the client~~ | Code | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 23 Nov |
@@ -620,7 +620,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 - **Why it matters:** Tracked chat logs can leak context if the repo is ever shared. Generated code and EOL churn bury real diffs in review.
 - **Resolved 2026-09-26** (`d66205a`..`7e2f5a0`): chat history and exports untracked (16 files); `.gitattributes` added — the index was already all LF (808 text files, 0 CRLF), so renormalizing changed nothing and the "579 modified" was `core.autocrlf=true` writing CRLF to the working tree; `globals.css.backup` and `icons-full.pdf` deleted; `wipe-test-data.ts` moved to `scripts/` (a live script, not a stray); `dashboard.html` kept (the `start`/`task-management` skills read it). The Prisma client is generated by `postinstall` and `build` — which needed `prisma.config.ts` to stop using `env()`, or `pnpm install` failed without a `.env`. **Still in history:** the chat logs and the 14.3 MB PDF; removing them would need a history rewrite and force-push.
 
-### 12. ~~No linter~~
+### 12. No linter
 
 *Code debt · Impact 2 · Risk 2 · Effort 2 → **16** · est. 1 day + fixes · source: new*
 
