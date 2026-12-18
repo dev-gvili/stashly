@@ -7,10 +7,7 @@ import { findAllMemberWorkspaces } from '@/services/workspace-actions'
 import { getAiPreferences } from '@/services/settings-actions'
 import { setAiGates } from '@/machines/indexing/ai-gates'
 import { sidebarCookie } from '@/services/sidebar'
-import {
-  findDefaultStoragePlan,
-  findStoragePlanById,
-} from '@/services/storagePlan-actions'
+import { findStoragePlanOrDefault } from '@/services/storagePlan-actions'
 import { Confirm } from '@/components/confirm-renderer'
 import { DegradedNotice } from '@/components/core-components/degraded-notice'
 import { Upload } from '@/components/upload'
@@ -38,11 +35,8 @@ export const middleware: Route.MiddlewareFunction[] = [
 export async function loader({ request, context }: Route.LoaderArgs) {
   // Resolved by the middleware above — no second getSession call.
   const session = context.get(sessionContext)
-  // Determine the storage plan: prefer active subscription, then user.storagePlanId, then default
-  let plan = await findStoragePlanById(session.user.storagePlanId)
-  if (!plan) {
-    plan = await findDefaultStoragePlan()
-  }
+  // The user's plan, or the free plan when onboarding left none (or the id is stale).
+  const plan = await findStoragePlanOrDefault(session.user.storagePlanId)
 
   // The sidebar's workspaces are read here, not in middleware: middleware runs
   // on every `.data` request, and this loader never revalidates, so a query

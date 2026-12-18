@@ -221,3 +221,28 @@ export async function findStoragePlanLimitsByType(type: StoragePlanType) {
 export async function findDefaultStoragePlan(client: Prisma.TransactionClient = prisma) {
   return client.storagePlan.findFirstOrThrow({ where: { type: 'free' } })
 }
+
+/**
+ * The plan to show for a user: their own plan when the id names one,
+ * otherwise the default (free) plan.
+ *
+ * A user whose onboarding stopped before its last step has no
+ * `storagePlanId` (onboarding writes it last, after the bucket and the free
+ * plan lookup), and a session can carry an id for a plan that was since
+ * deleted. Neither should take down every authenticated page.
+ *
+ * @param id - The user's `storagePlanId`, if any.
+ * @param client - Optional Prisma transaction client.
+ * @returns The user's plan, or the free plan.
+ * @throws {PrismaClientKnownRequestError} If the id names no plan and no free plan exists (an unseeded database).
+ *
+ * @example
+ * const plan = await findStoragePlanOrDefault(session.user.storagePlanId)
+ */
+export async function findStoragePlanOrDefault(
+  id: string | null | undefined,
+  client: Prisma.TransactionClient = prisma
+) {
+  const plan = id ? await client.storagePlan.findUnique({ where: { id } }) : null
+  return plan ?? findDefaultStoragePlan(client)
+}
