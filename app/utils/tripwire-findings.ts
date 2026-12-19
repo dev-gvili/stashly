@@ -173,6 +173,20 @@ export function backendOfModelFile(
 }
 
 /**
+ * Whether the share dialog scans again instead of showing the stored scan: the
+ * stored one ran no model (`modelFile` null: "Scan before sharing" was off when
+ * it was made) and the switch is on now. Nothing else triggers a rescan, so a
+ * stored scan a model did run is shown as it is. Not saved as `partial`: that
+ * would rely on the Tripwire backfill.
+ */
+export function needsModelRescan(
+  stored: { modelFile: string | null } | null,
+  withModel: boolean
+): boolean {
+  return stored !== null && stored.modelFile === null && withModel
+}
+
+/**
  * The exact detectors' findings over an item's chunks, in the stored shape, so
  * the dialog can list them the moment the text arrives while the model scan
  * (which saves the full result) is still running.
