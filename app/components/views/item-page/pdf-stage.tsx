@@ -319,13 +319,18 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
   const linkedPage = Number(searchParams.get(PAGE_PARAM))
   const landingPage =
     Number.isInteger(linkedPage) && linkedPage >= 1 && linkedPage <= numPages ? linkedPage : undefined
-  const landedRef = useRef<number | undefined>(undefined)
+  // The document the landing was made on too: a link followed from this very
+  // page changes `?page=` and re-reads the file's loader, so the document is
+  // replaced and its scroll starts at the top again; landing once per page
+  // number alone left it there.
+  const landedRef = useRef<{ doc: unknown; page: number } | undefined>(undefined)
   // Set only once the scroll starts, so the tint plays where the eye arrives
   // rather than on a page still off screen.
   const [flashPage, setFlashPage] = useState<number>()
   useEffect(() => {
-    if (!doc || stageWidth === 0 || landingPage == null || landedRef.current === landingPage) return
-    landedRef.current = landingPage
+    if (!doc || stageWidth === 0 || landingPage == null) return
+    if (landedRef.current?.doc === doc && landedRef.current.page === landingPage) return
+    landedRef.current = { doc, page: landingPage }
     goToPage(landingPage)
     setFlashPage(landingPage)
   })

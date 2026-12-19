@@ -1,3 +1,4 @@
+import { Link } from 'react-router'
 import { InfoFillIcon, LoaderIcon, WarningFillIcon } from '@/components/icons'
 import {
   tripwireHasFindings,
@@ -68,12 +69,18 @@ export function TripwirePanel({
   state,
   blocked,
   modelOff,
+  fileUrl,
+  onNavigate,
   onShareAnyway,
 }: {
   state: TripwireScanState
   blocked: boolean
   /** "Scan before sharing" is off: only the exact checks ran. */
   modelOff: boolean
+  /** The file's page, when it can be built: a finding with a place then links to it. */
+  fileUrl?: string
+  /** Called when a finding's link is followed, so the dialog can close. */
+  onNavigate?: () => void
   onShareAnyway: () => void
 }) {
   const hasFindings = tripwireHasFindings(state)
@@ -104,34 +111,54 @@ export function TripwirePanel({
 
         {'rows' in state && state.rows.length > 0 && (
           <ul className="flex flex-col gap-1.5">
-            {state.rows.map((row, index) => (
-              <li
-                key={index}
-                className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
-              >
-                <span aria-hidden className="text-xs text-muted-foreground">
-                  ▸
-                </span>
-                <span
-                  className={
-                    row.severity === 'high'
-                      ? 'text-destructive'
-                      : 'text-foreground'
-                  }
-                >
-                  {row.label}
-                </span>
-                {row.pageNum !== null && (
-                  <span className="text-muted-foreground">
-                    · p.{row.pageNum}
+            {state.rows.map((row, index) => {
+              const content = (
+                <>
+                  <span aria-hidden className="text-xs text-muted-foreground">
+                    ▸
                   </span>
-                )}
-                {row.masked !== null && (
-                  <span className="text-foreground">· {row.masked}</span>
-                )}
-                <span className="text-muted-foreground">({row.evidence})</span>
-              </li>
-            ))}
+                  <span
+                    className={
+                      row.severity === 'high'
+                        ? 'text-destructive'
+                        : 'text-foreground'
+                    }
+                  >
+                    {row.label}
+                  </span>
+                  {row.pageNum !== null && (
+                    <span className="text-muted-foreground">
+                      · p.{row.pageNum}
+                    </span>
+                  )}
+                  {row.masked !== null && (
+                    <span className="text-foreground">· {row.masked}</span>
+                  )}
+                  <span className="text-muted-foreground">({row.evidence})</span>
+                </>
+              )
+              const rowClass =
+                'flex min-w-0 flex-wrap items-baseline gap-x-1.5'
+              return (
+                <li key={index}>
+                  {fileUrl && row.search ? (
+                    <Link
+                      to={{ pathname: fileUrl, search: row.search }}
+                      onClick={onNavigate}
+                      aria-label={`Open page ${row.pageNum}: ${row.label}`}
+                      className={cn(
+                        rowClass,
+                        '-mx-1 rounded-[4px] px-1 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
+                      )}
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <div className={rowClass}>{content}</div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
 

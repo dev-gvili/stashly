@@ -71,6 +71,18 @@ test.describe.serial('Tripwire in the share dialog', () => {
     await dialog.getByRole('button', { name: 'Share anyway' }).click()
     await expect(dialog.getByText('Invite people')).toBeVisible()
     await expect(panel).toContainText('IBAN')
+
+    // The rows show before the scan is saved. End the test only once it is, or
+    // closing the page can cancel the save the next test reads.
+    await expect
+      .poll(async () => {
+        const res = await page.request.get(
+          `/api/items?intent=sensitive_scan&itemId=${image.id}`
+        )
+        return ((await res.json()) as { scan: { status: string } | null }).scan
+          ?.status
+      })
+      .toBe('complete')
   })
 
   test('shows the stored scan when the dialog opens again', async ({

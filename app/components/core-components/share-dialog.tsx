@@ -19,6 +19,7 @@ import {
 } from '@/components/icons'
 import { useClipboard } from '@/hooks/useClipboard'
 import { tripwireHasFindings, useTripwireScan } from '@/hooks/useTripwireScan'
+import { useItemUrl } from '@/hooks/useItemUrl'
 import { useRecipientRows } from '@/hooks/useRecipientRows'
 import type { ShareLinkType, ShareScope } from '@/prisma/client'
 import type { PermissionRole } from '@/prisma/enums'
@@ -88,6 +89,8 @@ export interface ShareDialogProps {
   itemId: string
   itemName: string
   itemType: 'file' | 'folder' | 'collection'
+  /** The file's folder: with it Tripwire's findings link to their page in the file. */
+  parentId?: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -478,7 +481,13 @@ export function ShareDialog({
   itemId,
   itemName,
   itemType,
+  parentId,
 }: ShareDialogProps) {
+  const itemUrl = useItemUrl()
+  const fileUrl =
+    itemType === 'file' && parentId
+      ? itemUrl({ type: 'file', id: itemId, parentId, ownerId: '' })
+      : undefined
   // Data fetchers
   const sharesFetcher = useFetcher<{ links?: ShareLinkWithPermissions[] }>()
   const permsFetcher = useFetcher<{ permissions?: PermissionWithUsers[] }>()
@@ -745,6 +754,8 @@ export function ShareDialog({
             state={tripwire}
             blocked={shareBlocked}
             modelOff={!getAiGates().shareScan}
+            fileUrl={fileUrl}
+            onNavigate={() => onOpenChange(false)}
             onShareAnyway={() => setSharedAnyway(true)}
           />
         )}

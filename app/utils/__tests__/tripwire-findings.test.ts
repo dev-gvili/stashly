@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   backendOfModelFile,
   evidenceFor,
+  findingLinkSearch,
   findingsFromDetectors,
   kindLabel,
   maskValue,
@@ -119,6 +120,7 @@ describe('toFindingRows', () => {
         label: 'Israeli ID',
         severity: 'high',
         pageNum: 1,
+        search: 'page=1',
         masked: `0${'•'.repeat(7)}3`,
         evidence: 'checksum ✓',
       },
@@ -127,6 +129,7 @@ describe('toFindingRows', () => {
         label: 'Card number',
         severity: 'high',
         pageNum: 1,
+        search: 'page=1',
         masked: `4${'•'.repeat(8)}1`,
         evidence: 'checksum ✓',
       },
@@ -135,6 +138,7 @@ describe('toFindingRows', () => {
         label: 'Name',
         severity: 'medium',
         pageNum: 1,
+        search: 'page=1',
         masked: `D${'•'.repeat(6)}i`,
         evidence: 'model 0.90',
       },
@@ -239,5 +243,45 @@ describe('OCR pages, whose chunk offsets each start at 0', () => {
     expect(findingsFromDetectors(twoPages).map((f) => f.pageNum)).toEqual([
       1, 2,
     ])
+  })
+})
+
+describe('findingLinkSearch', () => {
+  // Findings as the dev database stores them (19 Dec 2026), read from the real
+  // scans of PDFs uploaded that day: the model found a name on page 10 of
+  // Juggling_Private_AI_Inside_Your_Browser.pdf and on page 11 of
+  // Stashly_Private_Intelligent_Drive.pdf.
+  const juggling = { kind: 'name', detector: 'model', pageNum: 10, charStart: 154, charEnd: 161 }
+  const drive = { kind: 'name', detector: 'model', pageNum: 11, charStart: 463, charEnd: 480 }
+
+  it('opens a finding on its page, in the permalink contract the viewer reads', () => {
+    expect(findingLinkSearch(juggling)).toBe('page=10')
+    expect(findingLinkSearch(drive)).toBe('page=11')
+  })
+
+  it('gives a finding with no page no link, rather than a guessed place', () => {
+    // The text-layer payslip's scan (tests/e2e/assets/tripwire/payslip.pdf): its
+    // text is indexed as one body, so its findings carry no page.
+    expect(findingLinkSearch({ pageNum: null })).toBeNull()
+  })
+
+  it('refuses a page that is not a positive whole number', () => {
+    expect(findingLinkSearch({ pageNum: 0 })).toBeNull()
+    expect(findingLinkSearch({ pageNum: -3 })).toBeNull()
+    expect(findingLinkSearch({ pageNum: 2.5 })).toBeNull()
+  })
+
+  it('puts the link on the row the dialog lists', () => {
+    const chunks = [{ content: 'Prepared by Roee Natan and team', charStart: 100, pageNum: 10 }]
+    const rows = toFindingRows(
+      [{ ...juggling, severity: 'medium', confidence: 0.6, charStart: 112, charEnd: 123 }],
+      chunks
+    )
+    expect(rows[0]).toMatchObject({ pageNum: 10, search: 'page=10' })
+    const noPage = toFindingRows(
+      [{ kind: 'iban', severity: 'high', detector: 'checksum', confidence: null, pageNum: null, charStart: 0, charEnd: 5 }],
+      [{ content: 'GB82W', charStart: 0, pageNum: null }]
+    )
+    expect(noPage[0].search).toBeNull()
   })
 })

@@ -8,6 +8,7 @@
  * indexed text (which the viewer can already read) and masked at once, so the
  * dialog never holds a whole ID or key in a rendered string.
  */
+import { PAGE_PARAM } from './search-evidence'
 import { detectSensitive } from './sensitive-detectors'
 
 /** How each finding kind reads in the dialog. An unknown kind shows as stored. */
@@ -106,6 +107,11 @@ export interface FindingRow {
   label: string
   severity: 'high' | 'medium'
   pageNum: number | null
+  /**
+   * The query string that opens the file at this finding (`page=10`), or null
+   * when the finding has no place a viewer can open at. See `findingLinkSearch`.
+   */
+  search: string | null
   /** Null when the text it points at is no longer in the index. */
   masked: string | null
   /** Why it was flagged: "checksum ✓", "pattern", "entropy" or "model 0.92". */
@@ -126,6 +132,33 @@ export function evidenceFor(
     default:
       return finding.detector
   }
+}
+
+/**
+ * The permalink query that opens a file at a finding, in the contract the
+ * search results use (`PAGE_PARAM`, read by the PDF viewer). Only a finding
+ * with a page has one.
+ *
+ * Findings in a file without pages get none, on purpose: a finding's offset is
+ * the chunk's `charStart` plus its offset in the chunk's *trimmed* text, so it
+ * is not an exact offset into the indexed text. Measured 19 Dec 2026 with the
+ * app's own `chunkText` on three real files: 8 of 59 chunks of
+ * `docs/local-ai-features.md`, 51 of 319 of `docs/tech-debt.md` and 1 of 6 of
+ * `app/ai/README.md` start after their `charStart` (leading whitespace trimmed),
+ * so a line and column worked out from it would sometimes be wrong. A text-layer
+ * PDF's chunks carry no page either (its text is indexed as one body). Those
+ * rows stay plain text rather than link to a guessed place.
+ *
+ * @example
+ * findingLinkSearch({ pageNum: 10 }) // → 'page=10'
+ * findingLinkSearch({ pageNum: null }) // → null
+ */
+export function findingLinkSearch(finding: {
+  pageNum: number | null
+}): string | null {
+  if (finding.pageNum === null || !Number.isInteger(finding.pageNum) || finding.pageNum < 1)
+    return null
+  return new URLSearchParams({ [PAGE_PARAM]: String(finding.pageNum) }).toString()
 }
 
 /** Rows for the dialog: high severity first, then text order. */
@@ -153,6 +186,7 @@ export function toFindingRows(
         label: kindLabel(finding.kind),
         severity: finding.severity === 'high' ? 'high' : 'medium',
         pageNum: finding.pageNum,
+        search: findingLinkSearch(finding),
         masked: value === null ? null : maskValue(value),
         evidence: evidenceFor(finding),
       }

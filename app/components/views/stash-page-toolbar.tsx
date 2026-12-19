@@ -19,6 +19,8 @@ import type { StashItem } from '@/types/stash.types'
  * page's rows fit — stash items, or the Images page's tiles.
  */
 export type StashToolbarItem = Pick<StashItem, 'id' | 'name'> & {
+  /** The item's folder, for Tripwire's links into the file (optional: not every page selects it). */
+  parentId?: StashItem['parentId']
   type?: StashItem['type']
   size?: StashItem['size'] | number | null
   inclusiveSize?: StashItem['inclusiveSize'] | number | null
@@ -192,6 +194,7 @@ export function StashPageToolbar({
           itemId={single.id}
           itemName={single.name}
           itemType={single.type === 'folder' ? 'folder' : 'file'}
+          parentId={single.parentId}
         />
       )}
     </>

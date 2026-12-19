@@ -22,6 +22,7 @@ import { createEmptyFolder } from './helpers/thumbnail-machine'
 test.describe.configure({ timeout: 300_000 })
 
 const PDF = path.resolve('tests/e2e/assets/tripwire/payslip.pdf')
+const STATEMENT = path.resolve('tests/e2e/assets/tripwire/statement.pdf')
 const runId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 
 const app = async () => {
@@ -114,4 +115,51 @@ test('turning "Scan before sharing" on makes the share dialog scan again with th
   } finally {
     await setShareScan(page, false)
   }
+})
+
+test('a finding in the share dialog links to its page in the PDF', async ({ page }) => {
+  await setShareScan(page, false)
+  const prisma = await app()
+  const name = `e2e-statement-${runId()}.pdf`
+  const folderId = await createEmptyFolder(page, `e2e-finding-link-${runId()}`)
+  const uploadPage = new UploadPage(page)
+  await uploadPage.gotoFolder(TEST_USER_ID, folderId)
+  await uploadPage.dropFilesFromDisk([{ path: STATEMENT, name, type: 'application/pdf' }])
+  await uploadPage.waitForItemCreated(name)
+  await expect
+    .poll(() => prisma.item.findFirst({ where: { parentId: folderId, name }, select: { id: true } }), {
+      timeout: 30_000,
+    })
+    .toBeTruthy()
+  const fileId = (await prisma.item.findFirst({ where: { parentId: folderId, name }, select: { id: true } }))!.id
+  await expect
+    .poll(() => prisma.searchChunk.count({ where: { itemId: fileId } }), { timeout: 120_000 })
+    .toBeGreaterThan(0)
+
+  // A text-layer PDF is indexed as one body with no pages. Save its pages the
+  // way the browser's OCR does (`save_ocr_page`, one request per page), so the
+  // file is indexed per page like a scan and its findings carry page numbers.
+  await prisma.searchChunk.deleteMany({ where: { itemId: fileId } })
+  const pages = [
+    'Account statement. Page one: opening notes and the table of contents.',
+    'Transactions. Page two: no personal data on this page.',
+    'Payment details. Page three: pay to IBAN GB82 WEST 1234 5698 7654 32 before the end of the month.',
+  ]
+  for (const [index, text] of pages.entries()) {
+    const res = await page.request.post('/api/items', {
+      multipart: { intent: 'save_ocr_page', itemId: fileId, pageNum: String(index + 1), text },
+    })
+    expect(res.status()).toBe(200)
+  }
+
+  const dialog = await openShareDialog(page, folderId, fileId)
+  const panel = dialog.getByRole('region', { name: 'Tripwire' })
+  await expect(panel).toContainText('IBAN', { timeout: 30_000 })
+  await expect(panel).toContainText('p.3')
+
+  await panel.getByRole('link', { name: 'Open page 3: IBAN' }).click()
+  await expect(page).toHaveURL(/[?&]page=3(&|$)/)
+  await expect(dialog).toBeHidden()
+  // The viewer's page counter: it opened on page 3 of 3, not on page 1.
+  await expect(page.getByText('3 / 3', { exact: true })).toBeVisible({ timeout: 30_000 })
 })
