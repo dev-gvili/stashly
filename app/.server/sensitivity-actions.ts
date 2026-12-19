@@ -13,6 +13,7 @@ import { artifactUpsert } from '@/services/derived-artifact-actions'
 import { prisma } from '@/services/db'
 import { track } from '@/services/vinktar'
 import { assertItemAccess } from '@/services/permission-actions'
+import { log } from '@/services/log'
 import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import type {
@@ -200,6 +201,30 @@ export async function getSensitiveScanText(
     textVersion,
     truncated: rows.length > maxChunks,
     chunks: rows.slice(0, maxChunks),
+    lines: await getOcrLines(itemId),
+  }
+}
+
+/** The most OCR lines one item's scan text carries (a 15-page scan holds about 600). */
+const OCR_LINES_MAX = 5000
+
+/**
+ * The lines OCR read on the item's pages with their boxes (`OcrLine`), so the
+ * share dialog can open a finding at its line. Empty for a file with none:
+ * read before the table, or by Tesseract. An extra on the scan text, so a
+ * failed read gives none and never fails the scan.
+ */
+async function getOcrLines(itemId: string) {
+  try {
+    return await prisma.ocrLine.findMany({
+      where: { itemId },
+      orderBy: [{ pageNum: 'asc' }, { ord: 'asc' }],
+      take: OCR_LINES_MAX,
+      select: { pageNum: true, ord: true, text: true, charStart: true, charEnd: true, x: true, y: true, w: true, h: true },
+    })
+  } catch (error) {
+    log.warn('ocr lines not read', { item_id: itemId, error })
+    return []
   }
 }
 

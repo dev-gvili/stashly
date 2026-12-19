@@ -1,0 +1,34 @@
+/// One line of text OCR read on a page, with where it sits on the page. Saved
+/// with the page's text (`save_ocr_page`) by a run that reads the page with
+/// PaddleOCR, whose detector gives every line a box. The share dialog's
+/// Tripwire findings use it to open the viewer on the exact line.
+///
+/// `charStart`/`charEnd` are offsets into the page's text (the text the page's
+/// `SearchChunk`s were cut from); `text` is that slice, so a line can be placed
+/// without the page text itself. The box is `x`, `y`, `w`, `h` as fractions
+/// (0 to 1) of the page image, so it is the same at any zoom. A page read by
+/// Tesseract, or read before this table, has no rows: a finding on it links to
+/// the page only.
+model OcrLine {
+  id      String @id
+  itemId  String
+  pageNum Int
+  /// Position within the page, in reading order (0-based).
+  ord     Int
+  text    String @db.Text
+
+  charStart Int
+  charEnd   Int
+
+  x Float
+  y Float
+  w Float
+  h Float
+
+  createdAt DateTime @default(now())
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, pageNum, ord])
+  @@index([itemId])
+}

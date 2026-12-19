@@ -73,6 +73,7 @@ class FakePaddleWorker {
           confidence: 0.99,
           lines: 1,
           readLines: [{ text: 'Quarterly storage audit', confidence: 0.99 }],
+          boxes: [],
         },
         timing: { detMs: 1, recMs: 2, decodeMs: 3, outMB: 4, pixels: 1000 },
         loadMs,
@@ -127,6 +128,7 @@ describe('paddleOcrPage', () => {
       confidence: 0.99,
       lines: 1,
       readLines: [{ text: 'Quarterly storage audit', confidence: 0.99 }],
+      boxes: [],
       backend: 'webgpu',
     })
     expect(record.requests).toEqual(['load', 'read', 'read'])

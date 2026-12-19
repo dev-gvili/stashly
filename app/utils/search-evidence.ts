@@ -207,6 +207,49 @@ export const LINE_PARAM = 'line'
 export const COLUMN_PARAM = 'col'
 export const PAGE_PARAM = 'page'
 /**
+ * `?hl=x,y,w,h`: a box on the page named by `?page=`, as fractions (0 to 1) of
+ * the page, for the PDF viewer to scroll to and mark. Tripwire's finding links
+ * carry it from an OCR line's box.
+ */
+export const HIGHLIGHT_PARAM = 'hl'
+
+/** A box on a page, as fractions (0 to 1) of the page's width and height. */
+export interface PageBox {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * The `hl` value for a box: four numbers, at most 4 decimals each (a hundredth
+ * of a percent of the page).
+ *
+ * @example
+ * highlightValue({ x: 0.1234567, y: 0.5, w: 0.25, h: 0.02 }) // → '0.1235,0.5,0.25,0.02'
+ */
+export function highlightValue(box: PageBox): string {
+  return [box.x, box.y, box.w, box.h].map((n) => String(Math.round(n * 1e4) / 1e4)).join(',')
+}
+
+/**
+ * A box from an `hl` value, or null for anything that isn't four numbers that
+ * describe a box inside the page (it is read from a URL, so it is untrusted).
+ *
+ * @example
+ * parseHighlightBox('0.1,0.5,0.25,0.02') // → { x: 0.1, y: 0.5, w: 0.25, h: 0.02 }
+ * parseHighlightBox('1,2,3') // → null
+ */
+export function parseHighlightBox(raw: string | null): PageBox | null {
+  if (!raw) return null
+  const parts = raw.split(',')
+  if (parts.length !== 4) return null
+  const [x, y, w, h] = parts.map((part) => (part.trim() === '' ? NaN : Number(part)))
+  if (![x, y, w, h].every(Number.isFinite)) return null
+  if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.001 || y + h > 1.001) return null
+  return { x, y, w, h }
+}
+/**
  * `lines=index`: the line and column count the indexed text, not the file (a
  * search link). The viewer maps them with `fileLineOf`. A definition jump's
  * `?line=` comes from the editor and counts the file, so it carries none.

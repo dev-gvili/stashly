@@ -16,7 +16,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/utils/styles'
-import { PAGE_PARAM } from '@/utils/search-evidence'
+import { HIGHLIGHT_PARAM, PAGE_PARAM, parseHighlightBox, type PageBox } from '@/utils/search-evidence'
 import { SidebarTrigger, useSidebar } from '@/components/ui'
 import { usePdfDocument } from '@/hooks/usePdfDocument'
 import { useLazyPageCanvas } from '@/hooks/useLazyPageCanvas'
@@ -114,6 +114,7 @@ function PdfPageView({
   registerEl,
   landing = false,
   narration = null,
+  finding = null,
 }: {
   doc: PDFDocumentProxy
   pageNumber: number
@@ -124,6 +125,8 @@ function PdfPageView({
   landing?: boolean
   /** Where Echo's player is reading, when it is on this page. */
   narration?: PdfHighlight | null
+  /** The line a Tripwire finding link (`?hl=`) points at, when it is on this page. */
+  finding?: PageBox | null
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const { canvasRef, rendered } = useLazyPageCanvas({
@@ -172,6 +175,20 @@ function PdfPageView({
       {/* Over the canvas, which would hide a background tint on the page. */}
       {landing && (
         <div aria-hidden className="animate-stashly-line-flash pointer-events-none absolute inset-0 rounded-md" />
+      )}
+      {/* The line a finding link opened: its box, as fractions of the page. */}
+      {finding && (
+        <div
+          aria-hidden
+          data-finding-highlight
+          className="pointer-events-none absolute rounded-[4px] bg-primary/25 ring-2 ring-primary"
+          style={{
+            left: `${finding.x * 100}%`,
+            top: `${finding.y * 100}%`,
+            width: `${finding.w * 100}%`,
+            height: `${finding.h * 100}%`,
+          }}
+        />
       )}
       {/* The sentence being read: boxes over the canvas, one per line. */}
       {narration?.rects.map((rect, i) => {
@@ -323,6 +340,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
   // page changes `?page=` and re-reads the file's loader, so the document is
   // replaced and its scroll starts at the top again; landing once per page
   // number alone left it there.
+  const highlightBox = parseHighlightBox(searchParams.get(HIGHLIGHT_PARAM))
   const landedRef = useRef<{ doc: unknown; page: number } | undefined>(undefined)
   // Set only once the scroll starts, so the tint plays where the eye arrives
   // rather than on a page still off screen.
@@ -331,25 +349,28 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
     if (!doc || stageWidth === 0 || landingPage == null) return
     if (landedRef.current?.doc === doc && landedRef.current.page === landingPage) return
     landedRef.current = { doc, page: landingPage }
-    goToPage(landingPage)
+    goToPage(landingPage, highlightBox ?? undefined)
     setFlashPage(landingPage)
   })
 
   // Scroll only the viewer's own viewport. scrollIntoView would also scroll
   // every scrollable ancestor (the document included), shoving the whole
   // stage under the sticky app header.
-  const goToPage = (n: number) => {
+  const goToPage = (n: number, focus?: PageBox) => {
     const clamped = Math.max(1, Math.min(numPages, n))
     const el = pageEls.current.get(clamped)
     const viewport = scrollRef.current?.querySelector<HTMLElement>(
       '[data-slot="scroll-area-viewport"]'
     )
     if (!el || !viewport) return
+    // A box on the page: its own top, with room above to read what leads to it.
+    const into = focus ? focus.y * el.getBoundingClientRect().height - 96 : 0
     const top =
       viewport.scrollTop +
       el.getBoundingClientRect().top -
       viewport.getBoundingClientRect().top -
-      24
+      24 +
+      into
     viewport.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
   }
 
@@ -426,6 +447,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
                 estimate={baseSize}
                 registerEl={registerPageEl}
                 landing={flashPage === i + 1}
+                finding={landingPage === i + 1 ? highlightBox : null}
                 narration={narration?.find((part) => part.page === i + 1)}
               />
             ))}

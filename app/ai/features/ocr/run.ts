@@ -52,7 +52,7 @@ export async function runOcr(
     if (signal.aborted) return
     try {
       const saved = await retryAsync(
-        () => deps.save({ itemId, pageNum: page.pageNum, text: page.text, models: page.models }, signal),
+        () => deps.save({ itemId, pageNum: page.pageNum, text: page.text, boxes: page.boxes, models: page.models }, signal),
         { ...deps.retry, signal }
       )
       pagesSaved++

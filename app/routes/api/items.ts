@@ -484,6 +484,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           itemId: parsedData.itemId,
           pageNum: parsedData.pageNum,
           text: parsedData.text,
+          lines: parsedData.lines,
           madeBy: parsedData.madeBy,
         })
         return data({ success: true, chunks })

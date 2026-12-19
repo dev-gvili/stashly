@@ -279,6 +279,23 @@ export const madeByField = jsonField(
   })
 )
 
+/** The `lines` form field of `save_ocr_page`: the page's lines and their boxes (`OcrLineInput`). */
+export const ocrLinesField = jsonField(
+  z
+    .array(
+      z.object({
+        text: z.string().min(1).max(2000),
+        start: z.number().int().nonnegative(),
+        end: z.number().int().positive(),
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        w: z.number().min(0).max(1),
+        h: z.number().min(0).max(1),
+      })
+    )
+    .max(1000)
+)
+
 export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
   itemSchema,
   itemsSchema,
@@ -433,6 +450,8 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     itemId: z.string().nonempty(),
     pageNum: z.coerce.number().int().positive(),
     text: toUserText(z.string().min(1)),
+    // The page's lines with their boxes, when PaddleOCR read it.
+    lines: ocrLinesField.optional(),
     // The model files the run has used so far.
     madeBy: madeByField.optional(),
   }),

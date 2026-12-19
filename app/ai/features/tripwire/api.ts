@@ -15,6 +15,21 @@ export interface ScanText {
   textVersion: string | null
   truncated: boolean
   chunks: ScanTextChunk[]
+  /** The lines OCR read, with their boxes; absent or empty for a file without any. */
+  lines?: OcrPageLine[]
+}
+
+/** One OCR'd line (`OcrLine`): offsets into its page's text, and its box as fractions of the page. */
+export interface OcrPageLine {
+  pageNum: number
+  ord: number
+  text: string
+  charStart: number
+  charEnd: number
+  x: number
+  y: number
+  w: number
+  h: number
 }
 
 /**

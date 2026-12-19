@@ -23,6 +23,7 @@ test.describe.configure({ timeout: 300_000 })
 
 const PDF = path.resolve('tests/e2e/assets/tripwire/payslip.pdf')
 const STATEMENT = path.resolve('tests/e2e/assets/tripwire/statement.pdf')
+const SCAN = path.resolve('tests/e2e/assets/tripwire/scan.pdf')
 const runId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
 
 const app = async () => {
@@ -162,4 +163,48 @@ test('a finding in the share dialog links to its page in the PDF', async ({ page
   await expect(dialog).toBeHidden()
   // The viewer's page counter: it opened on page 3 of 3, not on page 1.
   await expect(page.getByText('3 / 3', { exact: true })).toBeVisible({ timeout: 30_000 })
+})
+
+test('a finding in a scanned PDF opens on its OCR line, marked', async ({ page }) => {
+  await setShareScan(page, false)
+  const prisma = await app()
+  const name = `e2e-scan-${runId()}.pdf`
+  const folderId = await createEmptyFolder(page, `e2e-line-link-${runId()}`)
+  const uploadPage = new UploadPage(page)
+  await uploadPage.gotoFolder(TEST_USER_ID, folderId)
+  // A picture of a page with no text layer: only OCR can read it. The browser
+  // reads it with PaddleOCR (WebGPU where it has an adapter, WASM otherwise)
+  // and saves each page's text with its lines and their boxes.
+  await uploadPage.dropFilesFromDisk([{ path: SCAN, name, type: 'application/pdf' }])
+  await uploadPage.waitForItemCreated(name)
+  await expect
+    .poll(() => prisma.item.findFirst({ where: { parentId: folderId, name }, select: { id: true } }), {
+      timeout: 30_000,
+    })
+    .toBeTruthy()
+  const fileId = (await prisma.item.findFirst({ where: { parentId: folderId, name }, select: { id: true } }))!.id
+  await expect
+    .poll(() => prisma.ocrLine.count({ where: { itemId: fileId } }), { timeout: 360_000 })
+    .toBeGreaterThan(0)
+  const salary = await prisma.ocrLine.findFirstOrThrow({
+    where: { itemId: fileId, text: { contains: 'IBAN' } },
+  })
+
+  const dialog = await openShareDialog(page, folderId, fileId)
+  const panel = dialog.getByRole('region', { name: 'Tripwire' })
+  await expect(panel).toContainText('IBAN', { timeout: 30_000 })
+  await panel.getByRole('link', { name: 'Open page 1: IBAN' }).click()
+
+  await expect(page).toHaveURL(/[?&]page=1(&|$)/)
+  await expect(page).toHaveURL(/[?&]hl=/)
+  await expect(dialog).toBeHidden()
+  // The marked box is the stored line's box, as fractions of the page.
+  const mark = page.locator('[data-finding-highlight]')
+  await expect(mark).toBeVisible({ timeout: 30_000 })
+  const style = await mark.getAttribute('style')
+  const pct = (name: string) => Number(new RegExp(`${name}: ([0-9.]+)%`).exec(style ?? '')?.[1])
+  expect(pct('left')).toBeCloseTo(salary.x * 100, 1)
+  expect(pct('top')).toBeCloseTo(salary.y * 100, 1)
+  expect(pct('width')).toBeCloseTo(salary.w * 100, 1)
+  expect(pct('height')).toBeCloseTo(salary.h * 100, 1)
 })

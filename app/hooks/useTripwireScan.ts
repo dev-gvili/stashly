@@ -74,14 +74,15 @@ export function useTripwireScan(
 
     const show = (
       scan: StoredScan,
-      chunks: Parameters<typeof toFindingRows>[1]
+      chunks: Parameters<typeof toFindingRows>[1],
+      lines: Parameters<typeof toFindingRows>[2]
     ) =>
       setState({
         phase: 'ready',
         status: scan.status === 'complete' ? 'complete' : 'partial',
         scannedAt: scan.scannedAt,
         backend: backendOfModelFile(scan.modelFile, TRIPWIRE_MODELS),
-        rows: toFindingRows(scan.findings, chunks),
+        rows: toFindingRows(scan.findings, chunks, lines),
       })
 
     void (async () => {
@@ -94,11 +95,12 @@ export function useTripwireScan(
         if (text.chunks.length === 0) return setState({ phase: 'no-text' })
         const withModel = getAiGates().shareScan
         if (stored && !needsModelRescan(stored, withModel))
-          return show(stored, text.chunks)
+          return show(stored, text.chunks, text.lines)
 
         exactRows = toFindingRows(
           findingsFromDetectors(text.chunks),
-          text.chunks
+          text.chunks,
+          text.lines
         )
         setState({
           phase: 'scanning',
@@ -119,7 +121,7 @@ export function useTripwireScan(
         })
         if (signal.aborted) return
         const saved = await fetchStoredScan(itemId, signal)
-        if (saved) show(saved, text.chunks)
+        if (saved) show(saved, text.chunks, text.lines)
         else setState({ phase: 'error', rows: exactRows })
       } catch {
         if (!signal.aborted) setState({ phase: 'error', rows: exactRows })

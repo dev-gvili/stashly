@@ -1,7 +1,8 @@
 /**
  * Makes the real PDFs the Tripwire tests read: Chromium prints these pages, so
  * the files have a real text layer. `payslip.pdf` is one page; `statement.pdf`
- * has three, with the IBAN on page 3. Every value is a published
+ * has three, with the IBAN on page 3. `scan.pdf` is the payslip as a picture of
+ * its page with no text layer, the way a scanner makes one: only OCR can read it. Every value is a published
  * test value (the documented example IBAN, the standard Visa test card, an
  * Israeli ID that passes its checksum, the 555 phone range).
  *
@@ -32,5 +33,18 @@ await page.setContent(pages)
 await page.pdf({
   path: fileURLToPath(new URL('./statement.pdf', import.meta.url)),
   format: 'A4',
+})
+// A scan: the payslip page photographed (screenshot) and printed as an image.
+const shot = await browser.newPage({ viewport: { width: 794, height: 1123 }, deviceScaleFactor: 2 })
+await shot.setContent(html)
+const png = (await shot.screenshot()).toString('base64')
+await page.setContent(
+  `<!doctype html><meta charset="utf-8"><style>@page{margin:0}body{margin:0}img{width:210mm;height:297mm;display:block}</style><img src="data:image/png;base64,${png}">`
+)
+await page.pdf({
+  path: fileURLToPath(new URL('./scan.pdf', import.meta.url)),
+  width: '210mm',
+  height: '297mm',
+  printBackground: true,
 })
 await browser.close()

@@ -23,6 +23,7 @@ import { modelUse, type AiModelUse } from '@/ai/results'
 import { reportAiFailure } from '@/utils/report-degraded'
 import { isDeviceLostError } from '@/workers/ai-queue'
 import { compute } from '@/utils/compute-worker'
+import type { PageLineBox } from '@/utils/paddle-ocr'
 
 /**
  * Recover text from a PDF that has no text layer, by rendering its pages and
@@ -43,6 +44,12 @@ export interface OcrPdfPage {
   pageNum: number
   text: string
   models: AiModelUse[]
+  /**
+   * The page's lines with their boxes, when PaddleOCR read the page and the
+   * boxes are known. A page Tesseract read has none: its text isn't the
+   * detector's lines.
+   */
+  boxes?: PageLineBox[]
 }
 
 export interface OcrPdfResult {
@@ -112,7 +119,7 @@ export async function streamOcrPdf(
       blob: Blob,
       pageNum: number,
       totalPages: number,
-    ): Promise<{ text: string }> => {
+    ): Promise<{ text: string; boxes?: PageLineBox[] }> => {
       if (engine === 'florence') {
         const { ocrImageFlorence } = await import('@/workers/ocr-florence.ai')
         const text = await ocrImageFlorence(blob)
@@ -132,7 +139,7 @@ export async function streamOcrPdf(
           page.confidence === null ||
           page.confidence >= paddle.PADDLE_FALLBACK_BELOW
         ) {
-          return page
+          return { text: page.text, boxes: page.boxes }
         }
         // Paddle couldn't read this page: typically a script it has no
         // characters for (Hebrew), which it reads as low-confidence guesses.
@@ -180,7 +187,7 @@ export async function streamOcrPdf(
       pageCount = rendered.result.pageCount
 
       try {
-        const { text } = await transcribePage(
+        const { text, boxes } = await transcribePage(
           rendered.result.blob,
           pageNum,
           Math.min(maxPages, pageCount),
@@ -190,7 +197,7 @@ export async function streamOcrPdf(
           totalChars += text.length
           // Awaited so a slow save throttles the next render rather than
           // letting rendered pages pile up behind it.
-          await onPage({ pageNum, text, models: [...models] })
+          await onPage({ pageNum, text, models: [...models], ...(boxes?.length ? { boxes } : {}) })
         }
       } catch (err) {
         // One unreadable page must not discard the pages already saved —
