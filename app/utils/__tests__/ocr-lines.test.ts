@@ -49,6 +49,18 @@ describe('placeOcrLines', () => {
     expect(rows.map((r) => [r.ord, r.charStart, r.charEnd])).toEqual(lines.map((l, i) => [i, l.start, l.end]))
   })
 
+  it('counts the CRLF a browser sends for every line break, as the stored text does', () => {
+    // What the server receives: the form field with each \n sent as \r\n
+    // (captured on 19 Dec 2026, the stored chunk read "…2026\r\nEmployee…").
+    const sent = text.replace(/\n/g, '\r\n')
+    const rows = placeOcrLines(sent, lines)
+    expect(rows).toHaveLength(6)
+    for (const row of rows) expect(sent.slice(row.charStart, row.charEnd)).toBe(row.text)
+    expect(rows[1].charStart).toBe(lines[1].start + 1)
+    // A lone \n among CRLFs is not text this can place.
+    expect(placeOcrLines(sent.replace('\r\n', '\n'), lines)).toEqual([])
+  })
+
   it('moves the offsets by what the server trims off the start', () => {
     const padded = placeOcrLines(`\n  ${text}`, lines.map((l) => ({ ...l, start: l.start + 3, end: l.end + 3 })))
     expect(padded.map((r) => r.charStart)).toEqual(lines.map((l) => l.start))
@@ -80,6 +92,18 @@ describe('a finding on the real scan opens on its line', () => {
     expect(findingBox(card, chunks, ocr)).toEqual(boxOf(lines[3]))
     expect(findingBox(id, chunks, ocr)).toEqual(boxOf(lines[2]))
     expect(findingBox(found.find((f) => f.kind === 'phone')!, chunks, ocr)).toEqual(boxOf(lines[2]))
+  })
+
+  it('finds the same lines when the stored text has the CRLF the browser sent', () => {
+    const sent = text.replace(/\n/g, '\r\n')
+    const crlfChunks = chunkText(sent).map((chunk) => ({ ...chunk, pageNum: 1 }))
+    const crlfFound = findingsFromDetectors(crlfChunks).map((f) => ({ ...f, pageNum: 1 }))
+    const stored = placeOcrLines(sent, lines).map((row) => ({
+      pageNum: 1, text: row.text, charStart: row.charStart, charEnd: row.charEnd, x: row.x, y: row.y, w: row.w, h: row.h,
+    }))
+    const iban = crlfFound.find((f) => f.kind === 'iban')!
+    expect(findingBox(iban, crlfChunks, stored)).toEqual(boxOf(lines[3]))
+    expect(findingBox(crlfFound.find((f) => f.kind === 'israeli-id')!, crlfChunks, stored)).toEqual(boxOf(lines[2]))
   })
 
   it('puts the box in the link, which the viewer reads back', () => {
