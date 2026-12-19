@@ -82,12 +82,12 @@ describe('embedTexts when the worker fails', () => {
     expect(worker.started).toBe(before)
   })
 
-  it('replaces a worker whose GPU device was lost, so later batches recover', async () => {
+  it('runs the batch again on a fresh worker after one lost device, so the caller never sees it', async () => {
     const before = worker.started
     worker.current!.failNext =
       "Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost."
-    await expect(embedTexts(texts(1))).rejects.toThrow('[Device] is lost')
 
+    expect(await embedTexts(texts(1))).toHaveLength(1)
     expect(await embedTexts(texts(2))).toHaveLength(2)
     expect(worker.started).toBe(before + 1)
   })
@@ -120,5 +120,21 @@ describe('embedTexts download progress', () => {
     await embedTexts(texts(1), () => {})
 
     expect(worker.requests.map((r) => r.wantsProgress)).toEqual([true])
+  })
+})
+
+// Last in the file: a second lost device marks WebGPU lost for the rest of the
+// tab (module state), so every embedding after it is refused.
+describe('embedTexts after a second lost device', () => {
+  it('fails the batch when the fresh worker loses its device too, and refuses later ones', async () => {
+    worker.failAll = "Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost."
+    try {
+      await expect(embedTexts(texts(1))).rejects.toThrow('[Device] is lost')
+    } finally {
+      worker.failAll = null
+    }
+
+    // A second loss in the tab marks WebGPU lost until a reload.
+    await expect(embedTexts(texts(2))).rejects.toThrow('WebGPU device lost earlier in this tab')
   })
 })
