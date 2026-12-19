@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import * as ort from 'onnxruntime-web'
 import * as pdfjs from 'pdfjs-dist'
 import { PreTrainedTokenizer } from '@huggingface/transformers'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AiModelSpec } from '@/ai/models'
 import { modelUrl } from '@/ai/models'
 import { prisma } from '@/services/db'
@@ -47,6 +47,13 @@ import { runTripwire, type TripwireDeps } from '../run'
  * downloaded once into `node_modules/.cache` and checked against the SHA-256
  * the app pins.
  */
+// PDF.js's default build assumes a newer JavaScript than Node 24 has (it calls
+// `Uint8Array.prototype.toHex`, so on Node 24 the app's extractor returned
+// nothing); its own `legacy` build is the one it ships for Node. Redirecting
+// the import to it runs the app's real `extractPdfText` on the real library,
+// only the build differs.
+vi.mock('pdfjs-dist', async () => await import('pdfjs-dist/legacy/build/pdf.mjs'))
+
 const PDF = path.resolve('tests/e2e/assets/tripwire/payslip.pdf')
 const CACHE = path.resolve('node_modules/.cache/stashly-test-models')
 const WASM_MODEL = TRIPWIRE_MODELS.find((m) => m.backend === 'wasm')!
@@ -121,9 +128,9 @@ beforeAll(async () => {
     },
   })
   // `pdf.ts` points PDF.js at its worker with a Vite `?url`, which is a browser
-  // path; in Node the same worker file is read from disk.
+  // path; in Node the (legacy) worker file is read from disk.
   pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(
-    path.resolve('node_modules/pdfjs-dist/build/pdf.worker.min.mjs')
+    path.resolve('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs')
   ).href
   const bytes = await readFile(PDF)
   const extracted = await extractPdfText(new File([new Uint8Array(bytes)], 'payslip.pdf', { type: 'application/pdf' }))
