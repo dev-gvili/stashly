@@ -9,10 +9,12 @@
  * Switched by Settings → AI & privacy → "Scan before sharing" (`shareScan`),
  * off by default: turning it on downloads the model.
  *
- * Upload runs skip scanned PDFs (OCR rewrites their text afterwards, which
- * would drop the scan) and media files (images are captioned, not read for
- * text here). The backfill scans those PDFs once OCR has read them; media
- * files are scanned when shared.
+ * It scans when a file is shared, never after an upload (owner, 13 Dec 2026):
+ * it isn't in `DEFAULT_REGISTRY_FEATURES`. `appliesTo` still skips scanned
+ * PDFs (OCR rewrites their text afterwards, which would drop the scan) and
+ * media files, for a browser whose `stashly:ai-registry` switch adds it. The
+ * backfill scans those PDFs once OCR has read them; media files are scanned
+ * when shared.
  */
 import { defineAiFeature } from '../../feature'
 import { TRIPWIRE_MODEL, TRIPWIRE_MODELS } from './models'
