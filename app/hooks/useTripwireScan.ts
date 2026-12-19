@@ -5,6 +5,7 @@ import { getAiGates } from '@/machines/indexing/ai-gates'
 import {
   backendOfModelFile,
   findingsFromDetectors,
+  needsModelRescan,
   toFindingRows,
   type FindingRow,
   type StoredFinding,
@@ -56,7 +57,8 @@ export function tripwireHasFindings(state: TripwireScanState): boolean {
  * Tripwire for one file while the share dialog is open: the stored scan when
  * there is one, otherwise a scan now. The exact detectors' findings show at
  * once; the model runs only when "Scan before sharing" is on. Closing the
- * dialog stops the scan, which saves what it has as partial.
+ * dialog stops the scan, which saves what it has as partial. A stored scan
+ * that ran no model is scanned again when the switch is on now.
  */
 export function useTripwireScan(
   itemId: string,
@@ -72,14 +74,15 @@ export function useTripwireScan(
 
     const show = (
       scan: StoredScan,
-      chunks: Parameters<typeof toFindingRows>[1]
+      chunks: Parameters<typeof toFindingRows>[1],
+      lines: Parameters<typeof toFindingRows>[2]
     ) =>
       setState({
         phase: 'ready',
         status: scan.status === 'complete' ? 'complete' : 'partial',
         scannedAt: scan.scannedAt,
         backend: backendOfModelFile(scan.modelFile, TRIPWIRE_MODELS),
-        rows: toFindingRows(scan.findings, chunks),
+        rows: toFindingRows(scan.findings, chunks, lines),
       })
 
     void (async () => {
@@ -90,13 +93,15 @@ export function useTripwireScan(
           fetchScanText(itemId, signal),
         ])
         if (text.chunks.length === 0) return setState({ phase: 'no-text' })
-        if (stored) return show(stored, text.chunks)
+        const withModel = getAiGates().shareScan
+        if (stored && !needsModelRescan(stored, withModel))
+          return show(stored, text.chunks, text.lines)
 
         exactRows = toFindingRows(
           findingsFromDetectors(text.chunks),
-          text.chunks
+          text.chunks,
+          text.lines
         )
-        const withModel = getAiGates().shareScan
         setState({
           phase: 'scanning',
           done: 0,
@@ -116,7 +121,7 @@ export function useTripwireScan(
         })
         if (signal.aborted) return
         const saved = await fetchStoredScan(itemId, signal)
-        if (saved) show(saved, text.chunks)
+        if (saved) show(saved, text.chunks, text.lines)
         else setState({ phase: 'error', rows: exactRows })
       } catch {
         if (!signal.aborted) setState({ phase: 'error', rows: exactRows })

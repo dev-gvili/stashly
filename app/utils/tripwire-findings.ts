@@ -8,6 +8,7 @@
  * indexed text (which the viewer can already read) and masked at once, so the
  * dialog never holds a whole ID or key in a rendered string.
  */
+import { HIGHLIGHT_PARAM, highlightValue, PAGE_PARAM, type PageBox } from './search-evidence'
 import { detectSensitive } from './sensitive-detectors'
 
 /** How each finding kind reads in the dialog. An unknown kind shows as stored. */
@@ -101,11 +102,28 @@ export interface StoredFinding {
   charEnd: number
 }
 
+/** One line OCR read (`OcrLine`), as `sensitive_scan_text` returns it. */
+export interface OcrLineBox {
+  pageNum: number
+  text: string
+  charStart: number
+  charEnd: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 export interface FindingRow {
   kind: string
   label: string
   severity: 'high' | 'medium'
   pageNum: number | null
+  /**
+   * The query string that opens the file at this finding (`page=10`), or null
+   * when the finding has no place a viewer can open at. See `findingLinkSearch`.
+   */
+  search: string | null
   /** Null when the text it points at is no longer in the index. */
   masked: string | null
   /** Why it was flagged: "checksum ✓", "pattern", "entropy" or "model 0.92". */
@@ -128,10 +146,96 @@ export function evidenceFor(
   }
 }
 
+/**
+ * The permalink query that opens a file at a finding, in the contract the
+ * search results use (`PAGE_PARAM`, read by the PDF viewer). Only a finding
+ * with a page has one.
+ *
+ * Findings in a file without pages get none, on purpose: a finding's offset is
+ * the chunk's `charStart` plus its offset in the chunk's *trimmed* text, so it
+ * is not an exact offset into the indexed text. Measured 19 Dec 2026 with the
+ * app's own `chunkText` on three real files: 8 of 59 chunks of
+ * `docs/local-ai-features.md`, 51 of 319 of `docs/tech-debt.md` and 1 of 6 of
+ * `app/ai/README.md` start after their `charStart` (leading whitespace trimmed),
+ * so a line and column worked out from it would sometimes be wrong. A text-layer
+ * PDF's chunks carry no page either (its text is indexed as one body). Those
+ * rows stay plain text rather than link to a guessed place.
+ *
+ * @example
+ * findingLinkSearch({ pageNum: 10 }) // → 'page=10'
+ * findingLinkSearch({ pageNum: null }) // → null
+ */
+export function findingLinkSearch(
+  finding: { pageNum: number | null },
+  box: PageBox | null = null
+): string | null {
+  if (finding.pageNum === null || !Number.isInteger(finding.pageNum) || finding.pageNum < 1)
+    return null
+  const params = new URLSearchParams({ [PAGE_PARAM]: String(finding.pageNum) })
+  if (box) params.set(HIGHLIGHT_PARAM, highlightValue(box))
+  return params.toString()
+}
+
+/** The page's text as far as its OCR lines say: each line at its offsets, a space in every gap. */
+function pageTextOf(lines: readonly OcrLineBox[]): string | null {
+  let text = ''
+  for (const line of lines) {
+    if (line.charStart < text.length || line.charEnd - line.charStart !== line.text.length) return null
+    text += ' '.repeat(line.charStart - text.length) + line.text
+  }
+  return text
+}
+
+const whitespaceAsSpace = (text: string) => text.replace(/\s/g, ' ')
+
+/**
+ * The box of the OCR line a finding sits in, or null when it can't be shown to
+ * be that line. A finding on a page is its chunk's `charStart` plus its offset
+ * in the chunk's trimmed text, so the chunk's own start in the page's text has
+ * to be found first: the page's text is put back together from its lines, the
+ * chunk starts at its `charStart` plus the whitespace the chunker trimmed off,
+ * and the finding's text is read there. It must equal the finding's text
+ * (whitespace aside), or there is no box: a link lands on the line or not at all.
+ *
+ * Needs `lines` for the finding's page, which a file read by PaddleOCR since
+ * the lines were kept has, and no other (Tesseract's pages, older scans).
+ */
+export function findingBox(
+  finding: Pick<StoredFinding, 'charStart' | 'charEnd' | 'pageNum'>,
+  chunks: readonly ScanChunk[],
+  lines: readonly OcrLineBox[]
+): PageBox | null {
+  const { pageNum } = finding
+  if (pageNum === null) return null
+  const pageLines = lines
+    .filter((line) => line.pageNum === pageNum)
+    .sort((a, b) => a.charStart - b.charStart)
+  if (pageLines.length === 0) return null
+  const pageText = pageTextOf(pageLines)
+  if (pageText === null) return null
+  const length = finding.charEnd - finding.charStart
+  for (const chunk of chunks) {
+    if (chunk.pageNum !== undefined && chunk.pageNum !== pageNum) continue
+    const local = finding.charStart - chunk.charStart
+    if (local < 0 || local + length > chunk.content.length) continue
+    let contentStart = chunk.charStart
+    while (contentStart < pageText.length && /\s/.test(pageText[contentStart])) contentStart++
+    const at = contentStart + local
+    const found = pageText.slice(at, at + length)
+    const value = chunk.content.slice(local, local + length)
+    if (whitespaceAsSpace(found) !== whitespaceAsSpace(value)) continue
+    const line = pageLines.find((l) => l.charStart <= at && at < l.charEnd)
+    if (!line) continue
+    return { x: line.x, y: line.y, w: line.w, h: line.h }
+  }
+  return null
+}
+
 /** Rows for the dialog: high severity first, then text order. */
 export function toFindingRows(
   findings: readonly StoredFinding[],
-  chunks: readonly ScanChunk[]
+  chunks: readonly ScanChunk[],
+  lines: readonly OcrLineBox[] = []
 ): FindingRow[] {
   return [...findings]
     .sort((a, b) =>
@@ -153,6 +257,7 @@ export function toFindingRows(
         label: kindLabel(finding.kind),
         severity: finding.severity === 'high' ? 'high' : 'medium',
         pageNum: finding.pageNum,
+        search: findingLinkSearch(finding, findingBox(finding, chunks, lines)),
         masked: value === null ? null : maskValue(value),
         evidence: evidenceFor(finding),
       }
@@ -170,6 +275,20 @@ export function backendOfModelFile(
 ): 'WebGPU' | 'WASM' | null {
   const backend = models.find((model) => model.file === modelFile)?.backend
   return backend === 'webgpu' ? 'WebGPU' : backend === 'wasm' ? 'WASM' : null
+}
+
+/**
+ * Whether the share dialog scans again instead of showing the stored scan: the
+ * stored one ran no model (`modelFile` null: "Scan before sharing" was off when
+ * it was made) and the switch is on now. Nothing else triggers a rescan, so a
+ * stored scan a model did run is shown as it is. Not saved as `partial`: that
+ * would rely on the Tripwire backfill.
+ */
+export function needsModelRescan(
+  stored: { modelFile: string | null } | null,
+  withModel: boolean
+): boolean {
+  return stored !== null && stored.modelFile === null && withModel
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { MadeBy } from '@/ai/results'
 import { prisma } from '@/services/db'
 import { artifactUpsert, madeByColumns } from '@/services/derived-artifact-actions'
+import { log } from '@/services/log'
 import { track } from '@/services/vinktar'
 import {
   signThumbnails,
@@ -10,6 +11,7 @@ import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { Prisma } from '@/prisma/client'
 import type { ItemForSearchEmbedding } from '@/utils/search-text'
 import { stripNulChars } from '@/utils/search-text'
+import { placeOcrLines, type OcrLineInput } from '@/utils/ocr-lines'
 import { getObjectHead, getPresignedUrl } from './s3'
 import {
   upsertAudioFacet,
@@ -367,6 +369,11 @@ export async function appendSearchPage(
     itemId: string
     pageNum: number
     text: string
+    /**
+     * The page's lines with their boxes, when PaddleOCR read it. Stored only if
+     * every line is exactly the text it claims at its offsets (`placeOcrLines`).
+     */
+    lines?: OcrLineInput[]
     /** The model files the run has used so far. */
     madeBy?: MadeBy
   },
@@ -447,6 +454,34 @@ export async function appendSearchPage(
       artifactUpsert({ itemId, featureId: 'ocr', status: 'partial', ...madeByColumns(params.madeBy) })
     ),
   ])
+
+  // The lines are an extra on top of the saved text: a failure here never
+  // fails the page.
+  const lineRows = params.lines ? placeOcrLines(params.text, params.lines) : []
+  if (lineRows.length > 0) {
+    try {
+      await prisma.$transaction([
+        prisma.ocrLine.deleteMany({ where: { itemId, pageNum } }),
+        prisma.ocrLine.createMany({
+          data: lineRows.map((line) => ({
+            id: toObjectId(getPrefixForModel('OcrLine')),
+            itemId,
+            pageNum,
+            ord: line.ord,
+            text: line.text,
+            charStart: line.charStart,
+            charEnd: line.charEnd,
+            x: line.x,
+            y: line.y,
+            w: line.w,
+            h: line.h,
+          })),
+        }),
+      ])
+    } catch (error) {
+      log.warn('ocr lines not saved', { item_id: itemId, page_num: pageNum, error })
+    }
+  }
 
   track(
     'ocr_page_saved',
@@ -1101,6 +1136,8 @@ export async function upsertSearchChunks(
 
   await prisma.$transaction([
     prisma.searchChunk.deleteMany({ where: { itemId } }),
+    // Their boxes belong to the text just replaced.
+    prisma.ocrLine.deleteMany({ where: { itemId } }),
     prisma.searchChunk.createMany({ data: rows }),
     // Finding offsets point into the old chunks: drop the Tripwire scan too.
     prisma.sensitiveScan.deleteMany({ where: { itemId } }),

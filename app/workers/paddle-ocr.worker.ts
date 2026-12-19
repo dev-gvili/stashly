@@ -27,11 +27,12 @@ import {
   detectionInput,
   extractTextBoxes,
   MIN_LINE_CONFIDENCE,
-  orderLines,
+  layoutLines,
   pageConfidence,
   parseCharacterDict,
   recognitionBatchInput,
   REC_BATCH_SIZE,
+  type PageLineBox,
   type RecognizedLine,
   type RgbaImage,
 } from '@/utils/paddle-ocr'
@@ -48,6 +49,12 @@ export interface PaddlePage {
    * (`latinLinesToKeep`), so a number Tesseract skips isn't lost.
    */
   readLines: { text: string; confidence: number }[]
+  /**
+   * Each line of `text` with where it sits on the page: its offsets into
+   * `text` and its box as fractions of the page image. Empty when the offsets
+   * couldn't be checked (`layoutLines`).
+   */
+  boxes: PageLineBox[]
 }
 
 /** Where a page's time went, logged per page to say which part to optimise. */
@@ -198,16 +205,26 @@ self.onmessage = async (event: MessageEvent<PaddleRequest>) => {
       post({ id: request.id, type: 'loaded', loadMs })
       return
     }
-    const { lines, timing } = await readPage(models, await decodePage(request.blob))
+    const image = await decodePage(request.blob)
+    const { lines, timing } = await readPage(models, image)
     const kept = lines.filter((l) => l.text && l.confidence > MIN_LINE_CONFIDENCE)
-    const text = orderLines(kept)
+    const { text, placed } = layoutLines(kept)
+    const boxes: PageLineBox[] = placed.map(({ line, start, end }) => ({
+      text: line.text,
+      start,
+      end,
+      x: line.x0 / image.width,
+      y: line.y0 / image.height,
+      w: (line.x1 - line.x0) / image.width,
+      h: (line.y1 - line.y0) / image.height,
+    }))
     const readLines = [...kept]
       .sort((x, y) => x.y0 - y.y0 || x.x0 - y.x0)
       .map((l) => ({ text: l.text, confidence: l.confidence }))
     post({
       id: request.id,
       type: 'page',
-      page: { text, confidence: pageConfidence(lines), lines: lines.length, readLines },
+      page: { text, confidence: pageConfidence(lines), lines: lines.length, readLines, boxes },
       timing,
       loadMs,
     })

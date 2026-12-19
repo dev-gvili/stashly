@@ -1,0 +1,59 @@
+{
+ "text": "Payslip, November 2026\nEmployee: Dana Levi. Date of birth: 14 March 1988.\nIsraeli ID number 039337423. Contact: dana.levi@example.com, phone 052-555-1234.\nSalary is paid to IBAN GB82 WEST 1234 5698 7654 32 and the company card 4111 1111 1111 1111 is used for\nexpenses.\nAddress: 12 Herzl Street, Tel Aviv. Please keep this document confidential.",
+ "lines": [
+  {
+   "text": "Payslip, November 2026",
+   "start": 0,
+   "end": 22,
+   "x": 0.04757731505886487,
+   "y": 0.035387453874538746,
+   "w": 0.4093096555965559,
+   "h": 0.02922509225092251
+  },
+  {
+   "text": "Employee: Dana Levi. Date of birth: 14 March 1988.",
+   "start": 23,
+   "end": 73,
+   "x": 0.04646672771672771,
+   "y": 0.0794017094017094,
+   "w": 0.410042735042735,
+   "h": 0.017238247863247867
+  },
+  {
+   "text": "Israeli ID number 039337423. Contact: dana.levi@example.com, phone 052-555-1234.",
+   "start": 74,
+   "end": 154,
+   "x": 0.047879790622389305,
+   "y": 0.10643252010233917,
+   "w": 0.6825142282790309,
+   "h": 0.01734329312865498
+  },
+  {
+   "text": "Salary is paid to IBAN GB82 WEST 1234 5698 7654 32 and the company card 4111 1111 1111 1111 is used for",
+   "start": 155,
+   "end": 258,
+   "x": 0.04636776477832512,
+   "y": 0.13349910201149423,
+   "w": 0.8670858990147783,
+   "h": 0.017376795977011503
+  },
+  {
+   "text": "expenses.",
+   "start": 259,
+   "end": 268,
+   "x": 0.04799107142857143,
+   "y": 0.15026041666666667,
+   "w": 0.08556547619047618,
+   "h": 0.014062499999999997
+  },
+  {
+   "text": "Address: 12 Herzl Street, Tel Aviv. Please keep this document confidential.",
+   "start": 269,
+   "end": 344,
+   "x": 0.04789873321123321,
+   "y": 0.17415411324786326,
+   "w": 0.5842620573870574,
+   "h": 0.017316773504273485
+  }
+ ]
+}

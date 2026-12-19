@@ -330,6 +330,36 @@ export function ctcGreedyDecode(
  * than about one line starts a new paragraph.
  */
 export function orderLines(lines: readonly RecognizedLine[]): string {
+  return layoutLines(lines).text
+}
+
+/** A line of a page's text and its box, as fractions (0 to 1) of the page image. */
+export interface PageLineBox {
+  text: string
+  /** Offsets of `text` in the page's text (`start` to `end`, exclusive). */
+  start: number
+  end: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Where one recognized line sits in the page's text (`start` to `end`, exclusive). */
+export interface PlacedLine {
+  line: RecognizedLine
+  start: number
+  end: number
+}
+
+/**
+ * {@link orderLines}, and where each line landed in the text it returns. The
+ * offsets come from building the text, not from searching it, so they are
+ * exact; each is checked against the finished text, and if one differs (it
+ * can't unless a line's own text holds a line break) no line is placed rather
+ * than any being placed wrongly.
+ */
+export function layoutLines(lines: readonly RecognizedLine[]): { text: string; placed: PlacedLine[] } {
   const sorted = [...lines].sort((a, b) => a.y0 - b.y0)
   const rows: { y0: number; y1: number; items: RecognizedLine[] }[] = []
   for (const line of sorted) {
@@ -350,14 +380,26 @@ export function orderLines(lines: readonly RecognizedLine[]): string {
   const heights = rows.map((r) => r.y1 - r.y0).sort((a, b) => a - b)
   const medianHeight = heights[heights.length >> 1] || 1
   let out = ''
+  const placed: PlacedLine[] = []
   let previous: (typeof rows)[number] | null = null
   for (const row of rows) {
     row.items.sort((a, b) => a.x0 - b.x0)
     if (previous && row.y0 - previous.y1 > 0.9 * medianHeight) out += '\n'
-    out += (out ? '\n' : '') + row.items.map((item) => item.text).join('   ')
+    out += out ? '\n' : ''
+    row.items.forEach((item, index) => {
+      if (index > 0) out += '   '
+      placed.push({ line: item, start: out.length, end: out.length + item.text.length })
+      out += item.text
+    })
     previous = row
   }
-  return out.replace(/\n{3,}/g, '\n\n').trim()
+  const text = out.replace(/\n{3,}/g, '\n\n').trim()
+  // The cleanup above only trims the ends (it never meets three line breaks in
+  // a row); shift for a trimmed start and keep nothing that no longer matches.
+  const lead = out.length - out.trimStart().length
+  const shifted = placed.map((p) => ({ ...p, start: p.start - lead, end: p.end - lead }))
+  const exact = shifted.every((p) => p.start >= 0 && text.slice(p.start, p.end) === p.line.text)
+  return { text, placed: exact ? shifted : [] }
 }
 
 /**

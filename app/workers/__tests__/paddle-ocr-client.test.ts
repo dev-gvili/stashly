@@ -18,6 +18,12 @@ const record = {
   /** While set, a CPU page replies only once this resolves. */
   cpuHold: null as Promise<void> | null,
   cpuWaiting: 0,
+  /**
+   * While set, every WebGPU request of every worker answers with this error.
+   * The queue retries a lost device once on a fresh worker (13 Dec 2026), so a
+   * second loss needs the fresh worker to fail too; the CPU path is not hit.
+   */
+  failWebgpu: null as string | null,
 }
 
 class FakePaddleWorker {
@@ -44,10 +50,11 @@ class FakePaddleWorker {
         this.onerror?.({ message } as ErrorEvent)
         return
       }
-      if (this.failNext) {
-        const message = this.failNext
+      const failure =
+        this.failNext ?? (request.backend === 'webgpu' ? record.failWebgpu : null)
+      if (failure) {
         this.failNext = null
-        this.reply({ id: request.id, type: 'error', message })
+        this.reply({ id: request.id, type: 'error', message: failure })
         return
       }
       record.requests.push(request.type)
@@ -66,6 +73,7 @@ class FakePaddleWorker {
           confidence: 0.99,
           lines: 1,
           readLines: [{ text: 'Quarterly storage audit', confidence: 0.99 }],
+          boxes: [],
         },
         timing: { detMs: 1, recMs: 2, decodeMs: 3, outMB: 4, pixels: 1000 },
         loadMs,
@@ -103,6 +111,7 @@ beforeEach(async () => {
   ;({ enqueue } = await import('../ai-queue'))
   record.cpuHold = null
   record.cpuWaiting = 0
+  record.failWebgpu = null
   record.requests.length = 0
   record.backends.length = 0
 })
@@ -119,22 +128,37 @@ describe('paddleOcrPage', () => {
       confidence: 0.99,
       lines: 1,
       readLines: [{ text: 'Quarterly storage audit', confidence: 0.99 }],
+      boxes: [],
       backend: 'webgpu',
     })
     expect(record.requests).toEqual(['load', 'read', 'read'])
     expect(record.started - before).toBeLessThanOrEqual(1)
   })
 
-  it('reads the page again on the CPU when the GPU is lost, and stays there', async () => {
+  it('reads the page again on a fresh GPU worker after one lost device, and stays on the GPU', async () => {
     await paddleOcrPage(page(1))
     const { started, terminated } = record
     record.current!.failNext = "Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost."
 
+    expect((await paddleOcrPage(page(2))).backend).toBe('webgpu')
+    await paddleOcrPage(page(3))
+    expect(record.backends).toEqual(['webgpu', 'webgpu', 'webgpu'])
+    expect(record.terminated).toBe(terminated + 1)
+    expect(record.started).toBe(started + 1)
+  })
+
+  it('reads the page again on the CPU when the fresh worker loses its device too, and stays there', async () => {
+    await paddleOcrPage(page(1))
+    const { started, terminated } = record
+    record.failWebgpu = "Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost."
+
     expect((await paddleOcrPage(page(2))).text).toBe('Quarterly storage audit')
     await paddleOcrPage(page(3))
     expect(record.backends).toEqual(['webgpu', 'wasm', 'wasm'])
-    expect(record.terminated).toBe(terminated + 1)
-    expect(record.started).toBe(started + 1)
+    // The lost worker, the fresh GPU worker that lost its device, and the CPU
+    // worker started for page 2 (which page 3 reuses).
+    expect(record.started).toBe(started + 2)
+    expect(record.terminated).toBe(terminated + 2)
   })
 
   it('reads on the CPU, and says so, in a browser without a GPU adapter', async () => {
@@ -145,7 +169,7 @@ describe('paddleOcrPage', () => {
 
   it('leaves the GPU queue free while a page is read on the CPU', async () => {
     await paddleOcrPage(page(1))
-    record.current!.failNext = '[Device] is lost.'
+    record.failWebgpu = '[Device] is lost.'
     let finish!: () => void
     record.cpuHold = new Promise((resolve) => (finish = resolve))
     const read: number[] = []
@@ -169,7 +193,7 @@ describe('paddleOcrPage', () => {
     vi.useFakeTimers()
     try {
       await paddleOcrPage(page(1))
-      record.current!.failNext = '[Device] is lost.'
+      record.failWebgpu = '[Device] is lost.'
       await paddleOcrPage(page(2))
       const { terminated } = record
       let finish!: () => void

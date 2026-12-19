@@ -1856,6 +1856,13 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Fix:** every item action answers with `toErrorInfo`'s status and message, and logs only a server failure (5xx), so a refusal raises no issue.
 - **Status 2026-11-23: resolved** (`85417f5`; inlined in `60efb6f`, statuses unchanged). **Test:** `items-invalid-input.test.ts` "POST /api/items answers a refused action with its real status", for all three intents.
 
+### 112. A move from several folders records one origin for every item
+
+*Code debt · source: Dec 13 AI follow-ups, read from the code 19 Dec; impact, risk and effort not scored*
+
+- **Evidence:** `moveItems` (`app/.server/item-actions.ts:452`) sets `sourceId = currentParentId || items[0]?.parentId`, then names that one folder as the origin (`fromParentId`, `fromParentName`) in the activity it writes and in the `from_folder_id` event, for every id in the move. When the items come from more than one folder (a search result, a selection across a collection), the folder the caller sent, or the first item's folder, is recorded for all of them. Anything built on the recorded origin is wrong for the rest, for example the Librarian's undo record (`docs/local-ai-features.md`). Read from the code only; not reproduced against the dev database.
+- **Fix:** read each item's own `parentId` in the transaction before the update (the items are already loaded there) and record the origin per item, or one activity per source folder.
+
 ## Changes since the audit
 
 These commits touched a register item, oldest first. Commits that don't touch any register item are left out, such as page size, the rename dialog, the search `ZodError`, and the Vite typegen watch.

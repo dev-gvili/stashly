@@ -134,6 +134,7 @@ export const transcribeScannedPdf = fromPromise<
     body.append('itemId', input.itemId)
     body.append('pageNum', String(page.pageNum))
     body.append('text', page.text)
+    if (page.boxes?.length) body.append('lines', JSON.stringify(page.boxes))
     body.append('madeBy', JSON.stringify(madeBy('ocr', page.models)))
     const res = await fetch('/api/items', { method: 'POST', body, signal })
     if (!res.ok) {

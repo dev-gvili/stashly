@@ -30,6 +30,8 @@ import { href, useFetcher, useParams, useRouteLoaderData } from 'react-router'
 
 /** What the file actions need from the file page's loader (`getFileItem`). */
 type FileToolbarItem = Pick<StashItemPanel, 'id' | 'name' | 'favorites' | 'owner'> & {
+  /** The file's folder (an `Item` column the loader returns): Tripwire's findings link into the file with it. */
+  parentId?: string | null
   pins?: Pick<StashPin, 'pinnedById'>[]
 }
 
@@ -171,6 +173,7 @@ function FileActions({ item, url }: { item: FileToolbarItem; url: string }) {
         itemId={item.id}
         itemName={item.name}
         itemType="file"
+        parentId={item.parentId}
       />
       <ToolButton
         label="Download"

@@ -885,6 +885,7 @@ export const StashlyPrefixMap = {
   LockedItem: 'li',
   Metadata: 'meta',
   Notification: 'ntf',
+  OcrLine: 'ocrl',
   Permission: 'perm',
   Quota: 'qot',
   Search: 'srch',

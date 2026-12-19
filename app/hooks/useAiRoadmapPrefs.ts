@@ -1,8 +1,9 @@
 import {
+  aiBudgetMB,
   aiTier,
   chosenGpuMemoryGB,
   detectAiDevice,
-  gpuBudgetMB,
+  storedGpuMemoryGB,
   type AiDevice,
   type AiTier,
 } from '@/ai/capabilities'
@@ -79,7 +80,7 @@ export function useAiRoadmapPrefs() {
         device,
         tier: detected,
         memoryGB,
-        budgetMB: gpuBudgetMB(memoryGB),
+        budgetMB: aiBudgetMB(device, storedGpuMemoryGB()),
       })
       if (!savedTier) setTierState(detected)
     })

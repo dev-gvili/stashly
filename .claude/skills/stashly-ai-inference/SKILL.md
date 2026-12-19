@@ -5,7 +5,7 @@ description: Stashly browser-side AI inference — the shared WebGPU ai-queue an
 
 # Stashly Browser AI Inference
 
-Every model in Stashly runs **client-side** on WebGPU, via `@huggingface/transformers` except PaddleOCR, which uses `onnxruntime-web` directly. There is no server-side inference. Consumers: image saliency (thumbnail stage 3), text embedding, PDF OCR.
+Every model in Stashly runs **client-side** on WebGPU, via `@huggingface/transformers` except PaddleOCR, which uses `onnxruntime-web` directly. There is no server-side inference. Consumers: text embedding, PDF OCR, captions, Tripwire, Echo, Earmark, Parallax. Image saliency (thumbnail stage 3) goes through the queue but runs no model.
 
 ## The shared queue — `app/workers/ai-queue.ts`
 

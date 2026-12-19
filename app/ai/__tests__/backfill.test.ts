@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AiGates } from '@/machines/indexing/ai-gates'
 import type { AiBackfillCandidate } from '@/types/api.types'
-import { attemptStore, countBackfill, drainBackfill, MAX_ATTEMPTS, type BackfillDeps } from '../backfill'
+import {
+  attemptStore,
+  countBackfill,
+  drainBackfill,
+  IDLE_AFTER_MS,
+  isBackfillIdle,
+  MAX_ATTEMPTS,
+  type BackfillDeps,
+} from '../backfill'
 import { defineAiFeature, type AiFeature } from '../feature'
 
 const file = (id: string, mimeType = 'image/png'): AiBackfillCandidate => ({
@@ -208,5 +216,30 @@ describe('attemptStore', () => {
     expect(store.get('caption:0')).toBe(0)
     expect(store.get('caption:1')).toBe(1)
     expect(attemptStore(storage).get('caption:1000')).toBe(1)
+  })
+})
+
+describe('isBackfillIdle', () => {
+  const idle = { sinceInputMs: IDLE_AFTER_MS, aiWaiting: 0, aiRunning: false, indexingIdle: true, charging: true }
+
+  it('runs when nobody is using the app, the queues are empty and the device is plugged in', () => {
+    expect(isBackfillIdle(idle)).toBe(true)
+  })
+
+  it('waits on battery power', () => {
+    expect(isBackfillIdle({ ...idle, charging: false })).toBe(false)
+  })
+
+  it("doesn't wait where the browser has no Battery API", () => {
+    expect(isBackfillIdle({ ...idle, charging: null })).toBe(true)
+  })
+
+  it.each([
+    ['recent input', { sinceInputMs: IDLE_AFTER_MS - 1 }],
+    ['a waiting AI job', { aiWaiting: 1 }],
+    ['a running AI job', { aiRunning: true }],
+    ['uploading or indexing', { indexingIdle: false }],
+  ])('waits for %s', (_name, change) => {
+    expect(isBackfillIdle({ ...idle, ...change })).toBe(false)
   })
 })

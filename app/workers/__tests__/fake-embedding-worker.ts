@@ -21,6 +21,12 @@ export interface FakeWorkerRecord {
   terminated: number
   /** The live fake, for tests that make it fail. */
   current: FakeEmbeddingWorker | null
+  /**
+   * While set, every request of every worker answers with this error. The
+   * queue retries a lost device once on a fresh worker (13 Dec 2026), so a test
+   * of a second loss needs the fresh worker to fail too.
+   */
+  failAll?: string | null
 }
 
 export class FakeEmbeddingWorker {
@@ -50,10 +56,10 @@ export class FakeEmbeddingWorker {
         this.crash(message)
         return
       }
-      if (this.failNext) {
-        const message = this.failNext
+      const failure = this.failNext ?? this.record.failAll ?? null
+      if (failure) {
         this.failNext = null
-        this.reply({ type: 'error', id, message })
+        this.reply({ type: 'error', id, message: failure })
         return
       }
       this.record.calls.push(texts)

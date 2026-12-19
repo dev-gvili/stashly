@@ -24,7 +24,7 @@
  * memory after its job, so a job that names its `GpuModel` first makes the
  * queue end the least recently used ones until it fits.
  */
-import { chosenGpuMemoryGB, gpuBudgetMB, isGpuLost, markGpuLost } from '@/ai/capabilities'
+import { aiBudgetMB, isGpuLost, knownAiDevice, markGpuLost, storedGpuMemoryGB } from '@/ai/capabilities'
 
 export type AiPriority =
   /** Someone is watching a spinner. Jumps the queue. */
@@ -88,13 +88,15 @@ export interface GpuModel {
 
 /**
  * GPU memory the loaded models may take together in this tab: 3,000 MB for a
- * 4 GB card, the default. Read for every job, so a new choice in Settings
+ * 4 GB card, the default, and a quarter of RAM up to that on an integrated GPU
+ * (`aiBudgetMB`). Every GPU client awaits `detectAiDevice` before it enqueues,
+ * so the device is known here. Read for every job, so a new choice in Settings
  * applies at once. Measured 8 Dec 2026 on a GTX 1650 with about 1.8 GB free: OCR and
  * embeddings (2,734 MB) kept loaded together spilled into system memory but
  * embedded a page's text in 0.55–0.63 s, against 3.1–3.35 s when a smaller
  * budget would have reloaded the model for every page.
  */
-const budgetMB = () => gpuBudgetMB(chosenGpuMemoryGB())
+const budgetMB = () => aiBudgetMB(knownAiDevice(), storedGpuMemoryGB())
 
 /** Loaded models, least recently used first. */
 const loaded: GpuModel[] = []

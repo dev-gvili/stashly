@@ -266,7 +266,7 @@ function Lock(props: ItemProps) {
 
 function Share(props: ItemProps) {
   const [open, setOpen] = React.useState(false)
-  const { id, name, type } = useItemCard()
+  const { id, name, type, parentId } = useItemCard()
   const itemType = type === 'folder' ? 'folder' : 'file'
 
   return (
@@ -289,6 +289,7 @@ function Share(props: ItemProps) {
         itemId={id}
         itemName={name}
         itemType={itemType}
+        parentId={parentId}
       />
     </>
   )
@@ -298,7 +299,7 @@ function Share(props: ItemProps) {
 
 function Invite(props: ItemProps) {
   const [open, setOpen] = React.useState(false)
-  const { id, name } = useItemCard()
+  const { id, name, parentId } = useItemCard()
 
   return (
     <>
@@ -318,6 +319,7 @@ function Invite(props: ItemProps) {
         itemId={id}
         itemName={name}
         itemType="file"
+        parentId={parentId}
         open={open}
         onOpenChange={setOpen}
       />
