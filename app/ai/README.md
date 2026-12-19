@@ -11,14 +11,17 @@ A feature is one folder, `features/<id>/`, whose `index.ts` exports one
 `registry.ts`. The queue, the item panel and the backfill run it without
 naming it.
 
-| Feature    | Switch (`gate`) | Can run from                                                  |
-| ---------- | --------------- | ------------------------------------------------------------- |
-| `caption`  | `caption`       | upload, the item panel button, backfill                       |
-| `ocr`      | `index`         | upload, backfill                                              |
-| `tripwire` | `shareScan`     | upload, backfill; the share dialog calls `runTripwire` itself |
-| `parallax` | none            | the "Depth map" button only (`manualOnly`)                    |
-| `echo`     | none            | the "Listen" button only (`manualOnly`)                       |
-| `earmark`  | `soundSearch`   | upload, the "Index sounds" button, backfill                   |
+| Feature    | Switch (`gate`) | After an upload, by default                           | Also runs from                                                         |
+| ---------- | --------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| `caption`  | `caption`       | the **legacy** `caption.machine`, not this feature    | the item panel button, backfill                                        |
+| `ocr`      | `index`         | this feature (registry)                               | backfill                                                               |
+| `tripwire` | `shareScan`     | nothing: it scans at share time only                  | the share dialog (`useTripwireScan` calls `runTripwire`), backfill     |
+| `parallax` | none            | nothing                                               | the "Depth map" button only (`manualOnly`)                             |
+| `echo`     | none            | nothing                                               | the "Listen" button only (`manualOnly`)                                |
+| `earmark`  | `soundSearch`   | this feature (registry)                               | the "Index sounds" button, backfill                                    |
+
+The upload column is `DEFAULT_REGISTRY_FEATURES` (`registry-switch.ts`); the
+`stashly:ai-registry` switch can change it in one browser.
 
 ## How a run starts
 
@@ -32,6 +35,10 @@ naming it.
   (`components/core-components/ai-actions.tsx`), and `useAiFeature` calls
   `runFeatureNow` (`machines/indexing/client.ts`). A button ignores the switch,
   because the person asked for the run.
+- **The share dialog**: `useTripwireScan` (`hooks/useTripwireScan.ts`) shows
+  Tripwire's stored scan, or calls `runTripwire` at `interactive` priority, with
+  the model only when `shareScan` is on. Not through the indexing queue, and
+  not through `shareFeatures`, which nothing calls yet.
 - **The idle backfill**: `useAiBackfill` runs `drainBackfill` (`backfill.ts`)
   on files saved earlier that have no current `DerivedArtifact`. It follows the
   switch and never downloads a model.

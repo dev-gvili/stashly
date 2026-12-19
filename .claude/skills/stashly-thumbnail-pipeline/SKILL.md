@@ -43,7 +43,7 @@ Both lanes take the newest request first. Retry is 800 ms with a budget of 2; le
 |-------|------|-----------|
 | 1 | 8×8 blur preview | Image: `extractTinyThumbnail` · Video: `generateVideoThumbnail` · PDF: `generatePdfThumbnail` (from `@/utils/pdf`) · Text: `generateTextThumbnail` (from `@/utils/text-thumbnail`) — **local `URL.createObjectURL` only, NOT persisted to S3 or DB** |
 | 2 | 512px resize | Image: `canvasResize(file, 512)` · Video: re-encode frame · PDF: `renderPdfPageToBlob(file, 512)` · Text: `renderTextPageToBlob(file, 512)` → presign → PUT to S3, recorded as `stage: 2` |
-| 3 | Salient crop | `generateSalientCrop` in `thumbnail.ai.ts` — **images only**, recorded as `stage: 3`. Native `FaceDetector` (Chrome) crops on the largest face; otherwise a ViT-informed geometric center crop. Serialized through `app/workers/ai-queue.ts` at `'default'` priority, shared with embedding and OCR, because WebGPU can't take concurrent inference |
+| 3 | Salient crop | `generateSalientCrop` in `thumbnail.ai.ts` — **images only**, recorded as `stage: 3`. Native `FaceDetector` crops on the largest face where the browser has one (none on Windows Chrome 158 or Edge 159); otherwise a geometric centre crop. No model runs: the ViT call in `thumbnail.ai.ts` is commented out. Serialized through `app/workers/ai-queue.ts` at `'default'` priority, shared with embedding and OCR, because WebGPU can't take concurrent inference |
 
 **Cache-bust**: stages 2/3 share one S3 key; the row's `stage` goes into the signed request, so the signed URL varies per stage — see the signed-read section below.
 

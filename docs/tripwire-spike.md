@@ -42,6 +42,7 @@ Node 22 on the Linux VM (WASM, 1 thread) matched the browser's quint8 WASM figur
 - **quint8 gains nothing from WebGPU** (316 ms vs 130 ms on WASM). Its quantized ops fall back to the CPU and pay a GPU round-trip each time. One earlier quint8 WebGPU run never finished in more than 4 minutes. Not reproduced, but a reason not to ship that pairing.
 - **fp32 on WebGPU is fastest and finds more**: name 0.92, ID 0.87, IBAN 0.69, card 0.84, email 0.71 (missed by quint8), address 0.83. It also emits low-score cross-label spans (0.33–0.37, e.g. the IBAN as `national id number`) that the flat-NER pass and a threshold around 0.5 remove.
 - Long chunks cost about 8× short ones on every path. A 15-page OCR'd PDF (~60 page-sized chunks) is about 50 s on fp32 WebGPU and about 70 s on quint8 WASM. So long files are scanned at upload time and cached, and the share dialog reads the cache. Only short or unscanned files are scanned live inside the 4 s budget.
+  - *Superseded 13 Dec 2026 (owner): Tripwire scans when a file is shared, never after an upload, and the share-time scan has no time budget. It stops when the dialog closes. Files saved earlier are scanned by the idle backfill. See feature 1 in `docs/local-ai-features.md`.*
 
 **Still not measured**: real documents. The run on `X:\pdfs` was blocked because that folder wasn't connected to this session.
 

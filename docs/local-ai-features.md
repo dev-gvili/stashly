@@ -115,7 +115,7 @@ interface AIFeature<I, O> {
 
 **Models.**
 
-- Shipped (2 Dec 2026): `knowledgator/gliner-pii-edge-v1.0` (Apache-2.0, commit `9b7f39b0`), fp32 on WebGPU (181,078,966 bytes, ~610 MB measured on a GTX 1650) and quint8 on WASM (45,820,894 bytes) after any WebGPU failure, plus exact detectors for cards, Israeli IDs, IBANs, Israeli phones and credentials. About 850 ms per 1,500-character chunk on WebGPU, so most files are scanned at upload rather than in the 4 s share budget. The small model and BlazeFace below are not built.
+- Shipped (2 Dec 2026): `knowledgator/gliner-pii-edge-v1.0` (Apache-2.0, commit `9b7f39b0`), fp32 on WebGPU (181,078,966 bytes, ~610 MB measured on a GTX 1650) and quint8 on WASM (45,820,894 bytes) after any WebGPU failure, plus exact detectors for cards, Israeli IDs, IBANs, Israeli phones and credentials. About 850 ms per 1,500-character chunk on WebGPU. Files are scanned when shared, never after an upload (owner, 13 Dec 2026). The small model and BlazeFace below are not built.
 - `knowledgator/gliner-pii-edge-v1.0` (~49 MB quint8) as the default, `knowledgator/gliner-pii-small-v1.0` (~86 MB quint8) on T2+. Their cards advertise 60+ predefined PII categories and FP16/UINT8 ONNX [13][14]. Confirm the licence on each card before shipping.
 - For Hebrew and other languages, `onnx-community/gliner_multi_pii-v1` (Apache-2.0, ~365 MB uint8) as an opt-in [8][14].
 - Runtime: **GLiNER.js** (`npm i gliner`) on ONNX Runtime Web with `executionProvider: "webgpu"` [15]. It is not a Transformers.js pipeline.
@@ -124,7 +124,14 @@ interface AIFeature<I, O> {
 
 **Cost.** Host: about 200 B per finding row, effectively $0. User: ~50–90 MB once; around 100–300 ms per page of text on WebGPU (estimate). Dev: 3–4 days.
 
-**Implementation.** Feature `tripwire` with triggers `['on-share','upload','backfill']`. On share it runs at top priority with a 4 s budget. The `shareMachine` (XState) gains `scanning → reviewed | timedOut`. On timeout the UI says **"not scanned yet"** and never shows a fake "clean". Prisma: `SensitiveFinding {fileId, kind, detector, confidence, page?, bbox?, charStart?, charEnd?, modelRev}`, plus a facet `sensitivity:high|medium` so users can filter "files with secrets". Results are cached per `fileVersionId`. Tests: a golden corpus of synthetic IDs and keys checked in CI, and precision/recall tracked per detector.
+**Implementation.** *As built, 13 Dec 2026; the original plan had an upload trigger, a 4 s budget and a `shareMachine`, none of which were built.* The share dialog runs Tripwire through `useTripwireScan`, which calls `runTripwire` itself:
+
+- If the item has a stored scan, it is shown without scanning again.
+- Otherwise the exact detectors' findings show at once. With "Scan before sharing" on, GLiNER then reads the text chunk by chunk at `interactive` priority, with progress ("3/15").
+- There is no time budget. Closing the dialog stops the scan, which saves what it has as `partial`.
+- There is never a fake "clean": no stored scan means "not scanned yet".
+
+The registry feature declares `share.run`, but nothing calls it yet (`shareFeatures` is planned, not wired). The idle backfill scans files saved earlier with the WebGPU model. Storage is `SensitiveScan` with its `SensitiveFinding` rows (`app/.server/sensitivity-actions.ts`): offsets into the indexed text, never the value. Every write to an item's chunks drops its scan, and a save whose text changed meanwhile is refused with a 409. The `sensitivity:high|medium` facet and image pixels (faces) are not built: the shipped scan finds no faces, so the "2 faces" in the example above is not something it reports.
 
 ```ts
 const findings = await gliner.inference({ texts: chunks, entities: ['person','id number','credit card','iban','email','phone','address'], threshold: 0.5 });
@@ -194,7 +201,7 @@ const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-
 
 **Category / effort:** Easy · 3–4 days.
 
-**Description.** Every photo gets a depth map. The gallery hover becomes a subtle 2.5D parallax, and the viewer gains a **focus-pull slider** (synthetic depth of field) and a **one-click subject cutout** exported as a transparent PNG. Depth also improves the existing saliency thumbnail crops by favouring the nearest subject. It is the most demo-able feature in the set, and it costs about 34 MB.
+**Description.** Every photo gets a depth map. The gallery hover becomes a subtle 2.5D parallax, and the viewer gains a **focus-pull slider** (synthetic depth of field) and a **one-click subject cutout** exported as a transparent PNG. Depth also improves the existing saliency thumbnail crops by favouring the nearest subject (**not built**: today's crop is described under Implementation). It is the most demo-able feature in the set, and it costs about 34 MB.
 
 **Use case.** A wedding photographer sends a client gallery where hovering brings the shots to life, then exports transparent cutouts for an album layout without leaving the drive.
 
@@ -207,7 +214,7 @@ const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-
 
 **Cost.** Host: an 8-bit 256-px depth PNG is ~20–40 KB per photo (estimate), so 100k photos is about 3 GB of Tigris storage. User: 34 MB once; tens of ms per image on WebGPU (estimate). Dev: 3–4 days.
 
-**Implementation.** Feature `parallax` with triggers `['upload','backfill','on-demand']`. It reuses the decoded bitmap already on the page, so there is no S3 re-fetch. Store `DerivedArtifact(kind:'depth', s3Key)`. A small WebGL/WebGPU fragment shader displaces the thumbnail by depth × pointer offset, with `prefers-reduced-motion` respected. Thumbnail stage 3 uses mean saliency × (1 − depth). On T0 devices, WASM is fine at this model size.
+**Implementation.** Feature `parallax` with triggers `['upload','backfill','on-demand']`. It reuses the decoded bitmap already on the page, so there is no S3 re-fetch. Store `DerivedArtifact(kind:'depth', s3Key)`. A small WebGL/WebGPU fragment shader displaces the thumbnail by depth × pointer offset, with `prefers-reduced-motion` respected. Depth-guided crops are **not built** (checked 19 Dec 2026): thumbnail stage 3 (`generateSalientCrop`, `app/workers/thumbnail.ai.ts`) never reads the depth map and runs no model. It crops a 512 px square, WebP, centred on the largest face when the browser has a native `FaceDetector` (none on Windows Chrome 158 or Edge 159), otherwise a geometric centre crop; the ViT call is commented out. On T0 devices, WASM is fine at this model size.
 
 **UI prototype.**
 
@@ -519,6 +526,41 @@ interface Proposal { id:string; title:string; rationale:string; ops:Op[]; eviden
 
 XState `librarianMachine` covers `idleWatch → cluster → draft → awaitReview → apply → undoable`. Hard guardrails: never delete, never share, at most N ops per proposal, and model output is parsed against the `Op` union.
 
+**Undo.** *Draft, 19 Dec 2026; not built.*
+
+The activity feed can't undo on its own: an `Activity` row holds the item and the action, not the state before it (no old folder, no tag list). So **an applied proposal keeps its own undo record**, written in the same transaction as each op, and the Librarian's **Applied** list offers Undo from it. The activity feed only records what happened; it has no Undo.
+
+- **What is recorded, per op and per file**, before the op changes anything:
+  - `move`: the file's `parentId` before, and the folder it was moved to. Any folder the proposal created on the way (`/Taxes/2025`) is recorded as created.
+  - `tag`: whether the file already had the tag.
+  - `collect`: whether the file was already in the collection, and whether the proposal created the collection.
+- **Undo inverts only what the proposal changed**:
+  - A file is moved back to its recorded folder.
+  - A tag is removed only from files that didn't have it before.
+  - A file is removed from a collection only if the proposal added it (`removeItemsFromCollection`).
+  - A folder or collection the proposal created is **trashed** (`trashItems`, `trashCollection`), never deleted, and only once it is empty. Nothing is lost: trash restores it. That keeps the "never delete" guardrail for undo too.
+- **Files changed since are left alone.** Before inverting a file, undo checks that the file is still where the proposal left it: same folder, still tagged, still in the collection, not trashed. A file that fails the check is skipped and listed ("3 files were moved since, left where they are"). The same goes for a file whose old folder is now trashed or gone. Undo never overwrites a later change by the person or another device.
+- **Same rules as the apply.** Undo runs through the same `*-actions.ts` functions as any other change, so `assertItemAccess` checks again, and a collaborator who has lost write access can't undo. A move never changes drive (`moveItems` refuses one). The apply step checks this too, so a proposal with a cross-drive move never reaches review.
+- **One op at a time, each in its own transaction.** A failure part-way leaves every op either fully undone or untouched. The record says which ones, and the proposal's status becomes `'undone'` only when nothing was skipped. Otherwise it stays `'applied'` with the skipped files listed. Undo never retries in a loop.
+- **No redo.** To apply the plan again, run it as a new proposal, which gets a fresh dry-run diff against the library as it is now.
+- **Activity.** Apply and undo each write one activity per file through the existing actions, so the feed shows both. Undo adds no new activity kind (`stashly-activity-recording` skill).
+- **Tests.**
+  - Unit tests against the real database: apply then undo leaves the tree, tags and collections as they were.
+  - A file moved by the person between apply and undo stays where they put it, and is reported.
+  - A tag the file already had survives undo.
+  - A created folder with a new file in it is not trashed.
+  - A collaborator who has lost write access gets a 403 on undo.
+  - E2E: approve a proposal, press Undo in the Applied list, and see the files back in their folders.
+
+**Needs before building:**
+
+1. A `LibrarianProposal` table for proposals and their undo records. This is a schema change, so the owner approves the schema before it is written.
+2. An action that adds and removes item tags. Today nothing writes `Item.tags` after upload, so the `tag` op has no intent to run through yet.
+
+**Limits (owner, 19 Dec 2026):** at most 5 ops and 50 items per proposal, a bigger cluster is split into parts, and at most 3 proposals wait for review at once.
+
+**How long undo stays available:** 30 days after the apply (owner, 19 Dec 2026).
+
 **UI prototype.**
 
 ![Librarian prototype](images/local-ai-features/proto-12-librarian.png)
@@ -684,7 +726,7 @@ What the host still pays: derived data. At 256-d `halfvec`, One Space is about 0
 
 - **Licences.** Use only: Apache-2.0 (EmbeddingGemma 2, SigLIP 2, Qwen3/3.5, Depth Anything V3 Mono, MODNet, Swin2SR, GLiNER PII edge and multi PII, RenikudPlus, BlazeFace, SFace, AuraFace `glintr100`), MIT (BlueV3 with its BigScience OpenRAIL-M vocoder, pyannote-seg-3.0, YuNet), GPL-3.0 (eSpeak NG, through `phonemizer`), and CC BY 4.0 with attribution (WeSpeaker; the LibriTTS-R voices of BlueV3). Avoid: jina-clip-v2 (CC BY-NC 4.0), RMBG-1.4 (non-commercial), InsightFace packs (non-commercial), EdgeFace (CC BY-NC-SA) [25][50][4][6][61]. Note that EmbeddingGemma **1** ships under the Gemma licence, unlike v2 [62]. Re-check every card at pin time.
 - **WebGPU fragmentation.** Firefox Linux/Android is not yet stable, mobile is patchy [63][64], and fp16 numerics vary by driver. Mitigate with per-tier dtype maps, CI on 3 GPU vendors, and "deferred" instead of "failed".
-- **4 GB VRAM.** Never co-load an LLM with encoders. Swap costs are real, so batch jobs by model to amortise loads.
+- **4 GB VRAM.** Never co-load an LLM with encoders. Swap costs are real, so batch jobs by model to amortise loads. *Measured 13 Dec 2026: batching by model is not needed in the queue.* Real uploads at the 4 GB setting (a 3,000 MB budget, the smallest Settings offers), a 12-page scanned PDF with and without 6 PNGs: each GPU model loaded once, no model ended while work remained, and at most 1 job ever waited, so a loaded-model preference in `ai-queue.ts` has nothing to choose between. OCR plus embeddings need 2,734 MB together, so both fit. The old 3.1 to 3.35 s per page reload came from a smaller budget that Settings no longer offers. The indexing lane already runs captions first, then OCR with embeddings. If reloads come back, check queue depth first; if it stays at 1, the fix belongs where the work is created, not in `ai-queue.ts`.
 - **Downloads.** The full suite is roughly 3–5 GB if everything is enabled. Make every model opt-in beyond the Easy tier, show sizes before download, and offer "evict" in AI Lab.
 - **Battery and thermals.** Idle and backfill jobs run only on AC power where `navigator.getBattery()` exists (Chromium). Elsewhere, require an explicit user toggle.
 - **Accuracy and hallucination.** Grounding checks (Ledger), self-audit (Witness), verification passes (Blackout) and user-confirmed merges (Kin) carry the Data Honesty rule into each feature. When unsure, show "not found / unverified / not scanned yet" and never a placeholder.
