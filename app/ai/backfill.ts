@@ -161,12 +161,48 @@ export async function downloadCandidate(
   return new File([await res.blob()], name, { type: mimeType })
 }
 
+// ── When it may run ───────────────────────────────────────────────────────
+
+/** How long since the last input before the app counts as idle. */
+export const IDLE_AFTER_MS = 30_000
+
+export interface BackfillIdleState {
+  /** Milliseconds since the last pointer, key, wheel or touch input. */
+  sinceInputMs: number
+  /** Jobs waiting in the AI queue, and whether one runs. */
+  aiWaiting: number
+  aiRunning: boolean
+  /** Nothing uploading or indexing. */
+  indexingIdle: boolean
+  /**
+   * The Battery API's `charging`: false on battery power. Null where the
+   * browser has no Battery API (Firefox, Safari), which doesn't hold it back.
+   */
+  charging: boolean | null
+}
+
+/**
+ * Whether the backfill may start its next download or run: nobody has used the
+ * app for 30 s, the AI and indexing queues are empty, and the device isn't on
+ * battery power (docs/local-ai-features.md, "Battery and thermals"). A desktop
+ * reports `charging: true`.
+ */
+export function isBackfillIdle(state: BackfillIdleState): boolean {
+  return (
+    state.sinceInputMs >= IDLE_AFTER_MS &&
+    state.aiWaiting === 0 &&
+    !state.aiRunning &&
+    state.indexingIdle &&
+    state.charging !== false
+  )
+}
+
 // ── The drain ─────────────────────────────────────────────────────────────
 
 export interface BackfillDeps {
   features: readonly AiFeature[]
   gates: () => Readonly<AiGates>
-  /** Resolves once the app has been idle for a while; rejects when `signal` aborts. */
+  /** Resolves once `isBackfillIdle` holds; rejects when `signal` aborts. */
   waitUntilIdle: (signal: AbortSignal) => Promise<void>
   isReady: (feature: AiFeature) => Promise<boolean>
   next: typeof fetchBackfillCandidate

@@ -1,6 +1,7 @@
 /**
  * Runs the AI backfill (`app/ai/backfill.ts`) in one tab at a time, while
- * nobody is using the app and nothing is uploading or indexing.
+ * nobody is using the app, nothing is uploading or indexing, and the device
+ * isn't on battery power.
  *
  * The tabs share a Web Lock that the others wait for, so when the working tab
  * closes the next one takes over. Settings → AI & privacy reaches the working
@@ -14,6 +15,7 @@ import {
   drainBackfill,
   featureLock,
   fetchBackfillCandidate,
+  isBackfillIdle,
   isBackfillReady,
   type BackfillDeps,
   type BackfillMessage,
@@ -24,9 +26,6 @@ import { isIndexingIdle, runFeatureNow } from '@/machines/indexing/client'
 import { isConnectionTooSlow } from '@/utils/thumbnail-backfill'
 import { aiQueueDepth } from '@/workers/ai-queue'
 
-/** How long since the last input before the app counts as idle. */
-const IDLE_AFTER_MS = 30_000
-
 /** How often idleness is checked while waiting for it. */
 const CHECK_EVERY_MS = 2_000
 
@@ -34,6 +33,23 @@ const CHECK_EVERY_MS = 2_000
 const REPEAT_EVERY_MS = 15 * 60_000
 
 const INPUT_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchmove'] as const
+
+/**
+ * Follows the Battery API's `charging` flag; null where the browser has none or
+ * refuses it (a permissions policy). The manager is live, so `charging()` is
+ * always current.
+ */
+function watchCharging(): { charging: () => boolean | null } {
+  let battery: { charging: boolean } | null = null
+  const nav = navigator as Navigator & { getBattery?: () => Promise<{ charging: boolean }> }
+  nav.getBattery?.().then(
+    (found) => {
+      battery = found
+    },
+    () => {}
+  )
+  return { charging: () => battery?.charging ?? null }
+}
 
 /** Resolves after `ms`; rejects when `signal` aborts. */
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -120,6 +136,7 @@ export function useAiBackfill(): void {
       window.addEventListener(type, onInput, { capture: true, passive: true, signal })
     }
 
+    const power = watchCharging()
     const alarm = createAlarm()
     const channel = new BroadcastChannel(BACKFILL_LOCK)
     channel.onmessage = ({ data }: MessageEvent<BackfillMessage>) => {
@@ -134,7 +151,13 @@ export function useAiBackfill(): void {
         signal.throwIfAborted()
         const isIdle = () => {
           const { waiting, running } = aiQueueDepth()
-          return Date.now() - lastInputAt >= IDLE_AFTER_MS && waiting === 0 && !running && isIndexingIdle()
+          return isBackfillIdle({
+            sinceInputMs: Date.now() - lastInputAt,
+            aiWaiting: waiting,
+            aiRunning: running,
+            indexingIdle: isIndexingIdle(),
+            charging: power.charging(),
+          })
         }
         while (!isIdle()) await sleep(CHECK_EVERY_MS, signal)
       },
