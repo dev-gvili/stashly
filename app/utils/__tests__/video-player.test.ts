@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadedMetadata } from '../video-player'
+import { loadedMetadata, videoRatio } from '../video-player'
 
 // `useVideoPlayer` learned the duration from the `loadedmetadata` event alone.
 // The `<video>` is in the server's HTML, so the browser can fire that event
@@ -22,5 +22,23 @@ describe('loadedMetadata', () => {
     const el = { readyState: 4, videoWidth: 640, videoHeight: 360 }
     expect(loadedMetadata({ ...el, duration: Infinity })?.duration).toBe(0)
     expect(loadedMetadata({ ...el, duration: NaN })?.duration).toBe(0)
+  })
+})
+
+// A phone gives the player a frame of the video's own shape. A fixed 16:9 box
+// drew a portrait video 108 px wide on a 390 px screen.
+describe('videoRatio', () => {
+  it('prefers the size the element decoded over the saved one', () => {
+    expect(videoRatio({ width: 360, height: 640 }, { width: 640, height: 360 })).toBe(360 / 640)
+  })
+
+  it('uses the saved size until the element knows its own', () => {
+    expect(videoRatio({ width: 0, height: 0 }, { width: 720, height: 1280 })).toBe(720 / 1280)
+  })
+
+  it('falls back to 16:9 when neither is known', () => {
+    expect(videoRatio({ width: 0, height: 0 }, null)).toBe(16 / 9)
+    expect(videoRatio({ width: 0, height: 0 }, { width: null, height: null })).toBe(16 / 9)
+    expect(videoRatio({ width: 0, height: 0 }, { width: 1280, height: 0 })).toBe(16 / 9)
   })
 })

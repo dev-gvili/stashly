@@ -21,3 +21,16 @@ export function loadedMetadata(
     height: el.videoHeight,
   }
 }
+
+type Size = { width: number | null; height: number | null }
+
+/**
+ * Width over height of the frame a phone draws: the decoded picture's, else the
+ * size saved with the file, else 16:9.
+ */
+export function videoRatio(shown: Size, saved: Size | null | undefined): number {
+  for (const size of [shown, saved]) {
+    if (size?.width && size.height) return size.width / size.height
+  }
+  return 16 / 9
+}
