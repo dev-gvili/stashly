@@ -79,12 +79,25 @@ jobs:
           url="postgres://stashly_preview:$password@$PG_APP.flycast:5432/stashly_preview?sslmode=disable"
           flyctl secrets set --app "$APP" --stage DATABASE_URL="$url" DIRECT_DATABASE_URL="$url"
 
-      - name: Create the session secrets
+      # Only what is missing, so a value set in the Fly dashboard stays. Storage
+      # uses the repository's Tigris keys, the ones CI's e2e job uses. Stripe
+      # gets CI's placeholder: the server can't boot without one, and billing
+      # stays broken on the preview until a real test key replaces it.
+      - name: Create the app's other secrets
+        env:
+          AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
+          AWS_SECRET_KEY: ${{ secrets.AWS_SECRET_KEY }}
         run: |
+          : "${AWS_ACCESS_KEY:?missing from the repository secrets}" "${AWS_SECRET_KEY:?missing from the repository secrets}"
           names=$(flyctl secrets list --app "$APP" --json | jq -r '.[] | .Name // .name')
-          for name in BETTER_AUTH_SECRET SESSION_SECRET; do
-            grep -qx "$name" <<<"$names" || flyctl secrets set --app "$APP" --stage "$name=$(openssl rand -hex 32)"
-          done
+          add() { grep -qx "$1" <<<"$names" || flyctl secrets set --app "$APP" --stage "$1=$2"; }
+          add BETTER_AUTH_SECRET "$(openssl rand -hex 32)"
+          add SESSION_SECRET "$(openssl rand -hex 32)"
+          add AWS_ACCESS_KEY "$AWS_ACCESS_KEY"
+          add AWS_SECRET_KEY "$AWS_SECRET_KEY"
+          add AWS_REGION auto
+          add AWS_ENDPOINT_URL https://fly.storage.tigris.dev
+          add STRIPE_SECRET_KEY sk_test_ci_placeholder
 
   # Says what is missing instead of failing every PR before setup is done.
   # Forks and Dependabot get no secrets, so they stop here too.
@@ -107,10 +120,13 @@ jobs:
           names=$(jq -r '.[] | .Name // .name' <<<"$list")
           missing=
           for name in DATABASE_URL DIRECT_DATABASE_URL BETTER_AUTH_SECRET SESSION_SECRET STRIPE_SECRET_KEY \
-            AWS_ACCESS_KEY AWS_SECRET_KEY AWS_REGION AWS_ENDPOINT_URL GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do
+            AWS_ACCESS_KEY AWS_SECRET_KEY AWS_REGION AWS_ENDPOINT_URL; do
             grep -qx "$name" <<<"$names" || missing="$missing $name"
           done
           [ -z "$missing" ] || skip "Secrets missing on $APP:$missing"
+          for name in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do
+            grep -qx "$name" <<<"$names" || echo "::notice title=Sign-in won't work::$name is missing on $APP."
+          done
           echo "ok=true" >> "$GITHUB_OUTPUT"
 
   deploy:
