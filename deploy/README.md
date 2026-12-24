@@ -69,17 +69,19 @@ First time, all doable from a phone:
    organization that owns `stashly-postgres`, and save it as the repository
    secret `FLY_API_TOKEN` (GitHub → Settings → Secrets and variables → Actions).
 2. **Setup.** GitHub → Actions → Preview → Run workflow, with `setup` ticked. It
-   creates the app, the database, its login and the session secrets.
+   creates the app, the database, its login and every secret except GitHub's,
+   then deploys. Storage uses the repository's Tigris keys (CI's), and Stripe gets
+   a placeholder, so billing doesn't work until you replace it.
 3. **GitHub sign-in.** GitHub → Settings → Developer settings → OAuth Apps → New.
    Homepage `https://stashly-preview.fly.dev`, callback
    `https://stashly-preview.fly.dev/api/auth/callback/github`. Use a new OAuth app
    rather than production's: an OAuth app has one callback URL.
-4. **Secrets.** In the Fly dashboard, on `stashly-preview` → Secrets, add:
+4. **Secrets.** In the Fly dashboard, on `stashly-preview` → Secrets, add the
+   GitHub pair. The others are optional replacements for what setup filled in:
 
    | Secret | Value |
    | --- | --- |
    | `AWS_ACCESS_KEY`, `AWS_SECRET_KEY` | Tigris keys, preferably a pair made for the preview |
-   | `AWS_REGION`, `AWS_ENDPOINT_URL` | `auto`, `https://fly.storage.tigris.dev` |
    | `STRIPE_SECRET_KEY` | A **test** key (`sk_test_…`), never the live one |
    | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From the OAuth app in step 3 |
 
