@@ -10,10 +10,13 @@ import { sidebarCookie } from '@/services/sidebar'
 import { findStoragePlanOrDefault } from '@/services/storagePlan-actions'
 import { Confirm } from '@/components/confirm-renderer'
 import { DegradedNotice } from '@/components/core-components/degraded-notice'
+import { UploadsOffNotice } from '@/components/core-components/uploads-off-notice'
 import { Upload } from '@/components/upload'
 import { UploadActorContext } from '@/machines/upload/upload.context'
 import { UploadThumbnailRunner } from '@/components/upload/upload-thumbnail-runner'
 import { sessionContext } from '@/.server/middleware/context'
+import { log } from '@/services/log'
+import { missingAccountFields } from '@/utils/account-setup'
 import { useAiBackfill } from '@/hooks/useAiBackfill'
 import { useEmbeddingBackfill } from '@/hooks/useEmbeddingBackfill'
 import { useMetadataBackfill } from '@/hooks/useMetadataBackfill'
@@ -50,8 +53,18 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     getAiPreferences(session.user.id),
   ])
 
+  // The page still opens without them, so this is the only trace of the fault.
+  const missingFields = missingAccountFields(session.user)
+  if (missingFields.length > 0) {
+    log.error('account is missing fields uploads need', {
+      user_id: session.user.id,
+      fields: missingFields,
+    })
+  }
+
   return {
     user: session.user,
+    uploadsOff: missingFields.length > 0,
     notifications: notificationsPage.notifications,
     workspaces: workspaces.map((member) => ({
       id: member.id,
@@ -80,7 +93,7 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 export const shouldRevalidate: ShouldRevalidateFunction = () => false
 
 export default function StashlyLayout({ loaderData }: Route.ComponentProps) {
-  const { user, sidebarState, workspaces, aiPrefs } = loaderData
+  const { user, uploadsOff, sidebarState, workspaces, aiPrefs } = loaderData
   // Seeds the AI gates the indexing queue reads (Settings → AI keeps them current).
   useEffect(() => setAiGates(aiPrefs), [aiPrefs])
   // Re-embeds chunks whose vectors never got written because a previous
@@ -102,6 +115,7 @@ export default function StashlyLayout({ loaderData }: Route.ComponentProps) {
         <AppSidebar user={user} workspaces={workspaces} />
         <AppContent>
           <DegradedNotice />
+          {uploadsOff && <UploadsOffNotice />}
           <Outlet />
           {/* Hands the upload machine its user; the floating upload panel
               that used to do this was retired for the header's New panel. */}

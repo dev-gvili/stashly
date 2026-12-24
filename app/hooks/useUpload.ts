@@ -512,7 +512,9 @@ export function useUpload() {
   const add = useCallback(
     async (file: File, overrideRootId?: string, skipQuotaCheck?: boolean) => {
       const rid = overrideRootId ?? rootId
-      if (!rid) return
+      // No `rootId` means no configured user: a folder's drop target passes its
+      // own `rid`, and the file would wait in `pending` for good.
+      if (!rid || !rootId) return
       // Correct browser-misreported MIME (.ts → video/vnd.dlna.mpeg-tts)
       // before the file is snapshotted into the machine.
       file = await normalizeFile(file)
@@ -529,7 +531,7 @@ export function useUpload() {
   const addBatch = useCallback(
     async (files: File[], overrideRootId?: string): Promise<boolean> => {
       const rid = overrideRootId ?? rootId
-      if (!rid) return false
+      if (!rid || !rootId) return false
       const totalSize = files.reduce((sum, f) => sum + f.size, 0)
       const allowed = await verifyBatchQuota(totalSize, rid)
       if (!allowed) return false
