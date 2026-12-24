@@ -214,8 +214,7 @@ export interface BackfillDeps {
 }
 
 /**
- * Works through everything left to do, feature by feature in registry order
- * (so a scan is read by OCR before Tripwire looks at its text).
+ * Works through everything left to do, feature by feature in registry order.
  *
  * A file that fails, or that the feature turns out not to apply to, isn't
  * tried again in this browser.

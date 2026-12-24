@@ -9,7 +9,7 @@
  * dialog never holds a whole ID or key in a rendered string.
  */
 import { HIGHLIGHT_PARAM, highlightValue, PAGE_PARAM, type PageBox } from './search-evidence'
-import { detectSensitive } from './sensitive-detectors'
+import { detectSensitive, SENSITIVE_DETECTORS_VERSION } from './sensitive-detectors'
 
 /** How each finding kind reads in the dialog. An unknown kind shows as stored. */
 const KIND_LABELS: Record<string, string> = {
@@ -278,17 +278,25 @@ export function backendOfModelFile(
 }
 
 /**
- * Whether the share dialog scans again instead of showing the stored scan: the
- * stored one ran no model (`modelFile` null: "Scan before sharing" was off when
- * it was made) and the switch is on now. Nothing else triggers a rescan, so a
- * stored scan a model did run is shown as it is. Not saved as `partial`: that
- * would rely on the Tripwire backfill.
+ * Whether the share dialog scans again instead of showing the stored scan.
+ * Tripwire scans only when a file is shared (owner, 13 Dec 2026), so the
+ * dialog is the only place a stored scan is brought up to date:
+ *
+ * - older exact detectors made it (`detectorsVersion` below
+ *   {@link SENSITIVE_DETECTORS_VERSION}), whatever the switch says;
+ * - "Scan before sharing" is on and the stored scan ran no model (`modelFile`
+ *   null: the switch was off when it was made);
+ * - the switch is on and the stored scan is `partial` (the dialog closed
+ *   mid-scan, the model failed, or the text was truncated, which never
+ *   completes and so is read again on every open: accepted, owner 19 Dec 2026).
  */
-export function needsModelRescan(
-  stored: { modelFile: string | null } | null,
+export function needsRescan(
+  stored: { status: string; detectorsVersion: number; modelFile: string | null } | null,
   withModel: boolean
 ): boolean {
-  return stored !== null && stored.modelFile === null && withModel
+  if (stored === null) return false
+  if (stored.detectorsVersion < SENSITIVE_DETECTORS_VERSION) return true
+  return withModel && (stored.modelFile === null || stored.status === 'partial')
 }
 
 /**

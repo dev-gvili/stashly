@@ -9,7 +9,7 @@ import {
   type TripwireDeps,
 } from '../run'
 import type { SaveScanInput, ScanText } from '../api'
-import { needsModelRescan } from '@/utils/tripwire-findings'
+import { needsRescan } from '@/utils/tripwire-findings'
 
 const GPU_MODEL = TRIPWIRE_MODELS[0]
 
@@ -194,6 +194,8 @@ describe('runTripwire', () => {
 
   it('scans again with the model only when the stored scan ran none and the switch is on', async () => {
     const stored = (saved: SaveScanInput) => ({
+      status: saved.status,
+      detectorsVersion: saved.detectorsVersion,
       modelFile: saved.model?.file ?? null,
     })
     const noModel = setup()
@@ -203,10 +205,10 @@ describe('runTripwire', () => {
 
     const exactOnly = stored(noModel.saved[0])
     expect(exactOnly.modelFile).toBeNull()
-    expect(needsModelRescan(exactOnly, true)).toBe(true)
-    expect(needsModelRescan(exactOnly, false)).toBe(false)
-    expect(needsModelRescan(stored(withModel.saved[0]), true)).toBe(false)
-    expect(needsModelRescan(null, true)).toBe(false)
+    expect(needsRescan(exactOnly, true)).toBe(true)
+    expect(needsRescan(exactOnly, false)).toBe(false)
+    expect(needsRescan(stored(withModel.saved[0]), true)).toBe(false)
+    expect(needsRescan(null, true)).toBe(false)
   })
 
   it('runs only the exact detectors when given no models, and says so', async () => {

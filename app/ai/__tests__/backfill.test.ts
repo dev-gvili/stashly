@@ -33,10 +33,10 @@ const ocr = defineAiFeature({
   appliesTo: ({ needsOcr }) => needsOcr,
   run: async () => 'transcribed',
 })
-const tripwire = defineAiFeature({
-  id: 'tripwire',
-  gate: 'shareScan',
-  backfill: { id: 'tripwire', input: 'none', models: [] },
+const earmark = defineAiFeature({
+  id: 'earmark',
+  gate: 'soundSearch',
+  backfill: { id: 'earmark', input: 'none', models: [] },
   appliesTo: () => true,
   run: async () => 'scanned',
 })
@@ -55,7 +55,7 @@ function setup(files: Partial<Record<string, AiBackfillCandidate[]>>, overrides:
   const gates: AiGates = { transcribe: true, transcribeVideo: true, caption: true, index: true, shareScan: true, soundSearch: true }
   const runs: string[] = []
   const deps: BackfillDeps = {
-    features: [caption, ocr, tripwire, buttonOnly],
+    features: [caption, ocr, earmark, buttonOnly],
     gates: () => gates,
     waitUntilIdle: vi.fn(async () => {}),
     isReady: async () => true,
@@ -77,16 +77,16 @@ describe('drainBackfill', () => {
     const { deps, drain, runs } = setup({
       caption: [file('a'), file('b')],
       ocr: [file('c', 'application/pdf')],
-      tripwire: [file('c', 'application/pdf')],
+      earmark: [file('c', 'application/pdf')],
     })
     expect(await drain()).toBe(4)
-    expect(runs).toEqual(['caption a', 'caption b', 'ocr c', 'tripwire c'])
+    expect(runs).toEqual(['caption a', 'caption b', 'ocr c', 'earmark c'])
     expect(deps.download).toHaveBeenCalledTimes(3)
   })
 
   it('skips a feature that is switched off, and stops one switched off half-way', async () => {
-    const { drain, runs, gates, deps } = setup({ caption: [file('a'), file('b')], tripwire: [file('c')] })
-    gates.shareScan = false
+    const { drain, runs, gates, deps } = setup({ caption: [file('a'), file('b')], earmark: [file('c')] })
+    gates.soundSearch = false
     const run = deps.run
     deps.run = async (...args) => {
       gates.caption = false
@@ -168,17 +168,17 @@ describe('drainBackfill', () => {
   it('does not hold a file responsible for a model that stopped working', async () => {
     let ready = true
     const { deps, drain } = setup(
-      { tripwire: [file('a'), file('b')] },
+      { earmark: [file('a'), file('b')] },
       {
         isReady: async () => ready,
         run: async () => {
           ready = false
-          return { itemId: 'a', featureId: 'tripwire', outcome: 'partial' }
+          return { itemId: 'a', featureId: 'earmark', outcome: 'partial' }
         },
       }
     )
     expect(await drain()).toBe(1)
-    expect(deps.attempts.get('tripwire:a')).toBe(1)
+    expect(deps.attempts.get('earmark:a')).toBe(1)
   })
 
   it('stops when the page closes', async () => {

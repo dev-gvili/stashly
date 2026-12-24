@@ -20,7 +20,6 @@ import { CAPTIONABLE_TYPES } from '@/utils/caption-text'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { depthColorKey, depthMapKey } from '@/utils/depth-map'
 import { narrationAudioKey, narrationMetaKey } from '@/utils/narration'
-import { SENSITIVE_DETECTORS_VERSION } from '@/utils/sensitive-detectors'
 
 export interface ArtifactInput {
   itemId: string
@@ -132,14 +131,6 @@ const BACKFILL_WORK: Record<AiBackfillFeatureId, { version: number; where: Prism
       searchChunks: { none: {} },
     },
   },
-  tripwire: {
-    version: SENSITIVE_DETECTORS_VERSION,
-    where: {
-      category: { notIn: ['image', 'video', 'audio'] },
-      file: { isNot: null },
-      searchChunks: { some: {} },
-    },
-  },
   // Audio and video of any size: the browser streams the sound with ranged
   // reads instead of holding the file (`app/workers/earmark.worker.ts`).
   earmark: {
@@ -184,13 +175,8 @@ export async function listAiBackfill(ownerId: string): Promise<AiBackfillWaiting
         take: AI_BACKFILL_LIST_LIMIT,
       })
     ).map(({ id }) => id)
-  const [caption, ocr, tripwire, earmark] = await Promise.all([
-    ids('caption'),
-    ids('ocr'),
-    ids('tripwire'),
-    ids('earmark'),
-  ])
-  return { caption, ocr, tripwire, earmark }
+  const [caption, ocr, earmark] = await Promise.all([ids('caption'), ids('ocr'), ids('earmark')])
+  return { caption, ocr, earmark }
 }
 
 /**

@@ -13,7 +13,6 @@ import { Await } from 'react-router'
 import { SettingsInfoCard, SettingsInfoRow } from './settings-info-card'
 
 const ROWS: { id: AiBackfillFeatureId; label: string; one: string; many: string }[] = [
-  { id: 'tripwire', label: 'Scan before sharing', one: 'file', many: 'files' },
   { id: 'caption', label: 'Caption images', one: 'image', many: 'images' },
   { id: 'ocr', label: 'Read PDFs for search', one: 'PDF', many: 'PDFs' },
   { id: 'earmark', label: 'Sound search', one: 'file', many: 'files' },

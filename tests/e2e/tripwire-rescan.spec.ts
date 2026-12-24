@@ -59,9 +59,119 @@ async function openShareDialog(page: Page, folderId: string, fileId: string) {
 async function storedScan(page: Page, itemId: string) {
   const res = await page.request.get(`/api/items?intent=sensitive_scan&itemId=${itemId}`)
   return ((await res.json()) as {
-    scan: { status: string; modelFile: string | null; findings: { kind: string; detector: string }[] } | null
+    scan: {
+      status: string
+      detectorsVersion: number
+      modelFile: string | null
+      findings: { kind: string; detector: string }[]
+    } | null
   }).scan
 }
+
+/**
+ * Uploads `statement.pdf` through the real upload flow, waits for the browser
+ * to index it, then saves `pages` as its text the way the browser's OCR does
+ * (`save_ocr_page`, one request per page), so the file has one chunk per page.
+ */
+async function uploadPagedFile(page: Page, label: string, pages: string[]) {
+  const prisma = await app()
+  const name = `e2e-${label}-${runId()}.pdf`
+  const folderId = await createEmptyFolder(page, `e2e-${label}-${runId()}`)
+  const uploadPage = new UploadPage(page)
+  await uploadPage.gotoFolder(TEST_USER_ID, folderId)
+  await uploadPage.dropFilesFromDisk([{ path: STATEMENT, name, type: 'application/pdf' }])
+  await uploadPage.waitForItemCreated(name)
+  await expect
+    .poll(() => prisma.item.findFirst({ where: { parentId: folderId, name }, select: { id: true } }), {
+      timeout: 30_000,
+    })
+    .toBeTruthy()
+  const fileId = (await prisma.item.findFirst({ where: { parentId: folderId, name }, select: { id: true } }))!.id
+  await expect
+    .poll(() => prisma.searchChunk.count({ where: { itemId: fileId } }), { timeout: 120_000 })
+    .toBeGreaterThan(0)
+  await prisma.searchChunk.deleteMany({ where: { itemId: fileId } })
+  for (const [index, text] of pages.entries()) {
+    const res = await page.request.post('/api/items', {
+      multipart: { intent: 'save_ocr_page', itemId: fileId, pageNum: String(index + 1), text },
+    })
+    expect(res.status()).toBe(200)
+  }
+  return { folderId, fileId }
+}
+
+test('a scan stopped by closing the share dialog is scanned again on the next open', async ({ page }) => {
+  await setShareScan(page, true)
+  try {
+    const pages = Array.from(
+      { length: 8 },
+      (_, i) => `Page ${i + 1} of the statement. Dana Levi asked for the transfer to be checked by Monday.`
+    )
+    const { folderId, fileId } = await uploadPagedFile(page, 'partial', pages)
+
+    // 1. Close the dialog once the model has read one chunk: the scan is saved as partial.
+    let dialog = await openShareDialog(page, folderId, fileId)
+    let panel = dialog.getByRole('region', { name: 'Tripwire' })
+    await expect(panel).toContainText(/\b[1-7]\/8\b/, { timeout: 240_000 })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect.poll(async () => (await storedScan(page, fileId))?.status, { timeout: 30_000 }).toBe('partial')
+    const stopped = await storedScan(page, fileId)
+    console.log('[probe] stored scan after closing mid-scan:', JSON.stringify(stopped))
+    expect(stopped?.modelFile).toMatch(/^onnx\/model/)
+
+    // 2. Open it again: the dialog scans the whole file instead of showing the partial scan.
+    dialog = await openShareDialog(page, folderId, fileId)
+    panel = dialog.getByRole('region', { name: 'Tripwire' })
+    await expect
+      .poll(async () => (await storedScan(page, fileId))?.status, { timeout: 240_000 })
+      .toBe('complete')
+    const finished = await storedScan(page, fileId)
+    console.log('[probe] stored scan after reopening:', JSON.stringify(finished))
+    await expect(panel).toContainText(/WebGPU|WASM/, { timeout: 30_000 })
+  } finally {
+    await setShareScan(page, false)
+  }
+})
+
+test('a scan saved by older detectors is scanned again on the next open', async ({ page }) => {
+  await setShareScan(page, false)
+  const { folderId, fileId } = await uploadPagedFile(page, 'old-scan', [
+    'Contact sheet. Call Dana on 052-555-1234 before the meeting.',
+  ])
+
+  // A scan as a client from before phone detection (detectors version 1)
+  // saved it, through the real save endpoint: no findings, since that version
+  // found no phones.
+  const text = (await (
+    await page.request.get(`/api/items?intent=sensitive_scan_text&itemId=${fileId}`)
+  ).json()) as { textVersion: string; chunks: unknown[] }
+  const save = await page.request.post('/api/items', {
+    multipart: {
+      intent: 'save_sensitive_scan',
+      itemId: fileId,
+      status: 'complete',
+      chunksScanned: String(text.chunks.length),
+      detectorsVersion: '1',
+      textVersion: text.textVersion,
+      findings: '[]',
+    },
+  })
+  expect(save.status()).toBe(200)
+  const old = await storedScan(page, fileId)
+  console.log('[probe] stored scan from detectors v1:', JSON.stringify(old))
+  expect(old?.detectorsVersion).toBe(1)
+
+  const dialog = await openShareDialog(page, folderId, fileId)
+  const panel = dialog.getByRole('region', { name: 'Tripwire' })
+  await expect
+    .poll(async () => (await storedScan(page, fileId))?.detectorsVersion, { timeout: 30_000 })
+    .toBeGreaterThan(1)
+  const fresh = await storedScan(page, fileId)
+  console.log('[probe] stored scan after opening the dialog:', JSON.stringify(fresh))
+  expect(fresh?.findings.some((f) => f.kind === 'phone' && f.detector !== 'model')).toBe(true)
+  await expect(panel).toContainText('Exact checks only')
+})
 
 test('turning "Scan before sharing" on makes the share dialog scan again with the model', async ({
   page,

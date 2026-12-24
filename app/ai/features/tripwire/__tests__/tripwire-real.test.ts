@@ -26,7 +26,7 @@ import {
   toEntities,
 } from '@/utils/gliner'
 import { extractPdfText } from '@/utils/pdf'
-import { needsModelRescan } from '@/utils/tripwire-findings'
+import { needsRescan } from '@/utils/tripwire-findings'
 import { wipeTestUsers } from '@/services/__tests__/helpers/wipe-test-users'
 import { TRIPWIRE_MODELS } from '../index'
 import { TRIPWIRE_TOKENIZER } from '../models'
@@ -187,8 +187,8 @@ describe('the share dialog rescan rule, on a real PDF and the real model', () =>
     expect(first.findings.every((f) => f.detector !== 'model')).toBe(true)
 
     // The switch is on now: the stored scan has no model, so the dialog rescans.
-    expect(needsModelRescan(first, true)).toBe(true)
-    expect(needsModelRescan(first, false)).toBe(false)
+    expect(needsRescan(first, true)).toBe(true)
+    expect(needsRescan(first, false)).toBe(false)
 
     const withModel = await runTripwire(
       { itemId, signal, models: [WASM_MODEL], priority: 'interactive' },
@@ -202,6 +202,6 @@ describe('the share dialog rescan rule, on a real PDF and the real model', () =>
     expect(second.findings.some((f) => f.detector === 'model')).toBe(true)
     // Exact findings are kept, and the rule no longer fires.
     expect(second.findings.map((f) => f.kind)).toEqual(expect.arrayContaining(exactKinds))
-    expect(needsModelRescan(second, true)).toBe(false)
+    expect(needsRescan(second, true)).toBe(false)
   }, 180_000)
 })
