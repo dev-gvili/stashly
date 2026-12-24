@@ -1,0 +1,46 @@
+# The preview app: one shared copy of Stashly showing the pull request that was
+# updated last. Deployed by .github/workflows/preview.yml; first-time steps are
+# in deploy/README.md (Preview app). Production is fly.toml.
+
+app = "stashly-preview"
+primary_region = "iad" # same region as stashly-postgres
+
+[build]
+  dockerfile = "Dockerfile"
+
+# Migrations as in fly.toml, then the free plan a new database lacks.
+[deploy]
+  release_command = "sh -c 'node_modules/.bin/prisma migrate deploy && node_modules/.bin/prisma db execute --file prisma/seedData/preview-plan.sql'"
+
+[env]
+  NODE_ENV = "production"
+  PORT = "8080"
+  BETTER_AUTH_URL = "https://stashly-preview.fly.dev"
+  VINKTAR_ENVIRONMENT = "staging"
+  # The Postgres server is production's: keep the preview's share small. Its
+  # role is also capped at 15 connections.
+  DATABASE_POOL_MAX = "5"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when nobody is using it; the first visit after that waits for a boot.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    grace_period = "20s"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

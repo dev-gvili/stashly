@@ -55,6 +55,41 @@ Built from the repo-root `Dockerfile` and deployed with the repo-root
    and checks that it boots and answers `/api/health`, which is also Fly's
    health check.
 
+## Preview app
+
+`https://stashly-preview.fly.dev` is one shared copy of the app that shows the
+pull request updated last (`fly.preview.toml`, `.github/workflows/preview.yml`).
+It has its own database, `stashly_preview`, on `stashly-postgres`, and its own
+login, which has no rights on production's tables. It connects to Postgres
+directly, because PgBouncer is set up for one database.
+
+First time, all doable from a phone:
+
+1. **Fly token.** Create an organization token in the Fly dashboard, for the
+   organization that owns `stashly-postgres`, and save it as the repository
+   secret `FLY_API_TOKEN` (GitHub → Settings → Secrets and variables → Actions).
+2. **Setup.** GitHub → Actions → Preview → Run workflow, with `setup` ticked. It
+   creates the app, the database, its login and the session secrets.
+3. **GitHub sign-in.** GitHub → Settings → Developer settings → OAuth Apps → New.
+   Homepage `https://stashly-preview.fly.dev`, callback
+   `https://stashly-preview.fly.dev/api/auth/callback/github`. Use a new OAuth app
+   rather than production's: an OAuth app has one callback URL.
+4. **Secrets.** In the Fly dashboard, on `stashly-preview` → Secrets, add:
+
+   | Secret | Value |
+   | --- | --- |
+   | `AWS_ACCESS_KEY`, `AWS_SECRET_KEY` | Tigris keys, preferably a pair made for the preview |
+   | `AWS_REGION`, `AWS_ENDPOINT_URL` | `auto`, `https://fly.storage.tigris.dev` |
+   | `STRIPE_SECRET_KEY` | A **test** key (`sk_test_…`), never the live one |
+   | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From the OAuth app in step 3 |
+
+5. **Deploy.** Run the workflow again without `setup`, or push to a pull request.
+
+Only GitHub sign-in works there. Anyone with the address and a GitHub account can
+sign up, as in production. The database keeps every migration it was given, so a
+pull request that edits a migration it already deployed needs that database
+recreated.
+
 ## Observability
 
 The app exposes `GET /api/metrics` (Prometheus text; `app/.server/metrics.ts`),
