@@ -41,14 +41,26 @@ export function needsOnboardingFields(user: OnboardingFields): boolean {
   )
 }
 
+/** Everything onboarding writes; the upload panel needs all five on every page. */
+type StoredOnboardingFields = Required<OnboardingFields> & {
+  subscriptionId?: string | null
+  storagePlanId?: string | null
+}
+
 type ReadOnboardingFields = (
   userId: string
-) => Promise<Required<OnboardingFields> | null>
+) => Promise<StoredOnboardingFields | null>
 
 const readOnboardingFields: ReadOnboardingFields = (userId) =>
   prisma.user.findUnique({
     where: { id: userId },
-    select: { bucket: true, rootId: true, driveId: true },
+    select: {
+      bucket: true,
+      rootId: true,
+      driveId: true,
+      subscriptionId: true,
+      storagePlanId: true,
+    },
   })
 
 /**
@@ -74,14 +86,16 @@ export function forwardSetCookies(response: Response, from: Headers): Response {
 }
 
 /**
- * Fill a session user's `bucket`, `rootId` and `driveId` from the database when
- * the session doesn't carry them.
+ * Fill in what onboarding writes (`bucket`, `rootId`, `driveId`,
+ * `subscriptionId`, `storagePlanId`) from the database when the session doesn't
+ * carry a bucket, root or drive.
  *
  * With the session cookie cache on, better-auth caches a new user's session
  * from the row it just created, before `onboardNewUser` has written those
- * three fields to the database. Without this, uploads in a new account's first
- * five minutes would see no bucket. Every other session already carries them,
- * so this reads nothing.
+ * fields to the database. Without this, a new account's first five minutes
+ * would have no bucket to upload to, and a missing plan or subscription id
+ * crashes every page. Every other session already carries them, so this reads
+ * nothing.
  *
  * @example
  * const user = await withOnboardingFields(session.user)
