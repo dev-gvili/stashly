@@ -6,10 +6,12 @@ import {
   findingsFromDetectors,
   kindLabel,
   maskValue,
+  needsRescan,
   toFindingRows,
   valueAt,
   type StoredFinding,
 } from '../tripwire-findings'
+import { SENSITIVE_DETECTORS_VERSION } from '../sensitive-detectors'
 
 describe('maskValue', () => {
   it('keeps the first and last character, as the mockup shows an ID', () => {
@@ -283,5 +285,40 @@ describe('findingLinkSearch', () => {
       [{ content: 'GB82W', charStart: 0, pageNum: null }]
     )
     expect(noPage[0].search).toBeNull()
+  })
+})
+
+describe('needsRescan', () => {
+  const current = SENSITIVE_DETECTORS_VERSION
+  const scan = (over: { status?: string; detectorsVersion?: number; modelFile?: string | null }) => ({
+    status: 'complete',
+    detectorsVersion: current,
+    modelFile: 'onnx/model.onnx',
+    ...over,
+  })
+
+  it('shows a complete scan from the current detectors that ran the model', () => {
+    expect(needsRescan(scan({}), true)).toBe(false)
+    expect(needsRescan(scan({}), false)).toBe(false)
+  })
+
+  it('scans again when the stored scan ran no model and the switch is on', () => {
+    expect(needsRescan(scan({ modelFile: null }), true)).toBe(true)
+    expect(needsRescan(scan({ modelFile: null }), false)).toBe(false)
+  })
+
+  it('scans again when the stored scan is partial and the switch is on', () => {
+    expect(needsRescan(scan({ status: 'partial' }), true)).toBe(true)
+    // Switch off: the scan the dialog would make runs no model either.
+    expect(needsRescan(scan({ status: 'partial' }), false)).toBe(false)
+  })
+
+  it('scans again when older detectors made the stored scan, whatever the switch', () => {
+    expect(needsRescan(scan({ detectorsVersion: current - 1 }), true)).toBe(true)
+    expect(needsRescan(scan({ detectorsVersion: current - 1, modelFile: null }), false)).toBe(true)
+  })
+
+  it('has nothing to rescan without a stored scan', () => {
+    expect(needsRescan(null, true)).toBe(false)
   })
 })

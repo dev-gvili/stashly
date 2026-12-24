@@ -126,12 +126,12 @@ interface AIFeature<I, O> {
 
 **Implementation.** *As built, 13 Dec 2026; the original plan had an upload trigger, a 4 s budget and a `shareMachine`, none of which were built.* The share dialog runs Tripwire through `useTripwireScan`, which calls `runTripwire` itself:
 
-- If the item has a stored scan, it is shown without scanning again.
+- If the item has a stored scan, it is shown without scanning again, unless it is out of date (`needsRescan`): older exact detectors made it, or "Scan before sharing" is on and the stored scan ran no model or is `partial`. A file whose text is truncated never completes, so with the switch on it is read again on every open (accepted, owner, 19 Dec 2026).
 - Otherwise the exact detectors' findings show at once. With "Scan before sharing" on, GLiNER then reads the text chunk by chunk at `interactive` priority, with progress ("3/15").
 - There is no time budget. Closing the dialog stops the scan, which saves what it has as `partial`.
 - There is never a fake "clean": no stored scan means "not scanned yet".
 
-The registry feature declares `share.run`, but nothing calls it yet (`shareFeatures` is planned, not wired). The idle backfill scans files saved earlier with the WebGPU model. Storage is `SensitiveScan` with its `SensitiveFinding` rows (`app/.server/sensitivity-actions.ts`): offsets into the indexed text, never the value. Every write to an item's chunks drops its scan, and a save whose text changed meanwhile is refused with a 409. The `sensitivity:high|medium` facet and image pixels (faces) are not built: the shipped scan finds no faces, so the "2 faces" in the example above is not something it reports.
+The registry feature declares `share.run`, but nothing calls it yet (`shareFeatures` is planned, not wired). There is no idle backfill: Tripwire scans only at share time, so the dialog is the only place a stored scan is brought up to date (owner, 13 Dec; backfill removed 19 Dec 2026). Storage is `SensitiveScan` with its `SensitiveFinding` rows (`app/.server/sensitivity-actions.ts`): offsets into the indexed text, never the value. Every write to an item's chunks drops its scan, and a save whose text changed meanwhile is refused with a 409. The `sensitivity:high|medium` facet and image pixels (faces) are not built: the shipped scan finds no faces, so the "2 faces" in the example above is not something it reports.
 
 ```ts
 const findings = await gliner.inference({ texts: chunks, entities: ['person','id number','credit card','iban','email','phone','address'], threshold: 0.5 });

@@ -5,7 +5,7 @@ import { getAiGates } from '@/machines/indexing/ai-gates'
 import {
   backendOfModelFile,
   findingsFromDetectors,
-  needsModelRescan,
+  needsRescan,
   toFindingRows,
   type FindingRow,
   type StoredFinding,
@@ -33,6 +33,7 @@ export type TripwireScanState =
 
 interface StoredScan {
   status: string
+  detectorsVersion: number
   scannedAt: string
   modelFile: string | null
   findings: StoredFinding[]
@@ -57,8 +58,9 @@ export function tripwireHasFindings(state: TripwireScanState): boolean {
  * Tripwire for one file while the share dialog is open: the stored scan when
  * there is one, otherwise a scan now. The exact detectors' findings show at
  * once; the model runs only when "Scan before sharing" is on. Closing the
- * dialog stops the scan, which saves what it has as partial. A stored scan
- * that ran no model is scanned again when the switch is on now.
+ * dialog stops the scan, which saves what it has as partial. A stored scan is
+ * scanned again when `needsRescan` says it is out of date: older detectors, or,
+ * with the switch on, no model or a partial result.
  */
 export function useTripwireScan(
   itemId: string,
@@ -94,7 +96,7 @@ export function useTripwireScan(
         ])
         if (text.chunks.length === 0) return setState({ phase: 'no-text' })
         const withModel = getAiGates().shareScan
-        if (stored && !needsModelRescan(stored, withModel))
+        if (stored && !needsRescan(stored, withModel))
           return show(stored, text.chunks, text.lines)
 
         exactRows = toFindingRows(

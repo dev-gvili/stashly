@@ -1174,7 +1174,8 @@ export const thumbnailApiRouteQuery = z.object({
 // GET /api/depth-map/:itemId — the Parallax feature's saved depth map.
 /** GET /api/items `intent=ai_backfill_candidate`. `after` is the last file's id. */
 export const aiBackfillQuery = z.object({
-  featureId: z.enum(['caption', 'ocr', 'tripwire', 'earmark']),
+  // Not Tripwire: it scans when a file is shared, never in the background (owner, 13 Dec 2026).
+  featureId: z.enum(['caption', 'ocr', 'earmark']),
   after: z.string().nonempty().optional(),
 })
 

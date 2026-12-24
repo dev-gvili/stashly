@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { madeBy, type AiModelUse } from '@/ai/results'
+import { AI_RESULT_VERSIONS, madeBy, type AiModelUse } from '@/ai/results'
 import { prisma } from '@/services/db'
 import { findAiBackfillRow, listAiBackfill, recordAiResult } from '@/services/derived-artifact-actions'
 import { appendSearchPage, saveImageCaption, upsertSearchChunks } from '@/services/search-actions'
@@ -120,7 +120,7 @@ describe('the backfill', () => {
     return id
   }
   /** Every file the feature still has to do, walked the way the browser does. */
-  async function left(featureId: 'caption' | 'ocr' | 'tripwire' | 'earmark', owner: string = backfillOwnerId) {
+  async function left(featureId: 'caption' | 'ocr' | 'earmark', owner: string = backfillOwnerId) {
     const ids: string[] = []
     for (;;) {
       const row = await findAiBackfillRow(owner, featureId, ids.at(-1))
@@ -150,7 +150,7 @@ describe('the backfill', () => {
     expect((await left('caption')).sort()).toEqual([a, b].sort())
     expect(await left('caption', strangerId)).toEqual([])
     expect((await listAiBackfill(backfillOwnerId)).caption.sort()).toEqual([a, b].sort())
-    expect(await listAiBackfill(strangerId)).toEqual({ caption: [], ocr: [], tripwire: [], earmark: [] })
+    expect(await listAiBackfill(strangerId)).toEqual({ caption: [], ocr: [], earmark: [] })
 
     await saveImageCaption(backfillOwnerId, { itemId: a, caption: 'A white lighthouse.', madeBy: madeBy('caption', [gpu]) })
     // Nothing worth saying: recorded, so it isn't captioned again and again.
@@ -158,28 +158,28 @@ describe('the backfill', () => {
     expect(await left('caption')).toEqual([])
   })
 
-  it('finds PDFs with no text for OCR, then hands their text to Tripwire', async () => {
+  it('finds PDFs with no text for OCR until they have some', async () => {
     const pdf = await makeFile('application/pdf', 'pdf')
-    expect([await left('ocr'), await left('tripwire')]).toEqual([[pdf], []])
+    expect(await left('ocr')).toEqual([pdf])
     await appendSearchPage(backfillOwnerId, { itemId: pdf, pageNum: 1, text: 'First page' })
-    expect([await left('ocr'), await left('tripwire')]).toEqual([[], [pdf]])
+    expect(await left('ocr')).toEqual([])
   })
 
-  it('scans again what an older version scanned, or a scan that was cut short', async () => {
-    const note = await makeFile('text/plain', 'text')
-    await upsertSearchChunks(note, [{ content: 'A note', charStart: 0, charEnd: 6, pageNum: null }])
+  it('runs again what an older version made, or a result that was cut short', async () => {
+    const song = await makeFile('audio/mpeg', 'audio')
     const artifact = (schemaVersion: number, status: string) =>
       prisma.derivedArtifact.upsert({
-        where: { itemId_featureId: { itemId: note, featureId: 'tripwire' } },
-        create: { id: uid('DerivedArtifact'), itemId: note, featureId: 'tripwire', schemaVersion, status },
+        where: { itemId_featureId: { itemId: song, featureId: 'earmark' } },
+        create: { id: uid('DerivedArtifact'), itemId: song, featureId: 'earmark', schemaVersion, status },
         update: { schemaVersion, status },
       })
-    await artifact(1, 'complete')
-    expect(await left('tripwire')).toContain(note)
-    await artifact(2, 'partial')
-    expect(await left('tripwire')).toContain(note)
-    await artifact(2, 'complete')
-    expect(await left('tripwire')).not.toContain(note)
+    const current = AI_RESULT_VERSIONS.earmark
+    await artifact(current - 1, 'complete')
+    expect(await left('earmark')).toContain(song)
+    await artifact(current, 'partial')
+    expect(await left('earmark')).toContain(song)
+    await artifact(current, 'complete')
+    expect(await left('earmark')).not.toContain(song)
   })
 
   it('finds audio and video of any size for sound search until they are indexed', async () => {
