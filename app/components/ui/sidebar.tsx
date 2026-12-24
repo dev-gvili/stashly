@@ -78,7 +78,7 @@ function useSidebar(id?: string): SidebarView {
   const openMobile =
     resolvedId in provider.openMobileMap
       ? provider.openMobileMap[resolvedId]
-      : provider.defaultOpen
+      : false
 
   const setOpen = React.useCallback(
     (value: boolean | ((v: boolean) => boolean)) => {
@@ -132,15 +132,15 @@ function SidebarProvider({
 
   // store per-sidebar open state (keyed by arbitrary id). We start with the
   // 'default' id using the provider props if provided (backwards compatible).
+  // Those describe the desktop rail (its state is saved in a cookie). A phone's
+  // sheet covers the page, so every sheet starts closed and opens on a tap.
   const initialOpen = openProp ?? defaultOpen
   const [openMap, setOpenMap] = React.useState<Record<string, boolean>>({
     default: initialOpen,
   })
   const [openMobileMap, setOpenMobileMap] = React.useState<
     Record<string, boolean>
-  >({
-    default: initialOpen,
-  })
+  >({})
 
   const setOpenForId = React.useCallback((id: string, value: boolean) => {
     try {

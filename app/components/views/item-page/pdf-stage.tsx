@@ -217,11 +217,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
   // rest of the app. We render the rail inline (not the fixed-position Sidebar
   // container) so it nests after the main app sidebar instead of overlapping it.
   const { open: pagesPanelOpen } = useSidebar('pdf_pages_panel')
-  const {
-    open: panelOpen,
-    setOpen: setPanelOpen,
-    toggleSidebar,
-  } = useSidebar('item_panel')
+  const { setOpen: setPanelOpen } = useSidebar('item_panel')
   const { doc, baseSize, error } = usePdfDocument(src)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pageEls = useRef(new Map<number, HTMLDivElement>())
@@ -234,7 +230,9 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
   const numPages = doc?.numPages ?? item.pdf?.pageCount ?? 0
 
   useEffect(() => {
-    if (!panelOpen) toggleSidebar()
+    // The desktop panel only: `toggleSidebar` also opened the phone's sheet,
+    // which covered the file.
+    setPanelOpen(true)
     return () => setPanelOpen(true)
   }, [])
 

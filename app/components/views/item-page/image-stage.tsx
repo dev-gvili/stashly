@@ -84,9 +84,11 @@ export function ImageStage({
   depthMap?: Promise<StoredDepthMap | null> | null
 }): JSX.Element {
   const zoom = useZoom()
-  const { open: panelOpen, setOpen: setPanelOpen, toggleSidebar } = useSidebar('item_panel')
+  const { setOpen: setPanelOpen } = useSidebar('item_panel')
   useEffect(() => {
-    if (!panelOpen) toggleSidebar()
+    // The desktop panel only: `toggleSidebar` also opened the phone's sheet,
+    // which covered the file.
+    setPanelOpen(true)
     return () => setPanelOpen(true)
   }, [])
 
