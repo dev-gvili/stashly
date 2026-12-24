@@ -1,0 +1,129 @@
+# Deploys pull requests to https://stashly-preview.fly.dev, one shared app that
+# shows whichever PR was updated last. First-time steps: deploy/README.md,
+# "Preview app". Until they are done, the deploy job is skipped with a notice.
+#
+# "Run workflow" with `setup` ticked creates the app, its database and its
+# login on the production Postgres server. Safe to run again: it keeps the
+# database and replaces only the login's password.
+name: Preview
+
+on:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '.claude/**']
+  workflow_dispatch:
+    inputs:
+      setup:
+        description: Create the preview app and its database first
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One app, so one deploy at a time. Never cancelled half-way through a
+# migration; a newer push replaces one that is still waiting.
+concurrency:
+  group: preview
+
+env:
+  FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+  APP: stashly-preview
+  PG_APP: stashly-postgres
+
+jobs:
+  setup:
+    if: github.event_name == 'workflow_dispatch' && inputs.setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+
+      - name: Create the app
+        run: |
+          apps=$(flyctl apps list --json)
+          org=$(jq -r --arg a "$PG_APP" '.[] | select(.Name == $a) | .Organization.Slug' <<<"$apps")
+          if [ -z "$org" ]; then
+            echo "::error::$PG_APP not found. FLY_API_TOKEN must belong to the organization that owns it."
+            exit 1
+          fi
+          if jq -e --arg a "$APP" 'any(.[]; .Name == $a)' <<<"$apps" >/dev/null; then
+            echo "$APP already exists"
+          else
+            flyctl apps create "$APP" --org "$org"
+          fi
+
+      # A database and role of its own: the role owns stashly_preview and has
+      # no rights on production's tables. Extensions need a superuser, so they
+      # are created here and the migrations' IF NOT EXISTS skips them.
+      - name: Create the database and its login
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          cat > setup-db.sh <<SCRIPT
+          set -eu
+          export PGPASSWORD="\${OPERATOR_PASSWORD:?not set on this machine}"
+          psql -v ON_ERROR_STOP=1 -h "\$FLY_APP_NAME.internal" -p 5432 -U postgres postgres <<'SQL'
+          SELECT 'CREATE ROLE stashly_preview LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'stashly_preview') \gexec
+          ALTER ROLE stashly_preview WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE CONNECTION LIMIT 15 PASSWORD '$password';
+          SELECT 'CREATE DATABASE stashly_preview OWNER stashly_preview' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'stashly_preview') \gexec
+          \connect stashly_preview
+          CREATE EXTENSION IF NOT EXISTS vector;
+          CREATE EXTENSION IF NOT EXISTS pg_trgm;
+          SQL
+          echo PREVIEW_DB_READY
+          SCRIPT
+          script=$(base64 -w0 setup-db.sh)
+          echo "::add-mask::$script"
+          flyctl ssh console --app "$PG_APP" --pty=false -C "bash -c 'echo $script | base64 -d | bash'" | tee setup-db.log
+          grep -q PREVIEW_DB_READY setup-db.log
+          url="postgres://stashly_preview:$password@$PG_APP.flycast:5432/stashly_preview?sslmode=disable"
+          flyctl secrets set --app "$APP" --stage DATABASE_URL="$url" DIRECT_DATABASE_URL="$url"
+
+      - name: Create the session secrets
+        run: |
+          names=$(flyctl secrets list --app "$APP" --json | jq -r '.[] | .Name // .name')
+          for name in BETTER_AUTH_SECRET SESSION_SECRET; do
+            grep -qx "$name" <<<"$names" || flyctl secrets set --app "$APP" --stage "$name=$(openssl rand -hex 32)"
+          done
+
+  # Says what is missing instead of failing every PR before setup is done.
+  # Forks and Dependabot get no secrets, so they stop here too.
+  ready:
+    needs: setup
+    if: ${{ !cancelled() && needs.setup.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ok: ${{ steps.check.outputs.ok }}
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+        if: env.FLY_API_TOKEN != ''
+
+      - id: check
+        run: |
+          skip() { echo "::notice title=Preview not deployed::$1"; echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          [ -n "$FLY_API_TOKEN" ] || skip "FLY_API_TOKEN is not available to this run. See deploy/README.md, Preview app."
+          list=$(flyctl secrets list --app "$APP" --json) || skip "$APP can't be read. Run this workflow with setup ticked."
+          names=$(jq -r '.[] | .Name // .name' <<<"$list")
+          missing=
+          for name in DATABASE_URL DIRECT_DATABASE_URL BETTER_AUTH_SECRET SESSION_SECRET STRIPE_SECRET_KEY \
+            AWS_ACCESS_KEY AWS_SECRET_KEY AWS_REGION AWS_ENDPOINT_URL GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do
+            grep -qx "$name" <<<"$names" || missing="$missing $name"
+          done
+          [ -z "$missing" ] || skip "Secrets missing on $APP:$missing"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: ready
+    if: ${{ !cancelled() && needs.ready.outputs.ok == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Puts a "View deployment" link on the pull request.
+    environment:
+      name: preview
+      url: https://stashly-preview.fly.dev
+    steps:
+      - uses: actions/checkout@v7
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+      # --ha=false: one machine, not Fly's default pair.
+      - run: flyctl deploy --config fly.preview.toml --remote-only --ha=false
