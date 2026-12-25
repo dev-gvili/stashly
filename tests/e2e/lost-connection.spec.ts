@@ -83,6 +83,8 @@ test('trashing with no connection keeps the page, sends nothing by itself, and w
   await notice.getByRole('button', { name: 'Try again' }).click()
   expect((await answered).status()).toBeLessThan(400)
   await expect(notice).toHaveCount(0)
+  // A file in Trash opens nowhere, so its page goes to the folder by itself.
+  await expect(page).not.toHaveURL(/\/files\//)
 
   await page.goto(`/${TEST_USER_ID}/stash/folders/${folderId}?layout=grid`)
   await expect(page.locator('[data-sidebar], header').first()).toBeVisible()
