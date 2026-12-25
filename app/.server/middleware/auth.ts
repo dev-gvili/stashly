@@ -2,6 +2,7 @@ import { redirect, type MiddlewareFunction } from 'react-router'
 import { auth } from '@/services/auth'
 import { sessionContext } from '@/services/middleware/context'
 import { forwardSetCookies } from '@/services/session-user'
+import { scope } from '@/services/vinktar'
 
 /**
  * Resolves the session once per request and puts it on the router context.
@@ -21,6 +22,8 @@ export const authMiddleware: MiddlewareFunction<Response> = async ({ request, co
   }
 
   context.set(sessionContext, session)
+  // Every error this request records then says whose it was.
+  scope().setUser(session.user.id)
 
   // The session cache cookie this lookup refreshed would otherwise be dropped.
   return forwardSetCookies(await next(), headers)

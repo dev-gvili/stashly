@@ -1,6 +1,6 @@
 import type { MiddlewareFunction } from 'react-router'
 import { sessionContext } from '@/services/middleware/context'
-import { track } from '@/services/vinktar'
+import { scope, track } from '@/services/vinktar'
 
 /** A request slower than this to answer is recorded as slow. */
 export const SLOW_REQUEST_MS = 1000
@@ -54,6 +54,8 @@ export const requestTimingMiddleware: MiddlewareFunction<Response> = async (
               : 'resource',
           status,
           duration_ms: durationMs,
+          // Leads to the error itself, whose issue carries the same id.
+          ...(failed && { request_id: scope().tags.request_id }),
         },
         userId ? { userId } : undefined
       )

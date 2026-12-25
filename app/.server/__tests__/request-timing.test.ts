@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RouterContextProvider } from 'react-router'
 
-vi.mock('@/services/vinktar', () => ({ track: vi.fn() }))
+vi.mock('@/services/vinktar', () => ({
+  track: vi.fn(),
+  scope: () => ({ tags: { request_id: 'fly-01' } }),
+}))
 
 import { track } from '@/services/vinktar'
 import { sessionContext } from '@/services/middleware/context'
@@ -74,7 +77,7 @@ describe('requestTimingMiddleware', () => {
     })
     expect(track).toHaveBeenCalledWith(
       'route_request_failed',
-      expect.objectContaining({ status: 500, kind: 'resource' }),
+      expect.objectContaining({ status: 500, kind: 'resource', request_id: 'fly-01' }),
       undefined
     )
   })

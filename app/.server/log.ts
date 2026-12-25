@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { MiddlewareFunction } from 'react-router'
+import { withoutValues } from '@/services/error-privacy'
 import {
   addBreadcrumb,
   captureException,
@@ -55,17 +56,26 @@ const REQUEST_ID_TAG = 'request_id'
  * Tags the request's Vinktar scope with a request id: Fly's `Fly-Request-Id`
  * when the proxy sent one, otherwise a fresh one. Every log line and every
  * error from the request then carries it, so a Vinktar issue leads to its
- * lines in the Fly logs and back.
+ * lines in the Fly logs and back. The answer carries it as `x-request-id`, and
+ * errors also carry the route's pattern.
  */
 export const requestIdMiddleware: MiddlewareFunction<Response> = async (
-  { request },
+  { request, pattern },
   next
 ) => {
-  scope().setTag(
-    REQUEST_ID_TAG,
-    request.headers.get('fly-request-id') ?? randomUUID().slice(0, 8)
-  )
-  return next()
+  const requestId = request.headers.get('fly-request-id') ?? randomUUID().slice(0, 8)
+  scope().setTag(REQUEST_ID_TAG, requestId)
+  scope().setTag('route_pattern', pattern)
+  const response = await next()
+  try {
+    response.headers.set('x-request-id', requestId)
+    return response
+  } catch {
+    // A redirect made by `Response.redirect` can't be changed, only copied.
+    const copy = new Response(response.body, response)
+    copy.headers.set('x-request-id', requestId)
+    return copy
+  }
 }
 
 /**
@@ -89,12 +99,12 @@ export function formatLine(
   })
 }
 
-/** `fields` without the private ones and with errors flattened, for Vinktar. */
+/** `fields` without the private ones and with errors flattened and cleaned, for Vinktar. */
 export function publicFields(fields: LogFields = {}): LogFields {
-  return serialize(
-    Object.fromEntries(
-      Object.entries(fields).filter(([key]) => !PRIVATE_FIELDS.has(key))
-    )
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([key]) => !PRIVATE_FIELDS.has(key))
+      .map(([key, value]) => [key, value instanceof Error ? withoutValues(value) : value])
   )
 }
 
