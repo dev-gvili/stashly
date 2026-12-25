@@ -1,6 +1,6 @@
 import '@dotenvx/dotenvx/config'
 import path from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { E2E_DRIVE_ID, TEST_USER_ID } from './constants'
 import type { PrismaClient } from '../../app/prisma/client'
@@ -148,13 +148,14 @@ const near = (page: Page) =>
     })
   )
 
-/** Of the tiles on screen, how many still show no picture. */
+/** Of the tiles on screen, how many still show no picture. One scrolled behind the header isn't on screen. */
 const withoutPicture = (page: Page) =>
   tiles(page).evaluateAll(
     (all) =>
       all.filter((tile) => {
         const box = tile.getBoundingClientRect()
-        if (box.bottom < 0 || box.top > innerHeight) return false
+        const area = tile.closest('[data-slot="scroll-area-viewport"]')!.getBoundingClientRect()
+        if (box.bottom <= area.top || box.top >= Math.min(area.bottom, innerHeight)) return false
         const img = tile.querySelector('img')
         return !(img && img.naturalWidth >= 100)
       }).length
@@ -195,13 +196,15 @@ test.describe('the gallery with 1,000 photos and videos', () => {
     const wanted = new Set<string>()
     let downloading = 0
     let mostAtOnce = 0
-    const original = (url: string) => url.includes('/e2e-many-')
+    // A thumbnail reads these files whole. A ranged read is the separate job that
+    // fills in a video's length and size.
+    const original = (r: Request) => r.url().includes('/e2e-many-') && !r.headers().range
     page.on('request', (r) => {
       const id = /\/api\/thumbnails\/([^/?]+)\?intent=source/.exec(r.url())?.[1]
       if (id) asked.add(decodeURIComponent(id))
-      if (original(r.url())) mostAtOnce = Math.max(mostAtOnce, ++downloading)
+      if (original(r)) mostAtOnce = Math.max(mostAtOnce, ++downloading)
     })
-    const ended = (r: { url(): string }) => original(r.url()) && downloading--
+    const ended = (r: Request) => original(r) && downloading--
     page.on('requestfinished', ended)
     page.on('requestfailed', ended)
 
