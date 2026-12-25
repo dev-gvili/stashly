@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertCiBucket, bucketsOfRun, isCiBucket } from '../ci-buckets'
+import { assertCiBucket, bucketsOfRun, isCiBucket, staleCiBuckets } from '../ci-buckets'
 
 /**
  * What the CI bucket sweep may delete. It runs with keys that also reach real
@@ -60,5 +60,21 @@ describe('the CI bucket sweep', () => {
 
   it.each(['', 'stashly', '51a1', '.*'])('refuses to look for a run called %j', (runId) => {
     expect(() => bucketsOfRun([{ name: 'stashly-johndoe-a1b2c3d4' }], runId)).toThrow(/run id/)
+  })
+
+  it('finds stale CI buckets by age, and keeps one with no date', () => {
+    const now = new Date('2026-12-25T12:00:00Z')
+    const old = new Date('2026-12-25T05:59:00Z')
+    const buckets = [
+      { name: 'stashlyci-r1a1-old-aaaaaaaa', createdAt: old },
+      { name: 'stashlyci-r2a1-young-aaaaaaaa', createdAt: new Date('2026-12-25T06:01:00Z') },
+      { name: 'stashlyci-r3a1-undated-aaaaaaaa' },
+      ...[...NOT_OURS, ...PROTECTED].map((name) => ({ name, createdAt: old })),
+    ]
+    expect(staleCiBuckets(buckets, now, 6 * 3_600_000).map((b) => b.name)).toEqual(['stashlyci-r1a1-old-aaaaaaaa'])
+  })
+
+  it('refuses an age a running job could reach', () => {
+    expect(() => staleCiBuckets([], new Date(), 3_600_000)).toThrow(/2 hours/)
   })
 })

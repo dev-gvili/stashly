@@ -55,3 +55,19 @@ export function bucketsOfRun(buckets: ListedBucket[], runId: string): ListedBuck
   if (!/^\d+$/.test(runId)) throw new Error(`"${runId}" is not a CI run id`)
   return buckets.filter((bucket) => bucket.name.startsWith(`stashlyci-r${runId}a`) && isCiBucket(bucket.name))
 }
+
+/** The e2e job is stopped after 30 minutes, so nothing this old is still in use. */
+const MIN_STALE_MS = 2 * 3_600_000
+
+/**
+ * CI's buckets older than `minAgeMs`, whatever run made them. One the listing
+ * gives no date for is kept out: its age isn't known.
+ *
+ * @throws When the age is under 2 hours, which a running job's bucket could reach.
+ */
+export function staleCiBuckets(buckets: ListedBucket[], now: Date, minAgeMs: number): ListedBucket[] {
+  if (!(minAgeMs >= MIN_STALE_MS)) throw new Error('a stale bucket must be at least 2 hours old')
+  return buckets.filter(
+    ({ name, createdAt }) => isCiBucket(name) && !!createdAt && now.getTime() - createdAt.getTime() >= minAgeMs
+  )
+}

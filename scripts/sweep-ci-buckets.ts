@@ -1,7 +1,10 @@
 /**
  * Deletes the Tigris buckets a run of CI's e2e job left behind, and fails when
- * any are still there.
+ * any are still there. With `--stale`, looks for every run's that are over 6
+ * hours old instead: what a lost runner left. That only lists them, and fails
+ * when there are any, unless `--apply` is given too.
  *
+ *   npx tsx scripts/sweep-ci-buckets.ts --stale [--apply]
  *   CI=true GITHUB_RUN_ID=123 BUCKET_PREFIX=stashlyci-r123a1 npx tsx scripts/sweep-ci-buckets.ts
  *
  * The teardown deletes a run's buckets, but a cancelled run never reaches it
@@ -14,12 +17,13 @@
 import { appendFileSync } from 'node:fs'
 import { ListBucketsCommand } from '@aws-sdk/client-s3'
 import { createUserBucket, s3 } from '@/services/s3'
-import { assertCiBucket, bucketsOfRun, type ListedBucket } from '@/utils/ci-buckets'
+import { assertCiBucket, bucketsOfRun, staleCiBuckets, type ListedBucket } from '@/utils/ci-buckets'
 import { bucketExists, deleteTestBucket } from '../tests/e2e/e2e-bucket'
 
 const ROUNDS = 3
 const LISTING_TRIES = 10
 const LISTING_WAIT_MS = 2_000
+const STALE_HOURS = 6
 
 async function listBuckets(): Promise<ListedBucket[]> {
   const buckets: ListedBucket[] = []
@@ -85,7 +89,29 @@ async function sweepRun(runId: string) {
   return report(`run ${runId}: the tests left ${leftovers.length}, ${left.length} still there after the sweep`, left)
 }
 
-sweepRun(process.env.GITHUB_RUN_ID ?? '')
+async function sweepStale(apply: boolean) {
+  const now = new Date()
+  const stale = (buckets: ListedBucket[]) => staleCiBuckets(buckets, now, STALE_HOURS * 3_600_000)
+  const listed = await listBuckets()
+  // The account always holds users' buckets, so an empty listing is a key that can't see them.
+  if (listed.length === 0) throw new Error("the bucket listing is empty, so leftovers can't be counted")
+  const found = stale(listed)
+  for (const { name, createdAt } of found) console.log(`[ci-buckets] ${name} made ${createdAt?.toISOString()}`)
+  if (!apply) {
+    return report(
+      `dry run, nothing deleted: ${found.length} CI bucket(s) over ${STALE_HOURS} h old`,
+      found.map((bucket) => bucket.name)
+    )
+  }
+  const { left } = await sweep(stale)
+  return report(`${found.length} CI bucket(s) over ${STALE_HOURS} h old, ${left.length} still there after the sweep`, left)
+}
+
+const sweeping = process.argv.includes('--stale')
+  ? sweepStale(process.argv.includes('--apply'))
+  : sweepRun(process.env.GITHUB_RUN_ID ?? '')
+
+sweeping
   .then((clean) => process.exit(clean ? 0 : 1))
   .catch((error) => {
     console.error('[ci-buckets] the sweep failed', error)
