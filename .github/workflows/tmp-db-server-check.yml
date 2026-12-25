@@ -1,4 +1,4 @@
-# Temporary: reads the status and logs of the Postgres machine, changes nothing.
+# Temporary: maintenance of the Postgres machine, agreed with the owner.
 # The repository is public, so the result is encrypted before it is uploaded.
 name: Database server check
 
@@ -12,63 +12,72 @@ permissions:
 jobs:
   read:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       PG_APP: stashly-postgres
+      PG_MACHINE: 84327ea2e224d8
     steps:
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
-      - name: Read and encrypt
+      - name: Run and encrypt
         run: |
           set +e
           umask 077
-          run() { echo "=== $1"; shift; timeout 90 "$@" 2>&1; echo "(exit $?)"; }
-          cat > inside.sh <<'SH'
-          date -u; uptime; free -m; cat /proc/meminfo | head -8; df -h /data
-          ps -eo rss,etime,args --sort=-rss | cut -c1-120 | head -25
-          dmesg 2>/dev/null | grep -iE 'oom|killed process|out of memory' | tail -20
+          run() { echo "=== $1"; shift; timeout 330 "$@" 2>&1; echo "(exit $?)"; }
+          inside() { flyctl ssh console --app "$PG_APP" --pty=false -C "bash -c 'echo $(base64 -w0 "$1") | base64 -d | bash'"; }
+          export -f inside
+          cat > measure.sh <<'SH'
           export PGPASSWORD="$OPERATOR_PASSWORD"
-          psql -h "$FLY_APP_NAME.internal" -p 5432 -U postgres postgres -c "select pg_postmaster_start_time(), now()" \
-            -c "select name, setting, unit from pg_settings where name in ('shared_buffers','work_mem','maintenance_work_mem','max_connections','effective_cache_size','autovacuum_max_workers','max_wal_size','max_parallel_workers')" \
-            -c "select datname, usename, state, count(*) from pg_stat_activity group by 1,2,3 order by 4 desc" \
-            -c "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database"
+          Q() { psql -h "$FLY_APP_NAME.internal" -p 5432 -U postgres "$@"; }
+          snap() { echo "-- $1 $(date -u +%T)"; free -m | sed -n 2,3p; cat /proc/pressure/memory /proc/pressure/io 2>/dev/null; grep -E 'pswp|pgmajfault' /proc/vmstat; }
+          date -u; snap idle
+          Q postgres -c "select pg_postmaster_start_time(), now()" -c "select name, setting, unit, source, sourcefile from pg_settings where name in ('shared_buffers','work_mem','maintenance_work_mem','autovacuum_work_mem','max_connections','effective_cache_size','autovacuum_max_workers','max_parallel_workers','max_parallel_workers_per_gather','max_worker_processes','jit','jit_above_cost','huge_pages','io_method','wal_buffers')"
+          cat /data/postgresql/postgresql.auto.conf; ls /data/postgresql/*.conf; cat /data/postgresql/postgresql.user.conf 2>/dev/null
+          Q stashly_preview -Atc 'select (select count(*) from "Item"),(select count(*) from "File"),(select count(*) from "Permission"),(select count(*) from "User")'
+          cat > /tmp/load.sql <<'SQL'
+          \timing on
+          SELECT count(*) FROM (SELECT i.*, f.*, d."childCount", p.roles FROM "Item" i LEFT JOIN "File" f ON f."itemId"=i.id LEFT JOIN "Folder" d ON d."itemId"=i.id LEFT JOIN "Permission" p ON p."itemId"=i.id LEFT JOIN "Thumbnail" t ON t."itemId"=i.id LEFT JOIN "User" u ON u.id=i."ownerId" ORDER BY i."updatedAt" DESC LIMIT 100) x;
+          SELECT count(*) FROM information_schema.columns;
+          SQL
+          start=$(date +%s)
+          for c in 1 2 3 4 5 6; do
+            ( for n in $(seq 1 12); do cat /tmp/load.sql; done | timeout 45 psql -h "$FLY_APP_NAME.internal" -p 5432 -U postgres stashly_preview -At > /tmp/l$c 2>&1; echo "exit $?" >> /tmp/l$c ) &
+          done
+          for s in 1 2 3; do sleep 2; snap "load"; done
+          wait; echo "load took $(( $(date +%s) - start )) s"
+          grep -h '^Time' /tmp/l? | awk '{print $2}' | sort -n | awk '{a[NR]=$1} END{print "queries",NR,"median",a[int((NR+1)/2)],"p95",a[int(NR*.95)],"max",a[NR]}'
+          grep -hE 'exit|ERROR|FATAL' /tmp/l? | sort | uniq -c
+          snap after; rm -f /tmp/l? /tmp/load.sql
           SH
-          inside=$(base64 -w0 inside.sh)
           {
-            run "now" date -u
-            run "status" flyctl status --app "$PG_APP"
-            run "machines" flyctl machine list --app "$PG_APP" --json
-            run "checks" flyctl checks list --app "$PG_APP"
-            run "volumes" flyctl volumes list --app "$PG_APP"
-            run "inside" flyctl ssh console --app "$PG_APP" --pty=false -C "bash -c 'echo $inside | base64 -d | bash'"
-            run "db logs" flyctl logs --app "$PG_APP" --no-tail
-            run "preview status" flyctl status --app stashly-preview
-            run "preview logs" flyctl logs --app stashly-preview --no-tail
+          run "config" flyctl machine list --app "$PG_APP" --json
+          run "snapshots" flyctl volumes snapshots list vol_r68qpyxzy5qpp3n4 --app "$PG_APP"
+          run "measure" bash -c "inside measure.sh"
           } > out.txt
           cat > cert.pem <<'PEM'
           -----BEGIN CERTIFICATE-----
-          MIIEBzCCAm+gAwIBAgIUSStoAm/LX3NN6SQ6YfUNX2NGa00wDQYJKoZIhvcNAQEL
-          BQAwEzERMA8GA1UEAwwIZGItY2hlY2swHhcNMjYxMjI1MDY0ODUyWhcNMjYxMjI3
-          MDY0ODUyWjATMREwDwYDVQQDDAhkYi1jaGVjazCCAaIwDQYJKoZIhvcNAQEBBQAD
-          ggGPADCCAYoCggGBAOquBKFuYuscWH8CX9/YOEzZuOOLQUKMDgD1IaWEAfwFI7Ps
-          uaG55utjmhvfw8brcjrjVtj2Zj2cZzUZKt3Gs/lA/ql6r1NBUgsmSSqYG8XLU8do
-          ntOPLkEqsamLFJah2LZbwptpa8GxFVFDD6MDd+h/qNaMTVrouRM8qzjJvV5c1aVc
-          W6zwP8noNYhsmjCv1kYcn2bwildHiwLgrKkO98Df1ldzOcAk0wbmVZTrN+KmGsY5
-          YMupsVWJpIqXFooFOSNLHHYiNEYaWMlyorW9ZswZ3kBEMjY97ChYV6STF74KY6H0
-          r2jtP2crCfdCzsHmGUte+DplrGGqPnZT3Z4KQxNoAb/Q5FSpNNZHUPfRxNNUgkm/
-          +vHBe/fxXY+dvBRnOOqKjxjmVNCztk5LBXhiWxBZ4v3Cr/Z1x6ejATd1qUxfPFcT
-          UY4sTOCW245iETMqvN1TucHOeyfMWL93c5NKC9y9XonXK42sdhrY3giBsuVwUaH5
-          FcEpIMoinDPyZ0OB6QIDAQABo1MwUTAdBgNVHQ4EFgQU7oFH375K9IMWIktwUcDU
-          2qLYsaAwHwYDVR0jBBgwFoAU7oFH375K9IMWIktwUcDU2qLYsaAwDwYDVR0TAQH/
-          BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEA3AY26dJoJHyXGdb1GHDUMtZ18KY4
-          ZvOO5OxeGn0nn/eHeO1y6RGKkwey/XFvF523cvfEhJH56l3LlZgyhRnDA7BA9TQu
-          rqmyTCWQ9BdIOOMqUarZmJMyAzqfqWALkLsuHrl58u24q6uDDKIYt5g5lbkNDtJ6
-          5pBDAQGQMKcWxN0BHIANUoUtDIgTFalvNiIu9QeLg4iF/xF82cPTionYLUTWbFGO
-          CaqM1oSSFTDaTiJlta5GD3x3/WLGuGxPw1EA48sNAp4d7E03UAvmNJ885BxkJ1wJ
-          zDZQhk0emZR2kRgkWiWpKyjMP/cPAn5XHOblL8v5zW4EbPRdy3BuaqYMrTO5tUdl
-          qXkJzzls+cGABo3c3qQkzoPtp07dExfIRycIU+tPAkciM0rGA8JpUe0aVYra0Y3H
-          cOAQl2pUUj1LvL8K4oZwh4+Y1TrKhjqAezTg5dr+NcAW8j/gVPDyeE9gMirGtEQo
-          G7ua7sd00Tla43V4DlJPMgFTk7NsTp0SYE/D
+          MIIEBzCCAm+gAwIBAgIUCUjf3P5gPcas7u/weM/m7E/932wwDQYJKoZIhvcNAQEL
+          BQAwEzERMA8GA1UEAwwIZGItY2hlY2swHhcNMjYxMjI1MDY1OTAzWhcNMjYxMjI3
+          MDY1OTAzWjATMREwDwYDVQQDDAhkYi1jaGVjazCCAaIwDQYJKoZIhvcNAQEBBQAD
+          ggGPADCCAYoCggGBAK05X3yEVE4BIOiZTFjZGkd5FnANDIVf5uoZZpq+YTi3eVeV
+          DcfDZtoQ90CgmT0yDY73J5kVQOEKvxLKH0DFqf+fjlgGX0Zo6AAEuP5AdnGHetPo
+          ilNFoGD+GFw5FLFnenaARCz/r23DCdJxFGXtcb/sT8a4cmSwl3BmETH1FR6Hghtj
+          I+iXAElqlDjblw2VRDqQF+3TGK/H/3rmGjMyR6UsZxGpZL2MnGeIHJXtEhcIiH19
+          iDN+pDXl6TzOEEix2cYYayCDV3zuQlVg+rIzdD61Gdu1doDYE5ZPXezcRjav9qpm
+          eWRc06wF1aGH9QBu8TmSSGn3E/1tOImDmMf+EK5dQbAe1wLGc0VsLys7XpZwp+sj
+          qaYEGKKFOTewnfRS3Gp9aEYqqmoJvbB3TbFdEWpmdBXTr2VeB8WbI1BRoSShpAy7
+          gJyQK3R9GbsUN2DYCAGiVf0/N35pwfvUV+Xf1et2ORPlrb0JQPOkf7LZqmiorDDH
+          AH+JoIQgqDI6mLlQxQIDAQABo1MwUTAdBgNVHQ4EFgQUGtwm17kgFPMLdlvW1vSv
+          8rC22RIwHwYDVR0jBBgwFoAUGtwm17kgFPMLdlvW1vSv8rC22RIwDwYDVR0TAQH/
+          BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEAYL0S7AoHMkPgy8ZHPt6jYnPI0BwB
+          0mc8HmLMlSyn4sIPGbPxH5hujn24jJwvASxhSpMILx0RWXcI1knPoyhnoP+oC0rH
+          8VTFHJy1kDF4eXhmWmAS5+lT8siIes+pG4jTJJ1uZg9R4AvF1GE4dsEGRB2wjPtv
+          2Ax+bJc3s8V9ouiD4mrscnQbVop50nr9Js7yFDc3XWBVnUZHTeN2CMaFBuAVpypX
+          HK9BkXhoJeq13qNWit3gc5ZxSn7kns4Xd1NmeXzvi/TM8oqb/rK/LvZS3qJCn5xy
+          kvKNeJHq8ZEFPcsvCley2NfQwX3HQN6hmj2PxunAERsZeSTeWZW52Dv1uNX2Wbkq
+          Af5EtY2r2rYwboBKYzqtuLUbyDQrf/OHVUr06aykfu0rw93irWUc8O4vZX2eOWXk
+          0TqkDHY48Vr12pydsBdKbHJ13+AJls9FCllfG7IPmWup7KpNjfISh8WsUsUeeZ5S
+          c5dkFGu6ql+OgO6OrueyvoLQTSu4vsqTGVkT
           -----END CERTIFICATE-----
           PEM
           openssl cms -encrypt -binary -aes256 -in out.txt -outform DER -out out.cms cert.pem || exit 1
