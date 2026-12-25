@@ -155,6 +155,6 @@ jobs:
           if [ -z "$VINKTAR_CLI_KEY" ]; then
             echo "::notice title=Error reports won't name our code::The repository secret VINKTAR_CLI_KEY is missing, so browser stack traces from $APP stay minified."
           else
-            args+=(--build-secret "VINKTAR_CLI_KEY=$VINKTAR_CLI_KEY")
+            args+=(--build-arg VINKTAR_SOURCE_MAPS=on --build-secret "VINKTAR_CLI_KEY=$VINKTAR_CLI_KEY")
           fi
           flyctl deploy "${args[@]}"
