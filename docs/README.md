@@ -37,6 +37,7 @@ last checked against `main` on 2026-12-25.
 | [prisma-models.md](prisma-models.md) | Every model and enum block copied from `prisma/models/*.prisma` |
 | [Stashly Design System.md](Stashly%20Design%20System.md) | The design system: colour tokens with light and dark values, type, shape, surfaces, components and icons, and the rules of thumb. The `stashly-design-tokens` skill holds the working rules |
 | [tech-debt.md](tech-debt.md) | The tech-debt register: each item with its evidence, fix and measurements |
+| [ui-debt.md](ui-debt.md) | The UI debt register: what is wrong on screen, page by page, ranked, with evidence and a fix |
 | [local-ai-features.md](local-ai-features.md) | The plan for 20 on-device AI features; the app's `/:me/stash/ai/roadmap` page shows the same list. What is built is in [ai-pipeline.md](ai-pipeline.md) |
 
 ## Records
