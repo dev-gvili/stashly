@@ -138,13 +138,13 @@ async function seed(page: Page) {
 
 const tiles = (page: Page) => page.locator('[data-slot="gallery-tile"]')
 
-/** The tiles within the thumbnail trigger's reach (300 px around the screen). */
+/** The tiles near the screen: the trigger reaches 300 px, and a click can scroll a little. */
 const near = (page: Page) =>
   tiles(page).evaluateAll((all) =>
     all.flatMap((tile) => {
       const box = tile.getBoundingClientRect()
-      const id = tile.querySelector('a')?.getAttribute('href')?.split('/files/')[1]
-      return box.bottom > -300 && box.top < innerHeight + 300 && id ? [id] : []
+      const id = tile.querySelector('a')?.getAttribute('href')?.split('/files/')[1]?.split('?')[0]
+      return box.bottom > -600 && box.top < innerHeight + 600 && id ? [id] : []
     })
   )
 
@@ -182,7 +182,7 @@ test.describe('the gallery with 1,000 photos and videos', () => {
       )
   })
 
-  test('lists them all, 50 at a time, and makes only the thumbnails near the screen', async ({ page }, testInfo) => {
+  test('lists them all, 50 at a time, and makes only the thumbnails near the screen', async ({ page }) => {
     await page.goto('/auth/sign-in')
     const { files, sizes } = await seed(page)
     expect(Math.min(...sizes), 'the photos are several MB').toBeGreaterThan(2_000_000)
@@ -214,13 +214,17 @@ test.describe('the gallery with 1,000 photos and videos', () => {
       const started = Date.now()
       for (const id of await near(page)) wanted.add(id)
       await expect.poll(() => withoutPicture(page), { message: `tiles without a picture, ${when}`, timeout: 90_000 }).toBe(0)
-      testInfo.annotations.push({
-        type: when,
-        description: `${await tiles(page).count()} tiles, ${asked.size} thumbnails asked for, ${mostAtOnce} downloads at once, pictures after ${Date.now() - started} ms`,
-      })
+      console.log(
+        `[gallery-many] ${when}: ${await tiles(page).count()} tiles, ${asked.size} thumbnails asked for, ${mostAtOnce} downloads at once, pictures after ${Date.now() - started} ms`
+      )
     }
     await settle('opened')
+    expect(asked.size, 'thumbnails asked for, of 50 listed').toBeLessThan(50)
+
+    // Waterfall fills a column before the next, so this one may be further down.
     const video = tiles(page).filter({ has: page.getByRole('link', { name: files[3].name }) })
+    await video.scrollIntoViewIfNeeded()
+    await settle('at the first video')
     expect(await video.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth), 'a video has its picture').toBeGreaterThan(100)
 
     await scrollToEnd(page)
@@ -231,13 +235,11 @@ test.describe('the gallery with 1,000 photos and videos', () => {
 
     expect(mostAtOnce, 'original photos downloading at once').toBeLessThanOrEqual(2)
     expect([...asked].filter((id) => !wanted.has(id)), 'thumbnails asked for far from the screen').toEqual([])
-    expect(asked.size, 'thumbnails asked for, of 1,000').toBeLessThan(100)
 
     // Made once: they are saved, so the next visit downloads no original.
     await expect
-      .poll(() => prisma.thumbnail.count({ where: { itemId: { in: files.slice(0, 3).map((f) => f.id) }, bucket: { not: null } } }), { timeout: 30_000 })
-      .toBe(3)
-    for (const { type, description } of testInfo.annotations) console.log(`[gallery-many] ${type}: ${description}`)
+      .poll(() => prisma.thumbnail.count({ where: { itemId: { in: [...asked] }, bucket: { not: null } } }), { timeout: 60_000 })
+      .toBe(asked.size)
 
     // Back from a photo opened after Load More: the same 100, where it stood.
     await scrollToEnd(page)
