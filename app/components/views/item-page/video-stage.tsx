@@ -124,6 +124,9 @@ export function VideoStage({
   const videoRef = useRef<HTMLVideoElement>(null)
   const v = useVideoPlayer(videoRef, containerRef)
   const { active, ping, setActive } = useAutoHideControls(2200)
+  // Whether the last press was a finger (or a pen). A click event can't say so
+  // in every browser, so the pointerdown before it is remembered.
+  const touched = useRef(false)
   const [volOpen, setVolOpen] = useState(false)
   const [speedOpen, setSpeedOpen] = useState(false)
 
@@ -136,6 +139,16 @@ export function VideoStage({
   const displayTitle = item.name.replace(/\.[^.]+$/, '')
   const ratio = videoRatio(v.size, item.video)
   const volPct = Math.round((v.muted ? 0 : v.volume) * 100)
+
+  // A mouse plays and pauses by clicking the picture. A finger has no hover to
+  // bring the controls back with, so its tap shows or hides them and only the
+  // play buttons play or pause.
+  const onPictureClick = () => {
+    if (!touched.current) return v.togglePlay()
+    if (!v.playing) return
+    if (active) setActive(false)
+    else ping()
+  }
 
   // Reset transport when the source item changes.
   useEffect(() => {
@@ -200,8 +213,19 @@ export function VideoStage({
         ref={containerRef}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        onMouseMove={ping}
-        onMouseLeave={() => v.playing && setActive(false)}
+        onPointerDown={(e) => {
+          touched.current = e.pointerType !== 'mouse'
+          // A press on a control keeps the controls up. A finger on the picture
+          // is left to the click, which needs to know if they were showing.
+          if (e.target !== videoRef.current) ping()
+        }}
+        onPointerMove={(e) => {
+          // A finger dragging the seek bar must not have it fade away.
+          if (e.pointerType === 'mouse' || e.target !== videoRef.current) ping()
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse' && v.playing) setActive(false)
+        }}
         style={{ '--video-ratio': ratio } as CSSProperties}
         className={cn(
           'group relative w-full max-w-7xl select-none overflow-hidden rounded-xl border border-input bg-black shadow-2xl outline-none focus-visible:ring-2 focus-visible:ring-current/50',
@@ -222,7 +246,7 @@ export function VideoStage({
           controls={false}
           disablePictureInPicture
           controlsList="nodownload nofullscreen noremoteplayback"
-          onClick={v.togglePlay}
+          onClick={onPictureClick}
           onDoubleClick={v.toggleFullscreen}
           className="absolute inset-0 h-full w-full rounded-[inherit] bg-black object-contain"
         />
@@ -351,8 +375,10 @@ export function VideoStage({
                   {/* volume with vertical slider popover */}
                   <div
                     className="relative flex items-center"
-                    onMouseEnter={() => setVolOpen(true)}
-                    onMouseLeave={() => setVolOpen(false)}
+                    // Mouse only: a tap mutes, and a phone's own buttons set
+                    // the level (iOS ignores `volume` from a page).
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && setVolOpen(true)}
+                    onPointerLeave={() => setVolOpen(false)}
                   >
                     <IconBtn label="Mute" onClick={v.toggleMuted}>
                       <VolIcon muted={v.muted} volume={v.volume} />
