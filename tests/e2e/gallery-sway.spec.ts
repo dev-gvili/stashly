@@ -248,6 +248,18 @@ test.describe('Images gallery depth sway — a real uploaded picture', () => {
     await put(colorUploadUrl, 'alpine-dusk.color.webp', 'image/webp')
     await put(uploadUrl, 'alpine-dusk.depth.png', 'image/png')
 
+    // The gallery lists only files with a stored thumbnail, and leaving the page
+    // cancels the save that records it (CI, 25 Dec: the photo was never listed).
+    await expect
+      .poll(
+        () =>
+          prisma.thumbnail.count({
+            where: { itemId: item!.id, bucket: { not: null } },
+          }),
+        { message: 'the thumbnail was never saved', timeout: 30_000 }
+      )
+      .toBeGreaterThan(0)
+
     await page.context().clearCookies({ name: 'stashly-gallery' })
     await openGallery(page)
     const canvas = tile(page, name).locator('canvas[data-slot="gallery-sway"]')
