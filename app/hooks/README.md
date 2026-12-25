@@ -84,7 +84,7 @@ Thumbnail hooks (`useThumbnailWhenVisible`, `useLiveThumbnail`) live with the pi
 
 | Hook | Description | When to use | Notes |
 |---|---|---|---|
-| [`useVideoPlayer`](./useVideoPlayer.ts#L44) | Binds a `<video>` and its container to drive a fully hand-built player. | The video stage — no native controls. | Handles fullscreen with a pseudo-fullscreen fallback when the browser denies `requestFullscreen`; `fullscreen` covers both modes, `pseudoFs` distinguishes them. |
+| [`useVideoPlayer`](./useVideoPlayer.ts#L44) | Binds a `<video>` and its container to drive a fully hand-built player. | The video stage — no native controls. | Handles fullscreen with a pseudo-fullscreen fallback when the browser denies `requestFullscreen`; `fullscreen` covers both modes, `pseudoFs` distinguishes them. Reads a clip that loaded before React attached. `size` is the decoded picture's size, 0 until known. |
 | [`useAudioPlayer`](./useAudioPlayer.ts#L37) | Same idea for an `<audio>` element. | The audio stage. | Exposes a normalized progress fraction `t` (0–1); `seek` takes a fraction, not seconds. |
 | [`useScrubber`](./useScrubber.ts#L36) | Turns any element into a pointer-driven scrub surface. | Timelines and volume bars. | Window-level listeners keep the drag alive when the pointer leaves the element. Pairs with either player's `seek`. |
 | [`useAutoHideControls`](./useAutoHideControls.ts#L30) | Visibility flag that hides after an idle delay; `ping()` reveals and re-arms. | Media control overlays. | Call `ping()` on pointer movement. `setActive` forces the state — use it to pin controls open while a menu is open. **The default `delay` is `0`**; pass a real value. |

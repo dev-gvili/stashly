@@ -76,7 +76,7 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 **Surface layering**: chrome (headers, toolbars, dialog top/bottom) uses `bg-sidebar`; canvas (content, item grids) uses `bg-background`. App-header pattern: `h-14`, outline buttons with `bg-card!`. App-toolbar pattern: `h-12 p-2` sticky bottom.
 
-**z-index layering**: Tooltips use `z-9999` (highest). Sticky toolbars use `z-10` max — never `z-40` or higher, or they cover tooltip portals. **The one exception is `app-header.tsx` (`z-40`):** it shares the root stacking context with the item-page overlays (`image-stage` and `video-stage` controls at `z-20`, `sibling-nav` at `z-40`), measured on a file page 2026-11-03, so lowering it to `z-10` would let those draw over it as content scrolls. Lower the overlays first if you want the header lower. Dialogs/dropdowns inherit from Radix Portal defaults.
+**z-index layering**: Tooltips use `z-9999` (highest). Sticky toolbars use `z-10` max — never `z-40` or higher, or they cover tooltip portals. **The one exception is `app-header.tsx` (`z-40`):** it shares the root stacking context with the item-page overlays (`image-stage` and `video-stage` controls at `z-20`, `sibling-nav` at `z-30`), measured on a file page 2026-11-03, so lowering it to `z-10` would let those draw over it as content scrolls. Lower the overlays first if you want the header lower. Dialogs/dropdowns inherit from Radix Portal defaults.
 
 **Border color**: structural separators (`border-b`/`border-t` between regions) always use `border-input` — never the default `border` token.
 
