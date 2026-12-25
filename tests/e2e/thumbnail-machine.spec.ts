@@ -404,9 +404,9 @@ test.describe('thumbnail machine — scheduling', () => {
   test('pausing stops the download lane structurally; resuming drains it', async ({
     page,
   }) => {
-    const uploadPage = new UploadPage(page)
-    await uploadPage.goto(TEST_USER_ID)
-    await expectManagerReady(page)
+    // An empty folder: on the home page, an earlier test's card without a
+    // thumbnail can already be running in the download lane when it pauses.
+    await openEmptyFolder(page)
 
     // One synchronous turn. `send` is synchronous in XState 5, so nothing —
     // not React, not the network — can interleave. That matters here: the
