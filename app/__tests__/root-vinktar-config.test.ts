@@ -7,7 +7,9 @@ import { loader } from '@/root'
  * error on the preview was filed under production.
  */
 const load = () =>
-  loader({ request: new Request('http://localhost/') } as Parameters<typeof loader>[0])
+  loader({ request: new Request('http://localhost/') } as Parameters<
+    typeof loader
+  >[0])
 
 describe('the Vinktar config the page gets', () => {
   afterEach(() => vi.unstubAllEnvs())
@@ -16,7 +18,11 @@ describe('the Vinktar config the page gets', () => {
     vi.stubEnv('VINKTAR_KEY', 'vnk_pk_test')
     vi.stubEnv('VINKTAR_RELEASE', 'abc123')
     vi.stubEnv('VINKTAR_ENVIRONMENT', 'staging')
-    expect((await load()).vinktar).toEqual({ key: 'vnk_pk_test', release: 'abc123', environment: 'staging' })
+    expect((await load()).vinktar).toEqual({
+      key: 'vnk_pk_test',
+      release: 'abc123',
+      environment: 'staging',
+    })
   })
 
   it('leaves an empty setting to the SDK, as .env.example ships it', async () => {

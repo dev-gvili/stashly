@@ -44,6 +44,10 @@ describe('keepPageOnLostReply', () => {
     expect(kind).toBe('page')
   })
 
+  it('hands back the error of a page that never opened, so it can be counted', () => {
+    expect(ask('GET', 'http://localhost/usr_1/stash/folders/item_other').error).toBe(lost)
+  })
+
   it('never shows one folder under the address of another', () => {
     expect(ask('GET', 'http://localhost/usr_1/stash/folders/item_other?layout=grid').results.route.type).toBe('error')
     expect(ask('GET', PAGE.replace('grid', 'list')).results.route.type).toBe('error')

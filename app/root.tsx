@@ -72,6 +72,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
   // A lost or refused save has no `colorScheme`; the theme stays as it was.
   let rootData = useRouteLoaderData<typeof loader>('root')
   let loaderData = fetcher.data?.colorScheme !== undefined ? fetcher.data : rootData
+  // `App` starts Vinktar too, but isn't drawn when the root's error screen is.
+  React.useEffect(() => {
+    if (rootData?.vinktar) startVinktar(rootData.vinktar)
+  }, [rootData])
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 't' && event.altKey) {

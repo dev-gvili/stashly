@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { isRouteErrorResponse, type DataStrategyResult } from 'react-router'
 import { capitalize } from '@/utils/formaters'
 import { isSearchIndexSubmission } from '@/utils/revalidation'
+import { unansweredProperties } from '@/utils/request-unanswered'
+import { trackUnanswered } from '@/.client/vinktar'
 
 /**
  * Requests to our server that got no proper reply: the phone lost its signal,
@@ -52,7 +54,7 @@ export interface LostReplies {
   results: Record<string, DataStrategyResult>
   /** What was lost: an action, the open page's own data, or neither. */
   lost: 'action' | 'page' | 'load' | null
-  /** The first lost request's error, for the notice's details. */
+  /** The first lost request's error, also when `lost` is null: a page that never opened. */
   error?: unknown
 }
 
@@ -97,7 +99,7 @@ export function keepPageOnLostReply(
     for (const [id] of failed) delete kept[id]
     return { results: kept, lost: 'page', error }
   }
-  return { results, lost: null }
+  return { results, lost: null, error }
 }
 
 // ── What the notice shows ──
@@ -280,7 +282,7 @@ const FORM_TYPES = ['application/x-www-form-urlencoded', 'multipart/form-data'] 
 
 /** The root route's client middleware: see the top of this file. */
 export async function lostReplyMiddleware(
-  { request }: { request: Request },
+  { request, pattern }: { request: Request; pattern: string },
   next: () => Promise<Record<string, DataStrategyResult>>
 ): Promise<Record<string, DataStrategyResult>> {
   const type = request.headers.get('content-type') ?? ''
@@ -294,6 +296,14 @@ export async function lostReplyMiddleware(
     url: request.url,
     pageUrl,
   })
+  if (!error) return results
+  const formData = lost === 'action' ? await copy?.formData() : undefined
+  // Background work nobody asked for retries on its own terms.
+  const background = isSearchIndexSubmission(formData)
+  if (!background) {
+    const intent = formData?.get('intent')
+    trackUnanswered(unansweredProperties({ lost, error, online: navigator.onLine, pattern, intent }))
+  }
   if (!lost) return results
   const reason = lossReason(error, navigator.onLine)
   if (lost === 'page') reportLostRequest({ kind: 'page', name: 'Refresh this page' }, reason)
@@ -303,22 +313,18 @@ export async function lostReplyMiddleware(
     // that were true. It stays loading; the reload that follows asks again.
     await untilReachable()
   }
-  if (lost === 'action') {
-    const formData = await copy?.formData()
-    // Background work nobody asked for retries on its own terms.
-    if (!isSearchIndexSubmission(formData)) {
-      const url = new URL(request.url)
-      reportLostRequest(
-        {
-          kind: 'action',
-          name: actionName(formData?.get('intent')),
-          resend: formData && encType
-            ? { formData, method: request.method as 'POST', action: url.pathname + url.search, encType }
-            : undefined,
-        },
-        reason
-      )
-    }
+  if (lost === 'action' && !background) {
+    const url = new URL(request.url)
+    reportLostRequest(
+      {
+        kind: 'action',
+        name: actionName(formData?.get('intent')),
+        resend: formData && encType
+          ? { formData, method: request.method as 'POST', action: url.pathname + url.search, encType }
+          : undefined,
+      },
+      reason
+    )
   }
   return results
 }

@@ -1,11 +1,15 @@
 import {
+  captureException,
   getClient,
   getUserId,
   identify,
   init,
   page,
   reset,
+  track,
 } from '@vinktarhq/browser'
+import { withoutPrivateCrumb, withoutPrivateText } from '@/utils/report-privacy'
+import type { UnansweredProperties } from '@/utils/request-unanswered'
 
 /** The signed-in user seen before `startVinktar` ran, identified once it does. */
 let pendingUserId: string | undefined
@@ -35,6 +39,9 @@ export function startVinktar(config: { key?: string; release?: string; environme
     // `trackRouteView` sends them instead, named by route: the SDK's own carry
     // only the URL, whose ids split one page into a row per folder.
     autoPageviews: false,
+    beforeSend: withoutPrivateText,
+    beforeTrack: withoutPrivateText,
+    beforeBreadcrumb: (crumb) => withoutPrivateCrumb(crumb, window.location.origin),
   })
   if (pendingUserId) identifyUser(pendingUserId)
 }
@@ -100,4 +107,43 @@ export function trackRouteView(view: {
       from_route_pattern: view.from.pattern,
     }),
   })
+}
+
+/**
+ * Records an error React Router caught: from drawing a page, or from code that
+ * ran in the browser while loading one. The router hands these to an error
+ * screen, so the SDK, which only hears uncaught ones, never saw them.
+ *
+ * May run before `startVinktar`: the SDK keeps calls until it is started.
+ *
+ * @param error - What was thrown.
+ * @param info - `pattern`: the route pattern of the page.
+ *
+ * @example
+ * if (isUnreportedError(error)) captureRouteError(error, { pattern })
+ */
+export function captureRouteError(error: unknown, info: { pattern?: string }) {
+  captureException(error, {
+    handled: true,
+    tags: { caught_by: 'router', route_pattern: info.pattern ?? 'unknown' },
+  })
+}
+
+/** Pressing the same thing again within this time is the same outage. */
+const UNANSWERED_REPEAT_MS = 60_000
+const unansweredAt = new Map<string, number>()
+
+/**
+ * Records a request that got no reply, once a minute per kind, route and
+ * intent. With no connection the SDK holds it and sends it when there is one.
+ *
+ * @example
+ * trackUnanswered({ kind: 'action', reason: 'offline', route_pattern: 'api/items', intent: 'trash_item' })
+ */
+export function trackUnanswered(properties: UnansweredProperties) {
+  const what = [properties.kind, properties.route_pattern, properties.intent].join(' ')
+  const now = Date.now()
+  if (now - (unansweredAt.get(what) ?? -Infinity) < UNANSWERED_REPEAT_MS) return
+  unansweredAt.set(what, now)
+  track('request_unanswered', { ...properties })
 }
