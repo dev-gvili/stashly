@@ -21,6 +21,7 @@ last checked against `main` on 2026-12-25.
 | [search.md](search.md) | The search feature (two-pass query, rankers, RRF, match kinds, view) and the `searchFactory` list queries and filters |
 | [semantic-search.md](semantic-search.md) | The search index: text sources, chunking, embeddings, OCR, recovery, tunable parameters |
 | [ai-pipeline.md](ai-pipeline.md) | Every model that runs in the browser and where it is used, the WebGPU queue, OCR engines, embedding backfill |
+| [notebooks/webgpu-ai-check.ipynb](notebooks/webgpu-ai-check.ipynb) | Colab notebook that runs the app's embeddings, OCR and captions in headless Chrome on a free NVIDIA T4. Not yet run on a real GPU (25 Dec 2026) |
 | [notifications-sse.md](notifications-sse.md) | Live notifications: Postgres `NOTIFY` → `LISTEN` bridge → SSE → client reducer; metrics and pooling |
 | [sharing-and-invitations.md](sharing-and-invitations.md) | Share links (no route serves them yet) and invitations |
 | [video-metadata-and-thumbnails.md](video-metadata-and-thumbnails.md) | How a video's size, length and preview frame are read in the browser (`app/utils/video.ts`), with measurements of 16 Nov 2026 |
