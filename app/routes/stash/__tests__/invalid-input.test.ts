@@ -47,7 +47,7 @@ async function statusOf(handler: Handler, request: Request, params: Record<strin
   const context = new RouterContextProvider()
   context.set(sessionContext, { user: { id: 'usr_test', rootId: 'item_root' } } as never)
   try {
-    const result = await handler({ request, params, context } as never)
+    const result = await handler({ request, url: new URL(request.url), params, context } as never)
     return (result as { init?: { status?: number } } | null)?.init?.status ?? 200
   } catch (thrown) {
     return (thrown as { init?: { status?: number } }).init?.status ?? 500

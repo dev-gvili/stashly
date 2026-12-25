@@ -39,7 +39,7 @@ test.describe('Authenticated navigation', () => {
   // `/recent`); these cover the sidebar links that replaced it.
   for (const [label, path] of [
     ['All', '/all'],
-    ['Images', '/images'],
+    ['Gallery', '/images'],
     ['Favorites', '/favorites'],
     ['Pinned', '/pinned'],
     ['Invitations', '/invitations'],

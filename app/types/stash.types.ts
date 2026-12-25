@@ -522,6 +522,9 @@ export type GalleryImage = {
  */
 export type GalleryPageImage = GalleryImage & {
   name: string
+  category: ItemCategory
+  /** Decides whether a thumbnail can be made for a photo that has none. */
+  mimeType: string | null
   /** File size in bytes, already a number (the column is a BigInt). Named
    * `bytes` because the loader's `size` is the thumbnail stage. */
   bytes: number

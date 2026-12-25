@@ -20,6 +20,7 @@ import { startVinktar, trackRouteView } from '@/.client/vinktar'
 import { requestIdMiddleware } from '@/services/log'
 import { requestTimingMiddleware } from '@/services/middleware/request-timing'
 import { routePattern } from '@/utils/misc'
+import { lostReplyMiddleware } from '@/utils/lost-reply'
 
 export const links: Route.LinksFunction = () => [
   { rel: 'stylesheet', href: styles },
@@ -48,6 +49,10 @@ export const middleware: Route.MiddlewareFunction[] = [
   requestTimingMiddleware,
 ]
 
+// Every request the page sends after its first load. One that gets no reply must
+// not replace the page with an error screen.
+export const clientMiddleware: Route.ClientMiddlewareFunction[] = [lostReplyMiddleware]
+
 // Return the theme from the session storage using the loader
 export async function loader({ request }: Route.LoaderArgs) {
   let colorScheme = await getColorScheme(request)
@@ -56,13 +61,21 @@ export async function loader({ request }: Route.LoaderArgs) {
   const vinktar = {
     key: process.env.VINKTAR_KEY,
     release: process.env.VINKTAR_RELEASE,
+    // Unset, the SDK decides: development on localhost, production elsewhere.
+    environment: process.env.VINKTAR_ENVIRONMENT || undefined,
   }
   return { colorScheme, vinktar }
 }
 
 export function Layout({ children }: { children: React.ReactNode }) {
   let fetcher = useFetcher({ key: 'color-scheme' })
-  let loaderData = fetcher.data ?? useRouteLoaderData<typeof loader>('root')
+  // A lost or refused save has no `colorScheme`; the theme stays as it was.
+  let rootData = useRouteLoaderData<typeof loader>('root')
+  let loaderData = fetcher.data?.colorScheme !== undefined ? fetcher.data : rootData
+  // `App` starts Vinktar too, but isn't drawn when the root's error screen is.
+  React.useEffect(() => {
+    if (rootData?.vinktar) startVinktar(rootData.vinktar)
+  }, [rootData])
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 't' && event.altKey) {

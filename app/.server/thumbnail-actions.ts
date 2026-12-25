@@ -700,14 +700,70 @@ export async function getThumbnailByItemId(
 // ===================================================== //
 
 /**
- * The gallery's media: `userId`'s own personal (non-workspace) image and video files that have a
- * stored thumbnail, newest first, each with its best stored thumbnail signed
- * for reading (`thumbnails[0].url`).
+ * What a gallery lists: `userId`'s own personal (non-workspace) image and
+ * video files, with a stored thumbnail or not (`getGalleryMedia` and
+ * `getGalleryTotals` read the same rows).
  *
  * Scoped to the owner, so it never reads another user's items whatever
  * `where` adds. With `workspaceId` it lists that workspace's media instead:
  * the items the user may read there (their own, or ones a grant gives them),
- * and only while they are a member.
+ * and only while they are a member (`requireMembership`, the callers' check).
+ */
+function galleryWhere(
+  userId: string,
+  where: Prisma.ItemWhereInput,
+  workspaceId?: string
+): Prisma.ItemWhereInput {
+  // One `AND`, never spreads: the URL filters arrive as `{ AND: [...] }`
+  // and `itemAccessWhere` is one too, so spreading the scope after the
+  // filters replaced them (and their default status) wholesale. Each clause
+  // can only narrow, so no URL filter can widen the scope.
+  return {
+    AND: [
+      {
+        type: ItemType.file,
+        category: { in: [ItemCategory.image, ItemCategory.video] },
+        // The gallery never shows trash, whatever `?status=` asks.
+        status: { not: ItemStatus.trashed },
+      },
+      // `buildFiltersFactory` answers `[]` when no filter is set.
+      Array.isArray(where) ? {} : where,
+      workspaceId
+        ? { workspaceId, ...itemAccessWhere(userId, 'read') }
+        : // `workspaceId: null`: a workspace item the user uploaded belongs
+          // to that workspace's gallery, not their personal one.
+          { ownerId: userId, workspaceId: null },
+    ],
+  }
+}
+
+/**
+ * How many files the gallery's list holds in all and their bytes, however few
+ * one page shows.
+ *
+ * @throws `FORBIDDEN` (403) when `workspaceId` is given and the user is not a member.
+ *
+ * @example
+ * const { count, bytes } = await getGalleryTotals(session.user.id, filters)
+ */
+export async function getGalleryTotals(
+  userId: string,
+  where: Prisma.ItemWhereInput,
+  workspaceId?: string
+) {
+  if (workspaceId) await requireMembership(userId, workspaceId)
+  const { _count, _sum } = await prisma.item.aggregate({
+    where: galleryWhere(userId, where, workspaceId),
+    _count: true,
+    _sum: { size: true },
+  })
+  return { count: _count, bytes: Number(_sum.size ?? 0) }
+}
+
+/**
+ * The gallery's files (`galleryWhere`), newest first, each with its best
+ * stored thumbnail signed for reading (`thumbnails[0].url`), or none while no
+ * thumbnail is saved: the tile makes it when it comes on screen.
  *
  * @param userId - The signed-in user.
  * @param where - Extra filters from the URL (`buildItemFilters`), ANDed in.
@@ -729,38 +785,20 @@ export async function getGalleryMedia(
 ) {
   if (workspaceId) await requireMembership(userId, workspaceId)
   const items = await prisma.item.findMany({
-    // One `AND`, never spreads: the URL filters arrive as `{ AND: [...] }`
-    // and `itemAccessWhere` is one too, so spreading the scope after the
-    // filters replaced them (and their default status) wholesale. Each clause
-    // can only narrow, so no URL filter can widen the scope.
-    where: {
-      AND: [
-        {
-          type: ItemType.file,
-          category: { in: [ItemCategory.image, ItemCategory.video] },
-          thumbnails: { some: { bucket: { not: null } } },
-          // The gallery never shows trash, whatever `?status=` asks.
-          status: { not: ItemStatus.trashed },
-        },
-        // `buildFiltersFactory` answers `[]` when no filter is set.
-        Array.isArray(where) ? {} : where,
-        workspaceId
-          ? { workspaceId, ...itemAccessWhere(userId, 'read') }
-          : // `workspaceId: null`: a workspace item the user uploaded belongs
-            // to that workspace's gallery, not their personal one.
-            { ownerId: userId, workspaceId: null },
-      ],
-    },
+    where: galleryWhere(userId, where, workspaceId),
     take,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: {
       id: true,
       name: true,
       type: true,
+      category: true,
       parentId: true,
       size: true,
       createdAt: true,
       parent: { select: { name: true } },
+      // Its type only: the storage key stays on the server.
+      file: { select: { mimeType: true } },
       // Only the viewer's own pin, at most one row: enough for the tile's
       // pinned state without sending everyone's pins.
       pins: { where: { pinnedById: userId }, select: { id: true }, take: 1 },

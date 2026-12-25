@@ -7,6 +7,7 @@ vi.mock('@/services/auth', () => ({ auth: { api: { getSession: vi.fn() } } }))
 import { auth } from '@/services/auth'
 import { authMiddleware } from '@/services/middleware/auth'
 import { sessionContext } from '@/services/middleware/context'
+import { scope } from '@/services/vinktar'
 
 /**
  * The session is served from a 5-minute cookie cache. A server-side
@@ -39,6 +40,14 @@ describe('authMiddleware', () => {
     const response = (await result) as Response
     expect(context.get(sessionContext)).toEqual({ user: { id: 'usr_1' } })
     expect(response.headers.getSetCookie()).toEqual([REFRESHED])
+  })
+
+  it('names the user on every error of the request', async () => {
+    const setUser = vi.spyOn(scope(), 'setUser')
+    lookupReturns({ user: { id: 'usr_1' } })
+    await run().result
+    expect(setUser).toHaveBeenCalledWith('usr_1')
+    setUser.mockRestore()
   })
 
   it('adds no cookie while the cache is still fresh', async () => {

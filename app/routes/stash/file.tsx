@@ -1,5 +1,6 @@
 // Loaded only when this stage renders (React 19 hoists & dedupes the link to
 import { isSearchIndexSubmission } from '@/utils/revalidation'
+import { isReloadingAfterLostReply } from '@/utils/lost-reply'
 // <head> via `precedence`), so the ligature font never ships on non-markdown
 // pages. Code blocks use 'JetBrains Mono Variable' — see `.markdown-stage code`.
 import { searchActivities } from '@/services/activity-actions'
@@ -60,7 +61,8 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
   // loader signs the media URL afresh each run, so `<video>`/`<audio>` got a
   // new `src` every few seconds and aborted playback before it could start
   // (HAR: 15 media requests, 13 distinct signed URLs, 14 loader runs in 66 s).
-  if (!formMethod && currentUrl.href === nextUrl.href) return false
+  // The reload after a lost reply does want this page's data.
+  if (!formMethod && currentUrl.href === nextUrl.href) return isReloadingAfterLostReply()
 
   if (
     formAction &&

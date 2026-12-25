@@ -59,14 +59,19 @@ const uploadMachine = setup({
   actions: {
     updateConfig: enqueueActions(({ enqueue, context, event }) => {
       assertEvent(event, 'upload.config')
-      let parsedConfig = config.parse({
+      // Never throw here: this machine is mounted on every page, and an error
+      // stops the actor and crashes every component reading it. An account
+      // with a field missing leaves uploads off (`useUpload` adds nothing
+      // without a configured user); the layout tells the person.
+      let parsedConfig = config.safeParse({
         ...event.config,
         user: event.config.user,
       })
+      if (!parsedConfig.success) return
       enqueue.assign({
         config: {
           ...context.config,
-          ...parsedConfig,
+          ...parsedConfig.data,
         },
       })
     }),

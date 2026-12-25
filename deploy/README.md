@@ -85,7 +85,15 @@ First time, all doable from a phone:
    | `STRIPE_SECRET_KEY` | A **test** key (`sk_test_…`), never the live one |
    | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From the OAuth app in step 3 |
 
-5. **Deploy.** Run the workflow again without `setup`, or push to a pull request.
+5. **Error reports.** Two keys from the Vinktar project. Without them the preview
+   deploys as usual, and the workflow run says what is missing.
+
+   | Key | Where | Value |
+   | --- | --- | --- |
+   | `VINKTAR_KEY` | Secret on the Fly app | The project's write key (`vnk_pk_…`). Without it nothing that breaks is recorded. Reports are filed under the environment `staging` (`fly.preview.toml`) |
+   | `VINKTAR_CLI_KEY` | GitHub repository secret, beside `FLY_API_TOKEN` | A key with the "cli" scope (`vnk_sk_…`). It uploads the source maps during the build, so a stack trace names our files instead of minified ones |
+
+6. **Deploy.** Run the workflow again without `setup`, or push to a pull request.
 
 Only GitHub sign-in works there. Anyone with the address and a GitHub account can
 sign up, as in production. The database keeps every migration it was given, so a

@@ -1,4 +1,4 @@
-import { isRouteErrorResponse, useNavigate, useRouteError } from 'react-router'
+import { isRouteErrorResponse, useNavigate, useRevalidator, useRouteError } from 'react-router'
 import type { Route } from '../+types/root'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, AlertDescription, AlertTitle } from './ui/alert'
@@ -7,6 +7,7 @@ import { Button } from './ui/button'
 import { ScrollArea } from './ui/scroll-area'
 import { CopyFillIcon, ExpandCollapsedIcon, HomeFillIcon, RefreshIcon } from './icons'
 import { isStashlyError } from '@/utils/api.errors'
+import { isLostReply, reloadAfterLostReply, untilReachable } from '@/utils/lost-reply'
 
 export function ErrorBoundary({
   error,
@@ -19,13 +20,29 @@ export function ErrorBoundary({
   useEffect(() => {
     titleRef.current?.focus()
   }, [])
+  // The page never arrived. Loads it once the server answers again.
+  const lost = isLostReply(error)
+  const { revalidate } = useRevalidator()
+  useEffect(() => {
+    if (!lost) return
+    let left = false
+    untilReachable().then(() => {
+      if (!left) reloadAfterLostReply(revalidate)
+    })
+    return () => {
+      left = true
+    }
+  }, [lost, error])
   let message = 'Error!'
   let details = 'An unexpected error occurred.'
   let stack: string | undefined
   let status: number | undefined
 
   console.error('ErrorBoundary caught an error:', error)
-  if (isRouteErrorResponse(error)) {
+  if (lost) {
+    message = 'No connection'
+    details = "Couldn't reach Stashly. Trying again…"
+  } else if (isRouteErrorResponse(error)) {
     message = error.status === 404 ? '404' : 'Error'
     status = error.status
     details = 

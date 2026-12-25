@@ -1,5 +1,6 @@
 import './env'
 import { getClient, init } from '@vinktarhq/node'
+import { withoutValuesInReport } from './error-privacy'
 
 /**
  * Vinktar (product analytics and error tracking) for the server.
@@ -16,7 +17,11 @@ import { getClient, init } from '@vinktarhq/node'
  * edits, and the SDK refuses a second `init()` with a warning.
  */
 if (!getClient()) {
-  init({ enabled: process.env.NODE_ENV !== 'test', captureErrors: true })
+  init({
+    enabled: process.env.NODE_ENV !== 'test',
+    captureErrors: true,
+    beforeSend: withoutValuesInReport,
+  })
 }
 
 export {

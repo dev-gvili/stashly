@@ -127,6 +127,7 @@ jobs:
           for name in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET; do
             grep -qx "$name" <<<"$names" || echo "::notice title=Sign-in won't work::$name is missing on $APP."
           done
+          grep -qx VINKTAR_KEY <<<"$names" || echo "::warning title=The preview reports no errors::VINKTAR_KEY is missing on $APP, so nothing that breaks there is recorded. See deploy/README.md, Preview app."
           echo "ok=true" >> "$GITHUB_OUTPUT"
 
   deploy:
@@ -142,4 +143,18 @@ jobs:
       - uses: actions/checkout@v7
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
       # --ha=false: one machine, not Fly's default pair.
-      - run: flyctl deploy --config fly.preview.toml --remote-only --ha=false
+      #
+      # The release has to be the same in the build, the server and the uploaded
+      # source maps, or a report can't be matched to its deploy.
+      - name: Deploy
+        env:
+          VINKTAR_CLI_KEY: ${{ secrets.VINKTAR_CLI_KEY }}
+          RELEASE: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          args=(--config fly.preview.toml --remote-only --ha=false --env "VINKTAR_RELEASE=$RELEASE" --build-arg "VINKTAR_RELEASE=$RELEASE")
+          if [ -z "$VINKTAR_CLI_KEY" ]; then
+            echo "::notice title=Error reports won't name our code::The repository secret VINKTAR_CLI_KEY is missing, so browser stack traces from $APP stay minified."
+          else
+            args+=(--build-arg VINKTAR_SOURCE_MAPS=on --build-secret "VINKTAR_CLI_KEY=$VINKTAR_CLI_KEY")
+          fi
+          flyctl deploy "${args[@]}"

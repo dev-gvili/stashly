@@ -82,14 +82,14 @@ export function SiblingNav({
   // if (index < 0 || total < 2) return null
 
   return (
-    <ButtonGroup className="absolute top-4 left-1/2 z-40 -translate-x-1/2 rounded-md bg-card 
+    <ButtonGroup className="absolute top-4 left-1/2 z-30 -translate-x-1/2 rounded-md bg-card pointer-coarse:top-2
      border-none!" >
       <Button
         size="icon-sm"
         onClick={() => goTo(prevHref)}
         disabled={!prevHref}
         aria-label="Previous"
-        className="border-none bg-card text-current"
+        className="border-none bg-card text-current pointer-coarse:size-11"
       >
         <DropdownIcon className="rotate-90" />
       </Button>
@@ -102,7 +102,7 @@ export function SiblingNav({
         onClick={() => goTo(nextHref)}
         disabled={!nextHref}
         aria-label="Next"
-        className="border-none bg-card text-current"
+        className="border-none bg-card text-current pointer-coarse:size-11"
       >
         <DropdownIcon className="-rotate-90" />
       </Button>

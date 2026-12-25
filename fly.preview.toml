@@ -10,6 +10,9 @@ primary_region = "iad" # same region as stashly-postgres
 
 # Migrations as in fly.toml, then the free plan a new database lacks.
 [deploy]
+  # The new version starts and passes its health check before the old one stops.
+  # Two machines run for that moment: 2 x DATABASE_POOL_MAX is within the 15.
+  strategy = "bluegreen"
   release_command = "sh -c 'node_modules/.bin/prisma migrate deploy && node_modules/.bin/prisma db execute --file prisma/seedData/preview-plan.sql'"
 
 [env]

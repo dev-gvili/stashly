@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useRouteLoaderData } from 'react-router'
+import { useFetcher, useRouteLoaderData } from 'react-router'
 import { RecentFillIcon, ZoomInFillIcon, ZoomOutFillIcon } from '@/components/icons'
 import {
   StashPageToolbar,
@@ -12,6 +12,7 @@ import { useGalleryPrefs } from '@/hooks/useGalleryPrefs'
 import { useSelection } from '@/hooks/useSelection'
 import type { GalleryPageImage } from '@/types/stash.types'
 import { formatSize } from '@/utils/formaters'
+import { GALLERY_SEARCH_FETCHER } from '@/utils/gallery-images'
 import { cn } from '@/utils/styles'
 
 /** The Images page's selection actions, in order. */
@@ -33,15 +34,21 @@ export function GalleryHeaderTools({ className }: { className?: string }) {
   const data = useRouteLoaderData('stash-images') as
     | { data?: GalleryPageImage[] }
     | undefined
+  // Photos a search found beyond the loaded ones can be selected too.
+  const found = useFetcher<{ images: GalleryPageImage[] }>({ key: GALLERY_SEARCH_FETCHER })
   const items = useMemo(
     () =>
-      (data?.data ?? []).map((img) => ({
+      [
+        ...new Map(
+          [...(found.data?.images ?? []), ...(data?.data ?? [])].map((img) => [img.id, img])
+        ).values(),
+      ].map((img) => ({
         id: img.id,
         name: img.name,
         type: 'file' as const,
         size: img.bytes,
       })),
-    [data?.data]
+    [data?.data, found.data]
   )
 
   if (selectedIds.length > 0) {

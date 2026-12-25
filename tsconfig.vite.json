@@ -7,7 +7,12 @@
     "app/**/.client/**/*",
     "database/**/*",
     "server/**/*",
-    "prisma/seedData/**/*"
+    "prisma/seedData/**/*",
+    "scripts/sweep-ci-buckets.ts",
+    "tests/e2e/constants.ts",
+    "tests/e2e/e2e-bucket.ts",
+    "tests/e2e/global-teardown.ts",
+    "tests/e2e/helpers/visual-seed.ts"
   ],
   "compilerOptions": {
     "composite": true,

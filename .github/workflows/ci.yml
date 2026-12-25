@@ -92,7 +92,7 @@ jobs:
   # bucket for the seeded user through `createUserBucket`, which calls Tigris's
   # own bucket-settings API, so an S3 stand-in can't take its place. The keys
   # come from the repository secrets AWS_ACCESS_KEY and AWS_SECRET_KEY; the
-  # global teardown deletes the bucket again. Auth and Stripe are placeholders.
+  # global teardown deletes the bucket again, and `e2e-buckets` checks. Auth and Stripe are placeholders.
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -120,6 +120,9 @@ jobs:
       AWS_REGION: auto
       AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
       AWS_SECRET_KEY: ${{ secrets.AWS_SECRET_KEY }}
+      # Every bucket this job makes starts with this, the server's included, so
+      # it can be told from a user's (`stashly-…`) after the database is gone.
+      BUCKET_PREFIX: stashlyci-r${{ github.run_id }}a${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
 
@@ -218,6 +221,51 @@ jobs:
           else
             echo "**E2E:** no results file (the run stopped before the report)" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  # Deletes the buckets the e2e job left on Tigris, and fails with a count when
+  # one is still there. The teardown normally leaves none, but a cancelled run
+  # never reaches it. GitHub still starts an `always()` job after a cancel and
+  # stops it 5 minutes later. A job of its own: the tests and the server outlive
+  # a cancelled step and could make another bucket, and here they are gone.
+  e2e-buckets:
+    needs: e2e
+    if: always() && needs.e2e.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12.4.1
+
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      # Read only: the other jobs save it.
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Delete this run's test buckets
+        env:
+          AWS_ENDPOINT_URL: https://fly.storage.tigris.dev
+          AWS_REGION: auto
+          AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
+          AWS_SECRET_KEY: ${{ secrets.AWS_SECRET_KEY }}
+          BUCKET_PREFIX: stashlyci-r${{ github.run_id }}a${{ github.run_attempt }}
+        run: pnpm exec tsx scripts/sweep-ci-buckets.ts
 
   # Publishes the e2e report to GitHub Pages and links it from the run summary
   # (owner, 14 Nov; a private Tigris bucket was tried and dropped). A job of its

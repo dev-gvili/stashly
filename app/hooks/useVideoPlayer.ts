@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { loadedMetadata } from '@/utils/video-player'
 
 /**
  * Binds to a real `<video>` element and its wrapping container to drive a fully
@@ -48,6 +49,7 @@ export function useVideoPlayer(
   const [playing, setPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(0)
+  const [size, setSize] = useState({ width: 0, height: 0 })
   const [buffered, setBuffered] = useState(0)
   const [loading, setLoading] = useState(true)
   const [muted, setMuted] = useState(false)
@@ -79,7 +81,10 @@ export function useVideoPlayer(
         )
     }
     const onMeta = () => {
-      setDuration(el.duration || 0)
+      const meta = loadedMetadata(el)
+      if (!meta) return
+      setDuration(meta.duration)
+      setSize({ width: meta.width, height: meta.height })
       setLoading(false)
     }
     const onWaiting = () => setLoading(true)
@@ -97,6 +102,9 @@ export function useVideoPlayer(
     el.addEventListener('canplay', onCanPlay)
     el.addEventListener('playing', onCanPlay)
     el.addEventListener('volumechange', onVol)
+    // The `<video>` came in the server's HTML, so its metadata may already be
+    // here and `loadedmetadata` already gone.
+    onMeta()
     return () => {
       el.removeEventListener('play', onPlay)
       el.removeEventListener('pause', onPause)
@@ -212,6 +220,8 @@ export function useVideoPlayer(
     playing,
     currentTime,
     duration,
+    /** The picture's size as shown; 0 × 0 until the metadata is read. */
+    size,
     buffered,
     loading,
     muted,

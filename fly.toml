@@ -11,6 +11,9 @@ primary_region = "iad" # same region as stashly-postgres and stashly-pgbouncer
 # replaced; a failing migration aborts the deploy. Uses DIRECT_DATABASE_URL
 # (prisma.config.ts): migrations break under PgBouncer's transaction pooling.
 [deploy]
+  # The new version starts and passes its health check before the old one stops,
+  # so a deploy loses no requests.
+  strategy = "bluegreen"
   release_command = "node_modules/.bin/prisma migrate deploy"
 
 [env]

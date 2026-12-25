@@ -121,6 +121,19 @@ describe('requestIdMiddleware', () => {
     expect(tags.request_id).toBe('fly-01')
   })
 
+  it('names the route on every error of the request, and the request on its answer', async () => {
+    const headers = { 'fly-request-id': 'fly-01' }
+    const run = (response: Response) =>
+      requestIdMiddleware(
+        { request: new Request('http://x/', { headers }), pattern: ':me/stash' } as never,
+        (async () => response) as never
+      ) as Promise<Response>
+    expect((await run(new Response('ok'))).headers.get('x-request-id')).toBe('fly-01')
+    expect(tags.route_pattern).toBe(':me/stash')
+    const redirected = await run(Response.redirect('http://x/a'))
+    expect([redirected.status, redirected.headers.get('x-request-id')]).toEqual([302, 'fly-01'])
+  })
+
   it('makes one up otherwise', async () => {
     await requestIdMiddleware(
       { request: new Request('http://x/') } as never,

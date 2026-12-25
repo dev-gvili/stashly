@@ -34,7 +34,12 @@ RUN pnpm build
 #   fly deploy --build-secret VINKTAR_CLI_KEY=vnk_sk_… \
 #     --build-arg VINKTAR_RELEASE=$(git rev-parse HEAD) \
 #     --env VINKTAR_RELEASE=$(git rev-parse HEAD)
+# A build secret is not part of the layer cache key, so a key added after this
+# commit was built would reuse the skipped upload. VINKTAR_SOURCE_MAPS=on is what
+# tells the cache that there is a key now.
+#     --build-arg VINKTAR_SOURCE_MAPS=on
 ARG VINKTAR_RELEASE
+ARG VINKTAR_SOURCE_MAPS=off
 RUN --mount=type=secret,id=VINKTAR_CLI_KEY \
   if [ -s /run/secrets/VINKTAR_CLI_KEY ] && [ -n "$VINKTAR_RELEASE" ]; then \
     VINKTAR_CLI_KEY="$(cat /run/secrets/VINKTAR_CLI_KEY)" \

@@ -36,6 +36,9 @@ export function useScrollRestoration(
     const el = getScrollElement()
     if (!el) return
     const onScroll = () => positions.set(key, el.scrollTop)
+    // A `replace` navigation (Load More, a layout change) gives the same list a
+    // new key without a scroll: record where it stands, or Back starts at the top.
+    if (!positions.has(key)) onScroll()
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
   }, [key, getScrollElement])
