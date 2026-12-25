@@ -10,6 +10,7 @@ import { sidebarCookie } from '@/services/sidebar'
 import { findStoragePlanOrDefault } from '@/services/storagePlan-actions'
 import { Confirm } from '@/components/confirm-renderer'
 import { DegradedNotice } from '@/components/core-components/degraded-notice'
+import { ConnectionNotice } from '@/components/core-components/connection-notice'
 import { UploadsOffNotice } from '@/components/core-components/uploads-off-notice'
 import { Upload } from '@/components/upload'
 import { UploadActorContext } from '@/machines/upload/upload.context'
@@ -121,6 +122,7 @@ export default function StashlyLayout({ loaderData }: Route.ComponentProps) {
               that used to do this was retired for the header's New panel. */}
           <Upload user={user} hidden />
           <UploadThumbnailRunner />
+          <ConnectionNotice />
           <Confirm />
         </AppContent>
       </SidebarProvider>
