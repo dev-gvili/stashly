@@ -1,8 +1,8 @@
 # Sharing & Invitations
 
-This document covers the two mechanisms by which users can grant others access to their items: **Share Links** (URL-based, anonymous or scoped) and **Invitations** (email-based, direct access grants).
+This document covers the two mechanisms by which users can grant others access to their items: **Share Links** (URL-based, anonymous or scoped) and **Invitations** (addressed to an email, direct access grants).
 
-> **Status.** Share links can be created, changed and revoked, but **no route serves a link's URL**: nothing calls `findShareLinkByUrl` / `findActiveShareLink`, and `app/routes.ts` has no `/s/:linkId` route. The link flows below describe what a link records, not access anyone can use yet. A link password is stored as given in `ShareLink.password`. Invitations work end to end.
+> **Status.** Share links can be created, changed and revoked, but **no route serves a link's URL**: nothing calls `findShareLinkByUrl` / `findActiveShareLink`, and `app/routes.ts` has no `/s/:linkId` route. The link flows below describe what a link records, not access anyone can use yet. A link password is stored as given in `ShareLink.password`. Invitations work end to end inside the app; **no email is sent**, so the recipient finds the invitation in their notifications or at `/:me/stash/invitations` (nothing imports `app/.server/email.ts`).
 
 ---
 
@@ -96,7 +96,7 @@ type ShareLinkOptions = {
 | `expire_link`              | `expireShareLink(actorId, linkId, expiresAt)`           | Sets a future expiry                                                                                    |
 | `remove_link_expiry`       | `updateShareLinkSettings(actorId, linkId, { expiresAt: null })` | Removes the expiry                                                                                      |
 | `update_link_downloadable` | `updateShareLinkSettings(...)`                          | Toggles download permission                                                                             |
-| `update_link_password`     | `updateShareLinkSettings(...)`                          | Sets, changes, or clears the link password (omit `password` to clear)                                   |
+| `update_link_password`     | `updateShareLinkSettings(...)`                          | Sets or changes the link password. Nothing clears it: an omitted `password` leaves it as it is           |
 
 ### Revoking Links
 
@@ -138,8 +138,9 @@ Owner
   │
   ├─ Owner adds specific users to the permission:
   │    addUserToShareLink(linkId, userId)
-  │         → Permission.users.connect(userId)
-  │    ⚠ Server-side helper only — no `/api/shares` intent exposes it yet.
+  │         → meant to connect the user to the link's Permission
+  │    ⚠ Nothing calls it, and it would fail as written: it passes
+  │      `updatePermission` no permission id.
   │      The share dialog grants per-user access through
   │      POST /api/permissions { intent: 'grant_permission', userId, itemId, role }
   │      instead.
@@ -326,7 +327,8 @@ Recipient
   │
   └─ Permission record remains in DB with users: []
        → never grants access (no user connected)
-       → sender sees status: 'rejected' in InviteDialog sent tab
+       → sender sees status: 'rejected' in the Sent tab of the
+         invitations page
 ```
 
 #### Flow K — Item invitation: sender cancels all
@@ -336,8 +338,7 @@ Sender
   │
   ├─ POST /api/invitations { intent: 'cancel_invitation', invitationId }
   │         → verifies senderId matches
-  │         → for each pending recipient:
-  │              $transaction:
+  │         → one $transaction, for every pending recipient:
   ���                ├─ permission.update({ deletedAt: now() })  ← soft-delete
   │                └─ recipient.update({ status: 'canceled' })
   │
@@ -555,7 +556,7 @@ Returns all share links for an item with their permission details.
 **Response:**
 
 ```json
-{ "links": [ ShareLink & { permission: Permission & { users: User[] } } ] }
+{ "links": [ ShareLink & { permission: (Permission & { users: User[] })[] } ] }
 ```
 
 ---
@@ -573,7 +574,7 @@ Returns all share links for an item with their permission details.
 | `expire_link`              | `linkId`, `expiresAt`    |                                         |
 | `remove_link_expiry`       | `linkId`                 |                                         |
 | `update_link_downloadable` | `linkId`, `downloadable` |                                         |
-| `update_link_password`     | `linkId`                 | `password` (omit to clear)              |
+| `update_link_password`     | `linkId`                 | `password` (omitted: no change)         |
 | `revoke_link`              | `linkId`                 |                                         |
 | `revoke_all_links`         | `itemId`                 |                                         |
 
@@ -581,7 +582,7 @@ Returns all share links for an item with their permission details.
 
 ### `GET /api/invitations?type=sent|received[&itemId=<id>]`
 
-Returns invitations with nested `recipients[]`. `type` defaults to `received` — every invitation with a recipient matching the user's email whose status is not `canceled`, so the view can show resolved (accepted/rejected) history and offer undo, not just pending ones. `itemId` overrides `type` and returns all invitations for that item regardless of status.
+Returns invitations with nested `recipients[]`. `type` defaults to `received` — every invitation with a recipient matching the user's email whose status is not `canceled`, so the view can show resolved (accepted/rejected) history and offer undo, not just pending ones. `itemId` overrides `type` and returns all invitations for that item regardless of status; it needs the item's owner or a live `write` permission.
 
 Every finder returns the **enriched** `InvitationWithDetails` shape, not the raw row: the sender's `title`, the invitation `message`, single-item meta (`mimeType` / `fileCount` / `thumbnailUrl`), workspace roll-ups (`size` / `fileCount` / `memberCount`), and a `previews[]` array of thumbnail-backed children that render through the standard `ItemCard`.
 

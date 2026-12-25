@@ -5,7 +5,7 @@ description: Stashly search — the hybrid sparse/dense ranking in search-action
 
 # Stashly Search
 
-Hybrid retrieval: a sparse (trigram/substring) ranker and a dense (pgvector) ranker are fused with **Reciprocal Rank Fusion**. Server logic is `app/.server/search-actions.ts` (~1300 lines, the single owner); routes are `app/routes/api/search.ts` (query) and `app/routes/api/items.ts` (index writes); the view is `app/routes/stash/search.tsx` → `app/components/views/search-view.tsx`.
+Hybrid retrieval: a sparse (trigram/substring) ranker and a dense (pgvector) ranker are fused with **Reciprocal Rank Fusion**. Server logic is `app/.server/search-actions.ts` (~2,400 lines, the single owner); routes are `app/routes/api/search.ts` (query) and `app/routes/api/items.ts` (index writes); the view is `app/routes/stash/search.tsx` → `app/components/views/search-view.tsx`.
 
 Long-form background lives in `docs/search.md` and `docs/semantic-search.md` — read those before changing ranking behaviour.
 
@@ -15,10 +15,12 @@ Embedding happens **in the browser** on WebGPU, and the first query of a session
 
 | Pass | Request | Needs a model? |
 |------|---------|----------------|
-| 1 — keyword | `GET /api/search/:type` | No. Paints immediately. |
-| 2 — semantic | embed query → `POST` the vector to the same route | Yes. Replaces the list with the fused ranking. |
+| 1 — keyword | `GET /api/search/:type` | No. |
+| 2 — semantic | embed query → `POST` the vector to the same route | Yes. Returns the fused ranking. |
 
-Pass 2 is **best-effort**: no WebGPU, a model that won't load, a failed request, or a 45s timeout all leave pass 1's results on screen and set `degradedReason` so the view can say *why* it stayed keyword-only. Never make a semantic failure blank the results. Debounce is 250 ms.
+In meaning mode (the default) both passes start together and the page shows skeletons until the fused ranking arrives, so it paints once; pass 1's results show only as the fallback. By name only (`?searchMode=fuzzy`) runs pass 1 alone, server-rendered by the route loader.
+
+Pass 2 is **best-effort**: no WebGPU, a model that won't load, a failed request, or a 45s timeout all show pass 1's results instead and set `degradedReason` so the view can say *why* it stayed keyword-only. Never make a semantic failure blank the results. The search field sends its text after 750 ms without typing (`SEND_AFTER_IDLE_MS`, `core-components/search-refine/index.tsx`); `useItemSearch` adds no delay of its own.
 
 The query vector is user input (it round-trips through the browser), so `POST` must reject a malformed one as a 400 — `toVectorLiteral` enforces length and finiteness before it reaches Postgres.
 
@@ -39,8 +41,8 @@ Two tables, both in `prisma/models/search.prisma`:
 
 ## Ranking rules
 
-- **Never fabricate a locator.** `lineNum` is `null` when the stored body has no line structure — `cleanText` collapses whitespace runs, so only the OCR path (which joins pages with `\n\n`) keeps newlines. Returning `1` for everything else is a fabricated value and is explicitly forbidden (see CLAUDE.md → Data Honesty).
-- **Scores are real cosine values**, normalized so the leader is 100. RRF's raw sum has no absolute meaning, so the normalization is the only honest thing it can express: *how this result compares with the best one found*.
+- **Never fabricate a locator.** `lineNum` is `null` when the stored body has no line structure. A PDF's text layer has none (`extractPdfText` collapses whitespace runs); Markdown, text files and OCR text keep their newlines. Returning `1` for everything else is a fabricated value and is explicitly forbidden (see CLAUDE.md → Data Honesty).
+- **A `semantic` result's score is its real cosine**, as a percentage. A `content` result shows its fused rank normalized so the leader is 100: RRF's raw sum has no absolute meaning, so the normalization is the only honest thing it can express: *how this result compares with the best one found*.
 - `SEMANTIC_SIMILARITY_FLOOR = 0.15` is deliberately low — a ~1,500-char chunk against a three-word query scores well below 1.0 even when it quotes the query verbatim. Don't raise it by intuition; raise it with the displayed scores as evidence.
 - `CHUNK_SCAN_DEPTH = 400` is deeper than `RANK_DEPTH = 100` because one long document can occupy many nearest chunks; `DISTINCT ON` collapses them back to items before fusing.
 - `splitQueryTerms` is shared by the sparse ranker and the match-detail query **on purpose**. If they disagree, an item ranks on a word the hit counter never looks for and comes back `hitCount: 0` while sitting in the `content` group.
@@ -57,18 +59,18 @@ The vector-nearest chunk and the chunk containing the typed words are routinely 
 
 ## View
 
-`app/components/views/search-components/` — barrel-exported. `EvidenceCard` is the unit: a result is a claim plus the evidence for it (`MatchBadge`, `ScoreBadge`/`ScoreMeter`, `SnippetBlock`, `HighlightedText`). `MatchGroup` groups by `MatchKind`, `ResultsSummary` heads the list. Pure helpers (`tokenizeQuery`, `highlightSegments`, `toEvidenceSnippet`, `passageLocator`, `scoreBand`) live in `app/utils/search-evidence.ts` and are unit-tested (`app/utils/__tests__/search-evidence.test.ts`) — put new display logic there, not in a component.
+`app/components/views/search-components/` — barrel-exported. `EvidenceCard` is the unit: a result is a claim plus the evidence for it (`ScoreBadge`, `SnippetBlock`, `HighlightedText`); `EvidenceRow` is the same in the list view and `EvidenceInspector` the panel Peek opens. `MatchGroup` groups by `MatchKind`, `ResultsSummary` heads the list. Pure helpers (`tokenizeQuery`, `highlightSegments`, `toEvidenceSnippet`, `passageLinkSearch`, `scoreBand`) live in `app/utils/search-evidence.ts` and are unit-tested (`app/utils/__tests__/search-evidence.test.ts`) — put new display logic there, not in a component.
 
 ## Sound search (Earmark) on the search page
 
 Every search in meaning mode also listens for the query: `useSoundSearch` (`app/hooks/`) turns the words into a 512-d CLAP text vector in the browser (`embedSoundQuery`, WASM, outside the AI queue; Hebrew is translated to English first, a one-time ~367 MB translator download), then posts only the vector to `POST /api/search/items` → `searchSounds` (`app/.server/earmark-actions.ts`). There is no prefix to type. The loader passes `canSearchSounds` (Sound search on **and** at least one `AudioMoment` row exists, so the CLAP model isn't downloaded to search an empty index); a scoped search (`?in=`) passes `false`.
 
 - **No group unless something sounds like the query.** Moments under `EARMARK_MIN_SCORE` (0.28 cosine, `app/utils/earmark.ts`) are dropped server-side, because sound search runs on every query and most queries aren't about sounds. A search for "invoice" therefore looks as it did before Earmark.
-- **Group order is In content → Sounds like → Semantic**: a match on the audio is closer evidence than a passage that only means something near the query. The kinds are `ResultGroupKind = MatchKind | 'sound'`, labelled by `RESULT_GROUP_LABEL` / `RESULT_GROUP_NOTE` in `search-evidence.ts`; a category filter narrows sound matches like text ones.
+- **Group order is Filename → In content → Similar name → Sounds like → Semantic**: a match on the audio is closer evidence than a passage that only means something near the query. The kinds are `ResultGroupKind = MatchKind | 'sound'`, labelled by `RESULT_GROUP_LABEL` / `RESULT_GROUP_NOTE` in `search-evidence.ts`; a category filter narrows sound matches like text ones.
 - **A moment links into the file at that time** with `?t=<seconds>` (`soundLinkSearch`, `TIME_PARAM`). `useLinkedTime` in the audio and video stages seeks once metadata has loaded (a `currentTime` set earlier is dropped), clamps to the duration, and never starts playback.
 - **The tier bar can be wider than a phone.** With the fourth "Sounds like" tab the `SegmentedControl` in `search-filter-bar.tsx` measured ~414px; a non-wrapping child stretches the Radix ScrollArea viewport's `display: table` box, so every card on the page was clipped (table 415px in a 383px viewport, 12 Dec 2026). The bar carries `max-sm:w-full max-sm:contain-inline-size` so it scrolls sideways in its row instead; `max-w-full` alone doesn't help, because a percentage max-width is ignored when the table computes its intrinsic width.
 
-There is no E2E spec for sound search yet (`tests/e2e/earmark/` holds only clip fixtures).
+E2E: `tests/e2e/earmark.spec.ts`, with its clips in `tests/e2e/earmark/`.
 
 ## What has a body to index
 
@@ -84,7 +86,7 @@ by name — the same exclusion has to appear in the re-index candidate SQL, or a
 refused candidate sits at the head of the queue forever.
 
 Images get a body from a fourth producer, outside `extractMediaMetadata`: the
-browser caption model (`caption.machine.ts`, `save_image_caption`). Its text is
+browser caption model (`caption.machine.ts`, or the registry's `caption` feature; `save_image_caption`). Its text is
 generated, so its passages carry the "AI description" section and never pass as
 text quoted from the file.
 
@@ -100,10 +102,10 @@ All through `POST /api/items` intents:
 | `reindex_text` | re-chunks text items (`reindexTextItems`) — markdown through `parseMarkdownMetadata`, everything else raw; the only route for files uploaded before their type was indexable |
 | `reindex_candidates` (GET) | items whose index is thin or missing |
 
-**Every index write needs `write` on the item, checked in the action.** `saveMediaMetadata`, `appendSearchPage` and `setSearchChunkVectors` take the session user first and throw a 403 (tech-debt item 32); vectors are checked once per batch through the chunks' distinct items. The low-level writers they call (`upsertSearchContent`, `upsertSearchChunks`, the facet upserts) are unchecked on purpose, because `reindexTextItems` shares them over the user's own items. A new route must call the checked entry points, never the writers.
+**Every index write needs `write` on the item, checked in the action.** `saveMediaMetadata`, `appendSearchPage`, `saveImageCaption` and `setSearchChunkVectors` take the session user first and throw a 403 (tech-debt item 32); vectors are checked once per batch through the chunks' distinct items. The low-level writers they call (`upsertSearchContent`, `upsertSearchChunks`, the facet upserts) are unchecked on purpose, because `reindexTextItems` shares them over the user's own items. A new route must call the checked entry points, never the writers.
 
-**These two must not trigger revalidation** — see `app/utils/revalidation.ts` and the `isSearchIndexSubmission` predicate. A 15-page OCR submits ~30 times; before the guard each submission re-ran the route loader *and* the thumbnail presign loader. Any new background index-write intent belongs in `SEARCH_INDEX_INTENTS`. An intent that also writes displayable facets (like `save_media_metadata`) does **not** — it must still revalidate.
+**`save_ocr_page`, `save_image_caption` and `save_search_chunk_embeddings` must not trigger revalidation** — see `app/utils/revalidation.ts` and the `isSearchIndexSubmission` predicate. A 15-page OCR submits ~30 times; before the guard each submission re-ran the route loader *and* the thumbnail presign loader. Any new background index-write intent belongs in `SEARCH_INDEX_INTENTS`. An intent that also writes displayable facets (like `save_media_metadata`) does **not** — it must still revalidate.
 
 ## Tests
 
-`app/utils/__tests__/`: `search-query.test.ts`, `search-expansion.test.ts`, `search-evidence.test.ts`, `search-api-output.test.ts`, `markdown-sections.test.ts`. E2E: `tests/e2e/search.spec.ts`. Ranking SQL is `$queryRaw` and invisible to `tsc` — verify it against the dev DB with `npx tsx --env-file=.env <script.ts>`.
+`app/utils/__tests__/`: `search-query.test.ts`, `search-expansion.test.ts`, `search-evidence.test.ts`, `search-api-output.test.ts`, `search-refine.test.ts`, `search-text.test.ts`, `markdown-sections.test.ts`. E2E: `tests/e2e/search.spec.ts`, `search-permalink.spec.ts`, `earmark.spec.ts`. Ranking SQL is `$queryRaw` and invisible to `tsc` — verify it against the dev DB with `npx tsx --env-file=.env <script.ts>`.

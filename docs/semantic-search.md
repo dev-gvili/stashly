@@ -21,8 +21,8 @@ chunking again.
 
 ## Where the text comes from
 
-All in `extractMediaMetadata` (`app/utils/media-metadata.ts`), run by the
-indexing machine for each upload:
+The first three in `extractMediaMetadata` (`app/utils/media-metadata.ts`), run by
+the indexing machine for each upload; the last two by models, after it:
 
 - PDF: the text layer (`pdfText` in the compute worker, `extractPdfText` in
   `app/utils/pdf.ts`, at most 50 pages and 200,000 characters).
@@ -31,13 +31,17 @@ indexing machine for each upload:
   `isIndexableTextFile` (`app/utils/text-files.ts`) accepts the file, capped at
   `MAX_INDEXED_TEXT_CHARS` (512 KB). Lockfiles and minified bundles are left out.
 - PDFs with no text layer: OCR, page by page (below).
+- Images: the caption a browser model writes, when image captions are on in
+  Settings and the image has no description yet (`saveImageCaption`). Its passages
+  carry the section "AI description", so they never pass as text quoted from the
+  file.
 
 A file none of these accept gets no `Search` row and is found by name only.
 
 ## Pipeline
 
 Indexing runs in `app/machines/indexing/` (see its README) for every upload
-once its row exists, whether or not its card is on screen. Three machines:
+once its row exists, whether or not its card is on screen. The steps:
 
 1. **Metadata** (`indexing-item.machine.ts`), two at a time, right after each
    row lands. Extracts the text and posts `save_media_metadata` to
@@ -48,19 +52,23 @@ once its row exists, whether or not its card is on screen. Three machines:
 2. **Vectors** (`embed.machine.ts`). Embeds the chunks in the browser and posts
    them back with `save_search_chunk_embeddings`; `setSearchChunkVectors`
    writes them with raw SQL (Prisma can't write a `vector` column).
-3. **OCR** (`ocr.machine.ts`). When a PDF's text comes back empty.
+3. **OCR**, when a PDF's text comes back empty. It runs as a feature of the
+   registry (`app/ai/registry.ts`, through `feature.machine.ts`); the older
+   `ocr.machine.ts` runs only behind the `stashly:ai-registry` dev switch.
+4. **Image captions** (`caption.machine.ts`), when their switch is on.
 
-Vectors and OCR wait in a deferred lane while any upload is moving bytes
+Vectors, OCR and captions wait in a deferred lane while any upload is moving bytes
 (tech-debt item 53). The server owns chunk text: the client only sends vectors
 back.
 
-`save_ocr_page` and `save_search_chunk_embeddings` are in
+`save_ocr_page`, `save_search_chunk_embeddings` and `save_image_caption` are in
 `SEARCH_INDEX_INTENTS` (`app/utils/revalidation.ts`), so they don't re-run the
 page's loaders. `save_media_metadata` also writes displayed facets and does
 revalidate.
 
 Every index write requires `write` access on the item, checked in
-`saveMediaMetadata`, `appendSearchPage` and `setSearchChunkVectors`.
+`saveMediaMetadata`, `appendSearchPage`, `saveImageCaption` and
+`setSearchChunkVectors`.
 
 ### Chunking
 
@@ -75,15 +83,16 @@ sentence or line break near the window's end. `assignChunkSections` fills
 WebGPU in its own worker (`app/workers/embedding.worker.ts`;
 `embedding.ai.ts` is its client). Every job goes through
 `app/workers/ai-queue.ts`, so only one model uses the GPU at a time. A worker
-that errors or loses its GPU device is ended and the next batch starts a new
-one.
+that errors is ended and the next batch starts a new one. A batch that loses the
+GPU device runs once more; a second loss turns WebGPU off for the tab, and the
+remaining chunks wait for the backfill.
 
 ### OCR
 
-`ocr.machine.ts` runs `streamOcrPdf` (`app/utils/thumbnail-ocr.ts`) on up to
+OCR runs `streamOcrPdf` (`app/utils/thumbnail-ocr.ts`) on up to
 `OCR_MAX_PAGES` (15) pages. Each page is rendered in the compute worker
 (`pdfPageAt`), read by PaddleOCR PP-OCRv6 in `app/workers/paddle-ocr.worker.ts`,
-and read again by GLM-OCR (`app/workers/ocr.ai.ts`) when PaddleOCR's page
+and read again by Tesseract (`app/workers/tesseract-ocr.ai.ts`) when PaddleOCR's page
 confidence is below `PADDLE_FALLBACK_BELOW` (0.89), which is the case for
 Hebrew. Each page is saved with `save_ocr_page` (`appendSearchPage`), and its
 chunks go on to the vector machine. The engines are described in
@@ -95,7 +104,9 @@ measurements are in tech-debt item 54.
 A tab closed before the vectors were posted leaves chunks with a null
 `vector`. `useEmbeddingBackfill` (mounted in the app layout) asks for the
 user's own unembedded chunks (`GET /api/items?intent=pending_search_embeddings`)
-and embeds them on a later visit, one tab at a time. Files of a type that only
+and embeds them on a later visit, one tab at a time. Scanned PDFs and images that
+never got their text are picked up by the idle AI backfill
+([ai-pipeline.md](ai-pipeline.md)). Files of a type that only
 became indexable after they were uploaded are found by
 `intent=reindex_candidates` and re-indexed with `reindex_text`
 (`reindexTextItems`).
@@ -112,7 +123,7 @@ became indexable after they were uploaded are found by
 | `RANK_DEPTH` | `app/utils/search-query.ts` | 100 |
 | `RRF_K` | `app/utils/search-query.ts` | 60 |
 | `SEMANTIC_MIN_LENGTH` | `app/utils/search-query.ts` | 4 |
-| `DEBOUNCE_MS` | `app/hooks/useItemSearch.ts` | 250 |
+| `SEND_AFTER_IDLE_MS` | `app/components/core-components/search-refine/index.tsx` | 750 |
 | `SEMANTIC_TIMEOUT_MS` | `app/hooks/useItemSearch.ts` | 45,000 |
 | `MAX_INDEXED_TEXT_CHARS` | `app/utils/text-files.ts` | 512 KB |
 | `extractPdfText` `maxPages` / `maxChars` | `app/utils/pdf.ts` | 50 / 200,000 |
@@ -120,8 +131,7 @@ became indexable after they were uploaded are found by
 | `PADDLE_MAX_PIXELS` | `app/workers/paddle-ocr.ai.ts` | 2,000,000 |
 | `PADDLE_FALLBACK_BELOW` | `app/workers/paddle-ocr.ai.ts` | 0.89 |
 | `REC_BATCH_SIZE` | `app/utils/paddle-ocr.ts` | 8 |
-| `OCR_MAX_PIXELS` | `app/workers/ocr.ai.ts` | 14·14·4·1280 |
-| `MAX_NEW_TOKENS` (GLM-OCR) | `app/workers/ocr.ai.ts` | 768 |
+| `OCR_DEFAULT_MAX_PIXELS` (Florence-2, or Tesseract alone) | `app/utils/ocr-engine.ts` | 14·14·4·1280 |
 
 The vector size (768) is tied to the model and to the `vector(768)` columns;
 changing the model needs a migration.

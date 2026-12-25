@@ -1,5 +1,7 @@
 # Earmark model test (phase 0), 11 Dec 2026
 
+> **Record of 11 Dec 2026.** Earmark shipped on 12 Dec with CLAP A and the tc-big Hebrew translator. Its vectors are stored as `vector(512)`, so the `halfvec` question under "Not settled here" no longer applies. How it works now: the `stashly-ai-inference` skill, under Earmark.
+
 Which model finds sounds from a typed description, in English and Hebrew, on the owner's desktop. Measured with the dev-only page `/dev/earmark-bench` (branch `earmark`, removed after the pick). The raw exports, the scoring script and every check are in the evidence folder (`.claude/evidence/earmark/phase0/`, git-ignored; a copy is in the project files at `earmark/evidence/phase0/`).
 
 - **Machine:** Windows, Edge 158, NVIDIA GTX 1650 (WebGPU adapter "nvidia · turing", `shader-f16`).

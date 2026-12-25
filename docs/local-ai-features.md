@@ -6,6 +6,18 @@ The best path is to build 12 features in three tiers. Four quick wins come first
 
 A second pass (12 Dec 2026) adds eight more on the same platform: three Advanced (**Chronicle, Rosetta, Duplicate Radar**), three Complex (**Watchtower, Vault Script, Sentinel**) and a new Moonshot tier (**Foundry, Swarm**). They also appear on the roadmap page in the app (`/:me/stash/ai/roadmap`), which reads the same catalogue (`app/ai/roadmap/features.ts`).
 
+> **What exists, checked 25 Dec 2026.** This file is a plan. Only the parts listed here are in the code:
+>
+> - **Foundations:** built, with the differences noted in that section.
+> - **1 Tripwire:** built for text. Faces, the `sensitivity` facet and Blackout's redaction are not.
+> - **2 Echo:** built, with sentence highlighting instead of word highlighting.
+> - **3 Earmark:** built.
+> - **4 Parallax:** part built. The depth map, the 2.5D effect in the viewer and the gallery's sway exist. The focus-pull slider, the subject cutout and depth-guided crops do not.
+> - **15 Duplicate Radar:** only an ordinary page for exact copies exists (`/:me/stash/storage/duplicates`: same name and size, then a hash comparison). Nothing perceptual or semantic.
+> - **5–14 and 16–20:** ideas only, no code.
+>
+> Two things the ideas call "existing" are not: speech transcription (Whisper) and the text model run only on the `/:me/stash/demo` page and save nothing, and GLM-OCR was removed on 2 Dec 2026 (OCR text now comes from PaddleOCR and Tesseract). The pictures are prototypes drawn before anything was built; the shipped screens look different.
+
 ## TL;DR
 
 - **The moat is privacy, not compute cost.** Cloud embeddings are cheap ($0.02 per 1M tokens for OpenAI `text-embedding-3-small`) [1]. Cloud transcription ($0.006/min) [2] and structured document extraction ($30 per 1,000 pages on Google Form Parser) [3] are not. What a cloud provider can't offer at any price is "the AI never saw your ID card, payslip or family video." Every idea below leans on that.
@@ -26,7 +38,7 @@ A second pass (12 Dec 2026) adds eight more on the same platform: three Advanced
 |---|---|---|---|---|---|---|
 | 1 | Tripwire: pre-share leak gate | Easy | 3–4 d | Shipped: GLiNER PII Edge + exact detectors | ~610 MB (measured) | ~185 MB (WebGPU) or ~49 MB (WASM) |
 | 2 | Echo: listen to any doc, render once | Easy | 3–5 d | Shipped: BlueV3 + RenikudPlus + eSpeak NG | ~570 MB (measured) | 388 MB (+312 MB once for Hebrew) |
-| 3 | Earmark: search sounds, not words | Easy | 4–5 d | CLAP HTSAT-unfused | ~500 MB | ~160 MB (q8) |
+| 3 | Earmark: search sounds, not words | Easy | 4–5 d | Shipped: CLAP HTSAT-unfused + OPUS-MT for Hebrew queries | 77 MB of GPU buffers (measured) | ~187 MB (+~367 MB once for Hebrew queries) |
 | 4 | Parallax: living, depth-aware photos | Easy | 3–4 d | Shipped: Depth Anything V3 Mono Large | ~680 MB (measured) | 352 MB |
 | 5 | One Space: one index for every modality | Advanced | 2–3 wk | EmbeddingGemma 2 (text+vision+audio) | ~0.7–1 GB | ~175–473 MB |
 | 6 | Who Said What: library-wide voiceprints | Advanced | 2 wk | pyannote-seg-3.0 + WeSpeaker | <300 MB | ~34 MB |
@@ -64,7 +76,7 @@ Dependencies: 5 → 9, 11, 12, 15, 16, 17, 18, 19, 20 · 6 → 11, 14, 17 · 1 �
 > **Built on 8 Dec 2026.** The text below is the original proposal; the `stashly-ai-inference` skill describes what exists. Decided differently:
 >
 > - Models are in Cache Storage, not OPFS. Their SHA-256 is checked before they are stored.
-> - The browser doesn't report graphics memory, so the person chooses it (default 4 GB).
+> - The browser doesn't report graphics memory, so the person chooses it (default 4 GB). An integrated GPU shares system memory, so there the default is a quarter of the device's memory, up to the same 3,000 MB budget.
 > - `DerivedArtifact` has no file version, device tier or result JSON.
 > - No COOP/COEP headers, so WASM stays single-threaded.
 > - No "use larger model" switch. OCR was the one candidate: the medium models gave 98.2% word precision against 97.8%, took about three times as long and are 139 MB instead of 31 MB.
@@ -157,7 +169,7 @@ const findings = await gliner.inference({ texts: chunks, entities: ['person','id
 
 **Cost.** Host: about 0.5 MB per minute of Opus at 64 kbps, roughly 0.2 MB per page (estimate), in the user's own Tigris bucket. User: 88–310 MB once; GPU time is a fraction of real time (measure on the 1650). Dev: 3–5 days. Licence: Apache-2.0.
 
-**Implementation.** Feature `echo` with triggers `['on-demand']` and low priority (it can run for minutes). Text comes from the existing OCR and Markdown extraction. Split it into sentences, synthesise, and stream chunks into WebCodecs `AudioEncoder` (Opus). Alignment: Kokoro's ONNX graph outputs `duration` per token [19], so map phonemes back to words. Fallback: run the existing Whisper word-timestamp pass on the generated audio. Store `Rendition {kind:'narration', s3Key, voice, wordTimings jsonb}`. XState `narrationMachine` covers `idle → synthesising(progress) → encoding → saved`. On T0 devices the button reads "Queue for my desktop".
+**Implementation.** *The original plan. As built, the Listen button runs the feature, and there is no `Rendition` table, `narrationMachine`, word timing or "Queue for my desktop"; see "Shipped instead" above.* Feature `echo` with triggers `['on-demand']` and low priority (it can run for minutes). Text comes from the existing OCR and Markdown extraction. Split it into sentences, synthesise, and stream chunks into WebCodecs `AudioEncoder` (Opus). Alignment: Kokoro's ONNX graph outputs `duration` per token [19], so map phonemes back to words. Fallback: run the existing Whisper word-timestamp pass on the generated audio. Store `Rendition {kind:'narration', s3Key, voice, wordTimings jsonb}`. XState `narrationMachine` covers `idle → synthesising(progress) → encoding → saved`. On T0 devices the button reads "Queue for my desktop".
 
 **UI prototype.**
 
@@ -177,7 +189,7 @@ const findings = await gliner.inference({ texts: chunks, entities: ['person','id
 
 **Category / effort:** Easy · 4–5 days.
 
-**Description.** Whisper already makes speech searchable. Earmark covers the *rest* of the soundtrack. A query like "dog barking", "glass breaking", "applause" or "baby laughing" jumps straight to timestamps in any audio or video file. It is zero-shot, so users can type any sound. Results render as markers on the existing player timeline next to transcript hits.
+**Description.** Earmark covers sound, where a transcript would cover speech (speech is not transcribed for search today). It covers the *rest* of the soundtrack. A query like "dog barking", "glass breaking", "applause" or "baby laughing" jumps straight to timestamps in any audio or video file. It is zero-shot, so users can type any sound. Results render as markers on the existing player timeline next to transcript hits.
 
 **Use case.** A family archivist with 400 hours of home videos types "baby laughing" and gets a reel of 37 moments.
 
@@ -201,7 +213,7 @@ const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-
 
 **Category / effort:** Easy · 3–4 days.
 
-**Description.** Every photo gets a depth map. The gallery hover becomes a subtle 2.5D parallax, and the viewer gains a **focus-pull slider** (synthetic depth of field) and a **one-click subject cutout** exported as a transparent PNG. Depth also improves the existing saliency thumbnail crops by favouring the nearest subject (**not built**: today's crop is described under Implementation). It is the most demo-able feature in the set, and it costs about 34 MB.
+**Description.** Every photo gets a depth map. The gallery hover becomes a subtle 2.5D parallax, and the viewer gains a **focus-pull slider** (synthetic depth of field) and a **one-click subject cutout** exported as a transparent PNG. Depth also improves the existing saliency thumbnail crops by favouring the nearest subject (**not built**, like the slider and the cutout: today's crop is described under Implementation). It is the most demo-able feature in the set, and it costs about 34 MB.
 
 **Use case.** A wedding photographer sends a client gallery where hovering brings the shots to life, then exports transparent cutouts for an album layout without leaving the drive.
 
@@ -214,7 +226,7 @@ const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-
 
 **Cost.** Host: an 8-bit 256-px depth PNG is ~20–40 KB per photo (estimate), so 100k photos is about 3 GB of Tigris storage. User: 34 MB once; tens of ms per image on WebGPU (estimate). Dev: 3–4 days.
 
-**Implementation.** Feature `parallax` with triggers `['upload','backfill','on-demand']`. It reuses the decoded bitmap already on the page, so there is no S3 re-fetch. Store `DerivedArtifact(kind:'depth', s3Key)`. A small WebGL/WebGPU fragment shader displaces the thumbnail by depth × pointer offset, with `prefers-reduced-motion` respected. Depth-guided crops are **not built** (checked 19 Dec 2026): thumbnail stage 3 (`generateSalientCrop`, `app/workers/thumbnail.ai.ts`) never reads the depth map and runs no model. It crops a 512 px square, WebP, centred on the largest face when the browser has a native `FaceDetector` (none on Windows Chrome 158 or Edge 159), otherwise a geometric centre crop; the ViT call is commented out. On T0 devices, WASM is fine at this model size.
+**Implementation.** *As built, only the "Depth map" button runs it, never an upload or the backfill. The map is saved as `depth/{itemId}.png` with a 512 px colour copy, `depth/{itemId}.webp`, which the gallery's sway draws from, and WebGPU is required. The rest of this paragraph is the original plan, except where it says otherwise.* Feature `parallax` with triggers `['upload','backfill','on-demand']`. It reuses the decoded bitmap already on the page, so there is no S3 re-fetch. Store `DerivedArtifact(kind:'depth', s3Key)`. A small WebGL/WebGPU fragment shader displaces the thumbnail by depth × pointer offset, with `prefers-reduced-motion` respected. Depth-guided crops are **not built** (checked 19 Dec 2026): thumbnail stage 3 (`generateSalientCrop`, `app/workers/thumbnail.ai.ts`) never reads the depth map and runs no model. It crops a 512 px square, WebP, centred on the largest face when the browser has a native `FaceDetector` (none on Windows Chrome 158 or Edge 159), otherwise a geometric centre crop; the ViT call is commented out. On T0 devices, WASM is fine at this model size.
 
 **UI prototype.**
 
@@ -258,7 +270,7 @@ const model = await AutoModel.from_pretrained('onnx-community/embeddinggemma-2-O
 
 **Category / effort:** Advanced · ~2 weeks. **Feeds #11.**
 
-**Description.** This adds diarisation on top of the existing Whisper transcripts. The real feature is that **speaker identity persists across files**: name "Speaker 2" as "Dana" once and every past and future recording where Dana speaks is labelled. Users can then search "Dana talking about budget" or filter the audio library by person. Chapters and action items per meeting come from the existing tiny-aya LLM. Diarisation is language-agnostic, so Hebrew meetings work out of the box.
+**Description.** This adds diarisation on top of Whisper transcripts (which don't exist in the app yet, only on the demo page). The real feature is that **speaker identity persists across files**: name "Speaker 2" as "Dana" once and every past and future recording where Dana speaks is labelled. Users can then search "Dana talking about budget" or filter the audio library by person. Chapters and action items per meeting come from a local LLM (tiny-aya was dropped: its licence is non-commercial). Diarisation is language-agnostic, so Hebrew meetings work out of the box.
 
 **Use case.** A small agency owner has 200 recorded client calls and asks: "every call where the client's CFO spoke, newest first, with what he asked for."
 
@@ -291,7 +303,7 @@ const model = await AutoModel.from_pretrained('onnx-community/embeddinggemma-2-O
 
 - `onnx-community/Qwen3.5-0.8B-ONNX` (Apache-2.0, vision-language) as the default, at about 500 MB. Its card reports OCRBench 74.5/79.1 and OmniDocBench1.5 61.0/70.6 [34][35][36].
 - `onnx-community/Qwen3.5-2B-ONNX` (~1.5 GB, OCRBench 84.5/85.4) for T2+ GPUs [34][36].
-- Text-only fallback: `onnx-community/Qwen3-0.6B-ONNX` over the existing GLM-OCR text [37].
+- Text-only fallback: `onnx-community/Qwen3-0.6B-ONNX` over the existing OCR text [37].
 
 **Cost.** Cloud comparison: Google Document AI Form Parser/Custom Extractor is $30 per 1,000 pages, and its specialised invoice/expense parsers are $0.10 per document (up to 10 pages) [38][39]. Here: about 1–3 KB of JSON per document. User: 0.5–1.5 GB once; several seconds per page (estimate; benchmark Qwen3.5 decode speed first). Dev: 2–3 weeks.
 
@@ -316,7 +328,7 @@ type Cell<T> = { value: T; page: number; bbox: [number,number,number,number]; gr
 
 **Use case.** A lawyer gets "v4_final_FINAL.pdf" back from opposing counsel as a scan. Redline shows the moved liability clause, the cap changed from 2M to 1M, and the new governing-law sentence.
 
-**Models.** Reuses existing chunk embeddings and the tiny-aya 3.35B LLM for summaries. Optional: `onnx-community/Qwen3-Reranker-0.6B-ONNX` (q4/q8 on WebGPU, built for Transformers.js v4) [40] to settle ambiguous alignments.
+**Models.** Reuses existing chunk embeddings and a local LLM for summaries (tiny-aya was the first pick; its licence is non-commercial). Optional: `onnx-community/Qwen3-Reranker-0.6B-ONNX` (q4/q8 on WebGPU, built for Transformers.js v4) [40] to settle ambiguous alignments.
 
 **Cost.** Host: one JSON diff per version pair (KBs). User: no new downloads unless the reranker is enabled. Dev: 1.5–2 weeks.
 
@@ -464,7 +476,7 @@ Bleeping a phone number someone read aloud in a voice memo is something no consu
 
 - GLiNER-PII (from #1; `onnx-community/gliner_multi_pii-v1` for Hebrew).
 - Faces: `opencv/face_detection_yunet` (MIT, ~233 KB ONNX, runs on ORT Web WebGPU/WASM) or BlazeFace full-range (~1.1 MB, Apache-2.0) [41][42][43][44].
-- Existing Whisper and GLM-OCR for timings and verification.
+- Whisper (demo page only today) for timings, and the existing OCR for verification.
 
 **Cost.** Host: one redacted rendition per share, which counts against the user's storage quota. User: ~100–400 MB once; video costs real time × detection fps (estimate: sample every 2nd frame and track in between). Dev: 5–8 weeks (WebCodecs muxing is the long pole).
 
@@ -724,7 +736,7 @@ What the host still pays: derived data. At 256-d `halfvec`, One Space is about 0
 
 ## Risks and honest caveats
 
-- **Licences.** Use only: Apache-2.0 (EmbeddingGemma 2, SigLIP 2, Qwen3/3.5, Depth Anything V3 Mono, MODNet, Swin2SR, GLiNER PII edge and multi PII, RenikudPlus, BlazeFace, SFace, AuraFace `glintr100`), MIT (BlueV3 with its BigScience OpenRAIL-M vocoder, pyannote-seg-3.0, YuNet), GPL-3.0 (eSpeak NG, through `phonemizer`), and CC BY 4.0 with attribution (WeSpeaker; the LibriTTS-R voices of BlueV3). Avoid: jina-clip-v2 (CC BY-NC 4.0), RMBG-1.4 (non-commercial), InsightFace packs (non-commercial), EdgeFace (CC BY-NC-SA) [25][50][4][6][61]. Note that EmbeddingGemma **1** ships under the Gemma licence, unlike v2 [62]. Re-check every card at pin time.
+- **Licences.** Use only: Apache-2.0 (EmbeddingGemma 2, SigLIP 2, Qwen3/3.5, Depth Anything V3 Mono, MODNet, Swin2SR, GLiNER PII edge and multi PII, RenikudPlus, CLAP, BlazeFace, SFace, AuraFace `glintr100`), MIT (BlueV3 with its BigScience OpenRAIL-M vocoder, pyannote-seg-3.0, YuNet), GPL-3.0 (eSpeak NG, through `phonemizer`), and CC BY 4.0 with attribution (WeSpeaker; the LibriTTS-R voices of BlueV3; OPUS-MT, Earmark's Hebrew translator). Avoid: jina-clip-v2 (CC BY-NC 4.0), RMBG-1.4 (non-commercial), InsightFace packs (non-commercial), EdgeFace (CC BY-NC-SA) [25][50][4][6][61]. Note that EmbeddingGemma **1** ships under the Gemma licence, unlike v2 [62]. Re-check every card at pin time.
 - **WebGPU fragmentation.** Firefox Linux/Android is not yet stable, mobile is patchy [63][64], and fp16 numerics vary by driver. Mitigate with per-tier dtype maps, CI on 3 GPU vendors, and "deferred" instead of "failed".
 - **4 GB VRAM.** Never co-load an LLM with encoders. Swap costs are real, so batch jobs by model to amortise loads. *Measured 13 Dec 2026: batching by model is not needed in the queue.* Real uploads at the 4 GB setting (a 3,000 MB budget, the smallest Settings offers), a 12-page scanned PDF with and without 6 PNGs: each GPU model loaded once, no model ended while work remained, and at most 1 job ever waited, so a loaded-model preference in `ai-queue.ts` has nothing to choose between. OCR plus embeddings need 2,734 MB together, so both fit. The old 3.1 to 3.35 s per page reload came from a smaller budget that Settings no longer offers. The indexing lane already runs captions first, then OCR with embeddings. If reloads come back, check queue depth first; if it stays at 1, the fix belongs where the work is created, not in `ai-queue.ts`.
 - **Downloads.** The full suite is roughly 3–5 GB if everything is enabled. Make every model opt-in beyond the Easy tier, show sizes before download, and offer "evict" in AI Lab.

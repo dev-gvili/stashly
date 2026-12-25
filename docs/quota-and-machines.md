@@ -47,6 +47,7 @@ request can set a quota.
 | Restore | `onItemsRestored` | |
 | Delete | `onItemsDeleted` | |
 | Plan change | `subscription-actions.ts` | `updateTotalQuota`, or a direct `quota.update` of `total` to the plan's `storageLimit` |
+| Emptying the bucket | `emptyUserBucket` (`app/.server/storage-actions.ts`) | deletes the drive's `QuotaDelta` rows and sets `used` and `deleted` to 0 |
 
 The trash, restore and delete refunds run once per `Item.driveId` with the
 bytes the statement itself moved.
@@ -66,16 +67,17 @@ fails the schema answers 400.
 With a `folderId`, the answer is for that folder's drive (`findQuotaForFolder`)
 and only ever yes or no, so a collaborator isn't told the owner's free space.
 
-Three server functions answer "is there room?": `verifyFreeQuota` (boolean),
-`checkFreeQuota` (the allowed/denied object) and `validateQuotaFreeSpace`
-(throws `INSUFFICIENT_QUOTA`).
+Two server functions answer "is there room?": `verifyFreeQuota` (boolean) and
+`checkFreeQuota` (the allowed/denied object). `validateQuotaFreeSpace` (throws
+`INSUFFICIENT_QUOTA`) and `onItemsUploaded` are still in `quota-actions.ts`, but
+nothing in the app calls them.
 
 ## Client
 
 - `app/machines/quota/quota.actors.ts`: `checkQuota`, `verifyQuota`,
   `findQuota`, fetch actors over `/api/quota`. The file machine invokes
   `checkQuota` in its `checkingQuota` state as a pre-check that saves a doomed
-  transfer.
+  transfer. The other two are used only by `quota.machine.ts` below.
 - `useUpload.ts` checks a whole batch once and queues its files with
   `skipQuotaCheck: true`.
 - `app/machines/quota/quota.machine.ts` exists but nothing spawns it. It only

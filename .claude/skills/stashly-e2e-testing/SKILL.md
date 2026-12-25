@@ -44,11 +44,11 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 
 | File | Purpose |
 |------|---------|
-| `global-setup.ts` | Seeds test user + session into DB, writes `tests/e2e/.auth/session.json` |
+| `global-setup.ts` | Seeds the users and sessions into the DB, writes `tests/e2e/.auth/session.json` (`session-<i>.json` for further workers) |
 | `global-teardown.ts` | Cleanup after all tests |
 | `fixtures.ts` | Exports an authenticated `test` fixture (loads session cookie from `.auth/`) |
 | `pages/*.page.ts` | Page Object Models: `auth`, `layout`, `stash`, `upload` |
-| `helpers/` | Shared spec helpers |
+| `helpers/` | Shared spec helpers: `quota.ts`, `thumbnail-machine.ts`, `visual-seed.ts` |
 | `e2e-bucket.ts` | Gives the seeded E2E user a real S3 bucket on first run (`createUserBucket`, same as onboarding); later runs just `HeadBucket` it. Also `deleteTestBucket`, the one way tests delete a bucket |
 | `constants.ts` | Shared test constants |
 | `auth.spec.ts` | Unauthenticated flows (sign-in, redirects) |
@@ -60,10 +60,19 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 | `image-caption.spec.ts` | Image captions from the save on (headless Chromium has no WebGPU, so the caption is posted as `caption.machine` posts it): description written once and never replaced, keyword search shows "§ AI description", the file page shows it. `global-setup.ts` clears the gallery images' description and index every run |
 | `thumbnail-machine.spec.ts` | Thumbnail stages for uploaded files (14 pass) |
 | `bucket-repair.spec.ts` | Sign-in bucket repair against real Tigris: a deleted bucket recreated with its rows moved, a losing race drops its duplicate bucket, the real OAuth after-hook (called with a `/callback/github` context) rewrites the session cookie with the new bucket and skips a brand-new account, and a browser PUT lands in the new bucket (CORS). Uses throwaway users and buckets, cleaned in `afterAll` |
-| `gallery-sway.spec.ts` | The Images page's depth sway: puts a real `depth/{id}.png` + `depth/{id}.webp` (made in the browser) in the E2E bucket for one gallery image, then checks only that tile gets a sway canvas, it fades in from one sway worker and its pixels move; reduced motion makes no canvas and no worker. Removes the two objects in `afterAll`. Headless Chromium draws it (software WebGL in the worker). A third test uploads a real picture byte for byte through the New panel (`UploadPage.dropFilesFromDisk`), saves its depth map through `/api/depth-map/:id?intent=presign` and checks it sways. Its fixtures in `tests/e2e/assets/parallax/` are vector scenes drawn for the test (`.svg` source, `.jpg` render) with the depth map and colour copy Depth Anything V3 made from each on a WebGPU machine (6 Dec 2026): CI has no WebGPU to run the model |
+| `gallery-sway.spec.ts` | The Gallery page's (`/stash/images`) depth sway: puts a real `depth/{id}.png` + `depth/{id}.webp` (made in the browser) in the E2E bucket for one gallery image, then checks only that tile gets a sway canvas, it fades in from one sway worker and its pixels move; reduced motion makes no canvas and no worker. Removes the two objects in `afterAll`. Headless Chromium draws it (software WebGL in the worker). A third test uploads a real picture byte for byte through the New panel (`UploadPage.dropFilesFromDisk`), saves its depth map through `/api/depth-map/:id?intent=presign` and checks it sways. Its fixtures in `tests/e2e/assets/parallax/` are vector scenes drawn for the test (`.svg` source, `.jpg` render) with the depth map and colour copy Depth Anything V3 made from each on a WebGPU machine (6 Dec 2026): CI has no WebGPU to run the model |
 | `echo-player.spec.ts` | Echo's player card on Markdown and PDF: minimize with the audio playing on, one card height, off the stage toolbar, the document's end readable, reachable on a short screen, open again on the next file. Real uploads; the narration is silent Opus plus metadata PUT through `/api/narration/:itemId?intent=presign`, because CI has no WebGPU |
-| `video-mobile.spec.ts` | A video's page used by touch at 390x844, 375x667 and 844x390: every control at least 44 px, on screen and uncovered; seek, mute, speed, repeat, fullscreen; a tap on the picture never pauses; Details opens only when asked; Trash leaves for the folder. Makes its own touch context (the shared fixture has none). Clips and their licence: `tests/e2e/assets/video/` |
-| `header-responsive.spec.ts` | The app header at 375/768/1024/1280px: no sideways scroll, no header control off screen or overlapping another (clipped controls measured as clipped), the phone "View options" popover. Sets the viewport per test with `page.setViewportSize` |
+| `video-mobile.spec.ts` | A video's page used by touch at 390x844, 375x667 and 844x390: every control at least 44 px, on screen and uncovered; seek, mute, repeat, fullscreen, the details-panel button last in the bar; a tap on the picture never pauses; Details opens only when asked; Trash leaves for the folder. Makes its own touch context (the shared fixture has none). Clips and their licence: `tests/e2e/assets/video/` |
+| `header-responsive.spec.ts` | The app header at 375/768/1024/1280px: no sideways scroll, no header control off screen or overlapping another (clipped controls measured as clipped), on a phone the search field opens filter and sort, and the layout switch stays in the header. Sets the viewport per test with `page.setViewportSize` |
+| `gallery.spec.ts` | The Gallery page: layouts, date groups, gap, selection and its header actions, download, trash, search |
+| `gallery-many-files.spec.ts` | The gallery with 1,000 photos and videos: 50 at a time, thumbnails only for tiles near the screen |
+| `search-permalink.spec.ts` | A search result opens the file at the hit it shows (code and Markdown) |
+| `settings.spec.ts` | The six settings sections, and the AI & privacy page |
+| `earmark.spec.ts` | Sound search with the real model on real clips |
+| `tripwire.spec.ts`, `tripwire-rescan.spec.ts` | The sensitive-data check in the share dialog, and when it scans again |
+| `lost-connection.spec.ts` | A request that gets no reply keeps the page and offers "Try again" (the connection is really cut) |
+| `empty-state-shift.spec.ts` | An empty page's title doesn't move on hydration |
+| `ai-roadmap.spec.ts` | The `/stash/ai/roadmap` page |
 
 ## Prerequisites
 
@@ -72,7 +81,7 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 
 ## Seeded users
 
-`global-setup.ts` seeds the E2E user and a **second user** (`OTHER_USER_*` in `constants.ts`) who owns three items: one never shared, one shared with the E2E user for reading, and one shared and then revoked (a `Permission` with `deletedAt`). Use them for access-control cases; `global-teardown.ts` deletes both users, which cascades to their items and grants.
+`global-setup.ts` seeds one E2E user per worker and one shared **second user** (`OTHER_USER_*` in `constants.ts`) who owns three items per worker: one never shared, one shared with that worker's user for reading, and one shared and then revoked (a `Permission` with `deletedAt`). Use them for access-control cases; `global-teardown.ts` deletes every seeded user, the two visual ones included, which cascades to their items and grants.
 
 ## Auth approach
 

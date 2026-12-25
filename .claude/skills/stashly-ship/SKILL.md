@@ -48,6 +48,7 @@ git add app/.server/search-actions.ts app/types/stash.types.ts   # explicit path
 git commit -F "$SCRATCH/msg-1.txt"
 ```
 
+- **Run `git add` and `git commit` as separate commands.** The pre-commit hook (`.claude/hooks/staged-build-check.mjs`) typechecks what is staged and refuses the two in one command.
 - **Never `git add -A` or `git add .`** — it hoovers up whatever else is in the tree.
 - Shell is PowerShell: bash heredocs don't survive it. Write the message to a scratchpad file and use `git commit -F`, or use repeated `-m` flags for a short one.
 - Format: `type(scope): imperative subject` — then a blank line and a body that explains **why**, not what the diff already shows.

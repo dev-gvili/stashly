@@ -1,6 +1,6 @@
 ---
 name: stashly-gallery-views
-description: Stashly gallery views — the Images page (native CSS grid/columns/flex layouts with id-based tile shapes), the shared gallery prefs cookie, date groups, per-tile view transitions into the file page, and the legacy gallery still used by Videos and workspaces. Load when editing gallery, Images, river, waterfall, grid, or view-transition code in the Stashly repo.
+description: Stashly gallery views — the Gallery page at /stash/images (native CSS grid/columns/flex layouts with id-based tile shapes), the shared gallery prefs cookie, date groups, per-tile view transitions into the file page, and the legacy gallery still used by Videos and workspaces. Load when editing gallery, Images, river, waterfall, grid, or view-transition code in the Stashly repo.
 ---
 
 # Stashly Gallery Views
@@ -15,7 +15,7 @@ description: Stashly gallery views — the Images page (native CSS grid/columns/
 - **Pure helpers** `app/utils/gallery-layout.ts`: `buildJustifiedRows`, `groupByDate`, `aspectOf`, `tileAspectFromId`, `aspectClassFromId`, `GALLERY_ZOOM_SIZES`, `DEFAULT_GALLERY_PREFS`, `parseGalleryPrefs` / `serializeGalleryPrefs`. Put new gallery math here and test it as a function.
 - **Prefs** cookie `stashly-gallery` = `zoom.gap.byDate` (zoom 1–5, gap 0–20 step 2, byDate). Read in the loader; shared client store `app/hooks/useGalleryPrefs.ts`, because the header controls and the page live in different routes. Defaults: waterfall layout, zoom 3, gap 16, byDate on.
 - **CSS** `app/styles/globals.css`: utilities `gallery-grid`, `gallery-columns`, `gallery-river`, `content-auto`; tokens `--ease-gallery`, `--container-gallery-label`, `--container-gallery-header`.
-- **Header** `app/components/app-header.tsx` hosts the view controls, the layout toggle (`LayoutToggle`, List hidden on images; `LayoutMenu` `defaultLayout` is `waterfall` on `/images`, `grid` elsewhere) and the main search (`HeaderSearch` in `app/components/filters/filters.tsx`). Gallery search does not get its own bar.
+- **Header** `app/components/app-header.tsx` hosts the view controls, the layout toggle (`LayoutToggle`, List hidden on images; `LayoutMenu` `defaultLayout` is `waterfall` on `/images`, `grid` elsewhere) and the main search (`<SearchRefine searchOnly />`, `app/components/core-components/search-refine/`). Gallery search does not get its own bar.
 - **Scope** `routes/stash/gallery.tsx` serves three route ids (`stash-images`, `stash-videos`, `workspace-gallery`). The loader forwards `params.workspaceId` to `getGalleryMedia(userId, where, take, workspaceId)`, which checks membership (403 for a non-member) and lists that workspace's media the user may read (`itemAccessWhere`); without it the list is the user's own personal media (`workspaceId: null`; their uploads into a workspace belong to that workspace's gallery). Before 10 Nov the loader ignored `:workspaceId` and showed the viewer's own media in every workspace (measured: 44 tiles, now 0 in an empty workspace).
 - **Legacy gallery** `LegacyGallery` in `Gallery.tsx` still renders the unlinked `/stash/videos` address and the workspace gallery (thumbnail required, 200 at most, as before) through `app/components/views/{river,waterfall,grid}-view.tsx`. Do not delete those files without the owner's approval.
 
@@ -80,8 +80,6 @@ Opening an item is a normal navigation to the file page (`routes/stash/file.tsx`
 
 ## Known open items
 
-- `LayoutToggle` icon buttons have no `aria-label` (Images header).
-- The phone search field is cramped (about 135 px with two mode buttons at 390 px).
 - No gap or size controls when the header is under 60rem (e.g. 1024 px with the sidebar open).
 
 ## Theme structure

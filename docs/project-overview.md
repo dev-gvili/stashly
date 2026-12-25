@@ -18,9 +18,9 @@ each subsystem has its own page, listed at the end, and a skill in
 | State | XState 5 (`app/machines/`) |
 | UI | Tailwind CSS 4, shadcn/ui on Radix (`app/components/ui/`) |
 | Storage | S3-compatible (Tigris on Fly.io), `app/.server/s3.ts` |
-| Browser AI | `@huggingface/transformers`, `onnxruntime-web`, WebGPU |
+| Browser AI | `@huggingface/transformers`, `onnxruntime-web`, WebGPU; Tesseract.js on the CPU for scanned pages PaddleOCR reads poorly |
 | Auth | better-auth with GitHub, Google and Microsoft |
-| Payments | Stripe |
+| Payments | Stripe (plan prices only; no payment is taken yet, see [roadmap.md](roadmap.md)) |
 | Analytics and errors | Vinktar |
 | Tests | Vitest (unit), Playwright (E2E) |
 | Build and deploy | Vite 8, pnpm, Docker (`node:24-bookworm-slim`), Fly.io |
@@ -57,8 +57,9 @@ browser ──► route loader / action (app/routes/)
 | `routes/` | Pages (`stash/`, `workspaces/`, `settings/`, `auth/`) and resource routes (`api/`). All declared in `app/routes.ts` |
 | `.server/` | Action files and server modules; never bundled for the browser |
 | `.client/` | Browser-only modules: Monaco, Mermaid, Prettier, type acquisition, the Vinktar client |
-| `machines/` | XState machines: `upload/`, `reviset/` (the per-file upload machine), `db/`, `multipart/`, `quota/`, `thumbnail/`, `indexing/`, `pipeline/`, `onboard/`, `selection/`, `session/` |
-| `workers/` | Web Workers and model clients, all going through `ai-queue.ts` |
+| `ai/` | The in-browser AI features, one folder each under `ai/features/`, and the registry that runs them ([README](../app/ai/README.md)) |
+| `machines/` | XState machines and their actors: `upload/`, `reviset/` (the per-file upload machine), `db/`, `multipart/`, `quota/`, `thumbnail/`, `indexing/`, `pipeline/`, `onboard/`, `selection/`, `session/`, `subscription/` |
+| `workers/` | Web Workers and model clients. Models share one queue, `ai-queue.ts`; the thumbnail, hash and SVG workers and the demo page's `stash.worker.ts` run outside it |
 | `components/` | `ui/` (shadcn), `core-components/` (reusable), `views/` (route-level views) |
 | `hooks/`, `utils/`, `schemas/`, `types/` | Shared code |
 
@@ -70,7 +71,8 @@ by `type`, with one-to-one facet tables for type-specific data (`File`,
 `Quota` (one quota per drive), `Workspace` / `WorkspaceMember`, `Permission`,
 `ShareLink`, `Invitation` / `InvitationRecipient`, `Favorite`, `PinItem`,
 `Search` / `SearchChunk`, `Thumbnail`, `Activity` with one model per action
-kind, and `Notification`. Folder sizes, child counts, collection sizes and
+kind, `Notification`, and what the browser's AI saves (`DerivedArtifact`,
+`OcrLine`, `AudioMoment`, `SensitiveScan`). Folder sizes, child counts, collection sizes and
 upload quota charges are kept by database triggers. Details:
 [dev-notes.md](dev-notes.md) and the
 [schema profile](data_profile_stashly%20_prisma_schema.md).
@@ -120,16 +122,19 @@ served by the same handler.
 | `/api/s3/upload`, `/api/s3/multipart` | multipart upload |
 | `/api/quota` | quota reads |
 | `/api/thumbnails/:itemId` | thumbnail presign, source and stage writes |
+| `/api/gallery` | gallery tiles by id, for its search |
+| `/api/depth-map/:itemId`, `/api/narration/:itemId` | an item's saved depth map and narration: read, and presign to save |
 | `/api/search/items` | search, keyword (GET) and semantic (POST) |
 | `/api/collections`, `/api/favorites`, `/api/pins`, `/api/locks` | per-user organisation |
 | `/api/shares`, `/api/invitations`, `/api/permissions`, `/api/members`, `/api/workspaces`, `/api/users` | sharing and workspaces |
 | `/api/comments`, `/api/versions` | backend only, no UI yet |
 | `/api/notifications`, `/api/notifications/stream` | notification list, changes and the SSE feed |
-| `/api/activities`, `/api/sidebar`, `/api/settings`, `/api/theme`, `/api/view`, `/api/source-types` | page support |
-| `/api/stripe`, `/api/subscription` | billing |
+| `/api/activities`, `/api/sidebar`, `/api/settings`, `/api/theme`, `/api/source-types` | page support |
+| `/api/stripe`, `/api/subscription` | billing; the Stripe webhook saves nothing yet |
 | `/api/metrics`, `/api/health` | operations |
 | `/api/auth/*` | better-auth |
 | `/api/ai/*`, `/api/images` | registered, answer 501 |
+| `/api/view` | registered, does nothing |
 
 ## Status
 

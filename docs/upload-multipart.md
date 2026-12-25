@@ -8,15 +8,15 @@ this page is the map.
 
 | Piece | File | Role |
 |---|---|---|
-| Upload manager | `app/machines/upload/upload.machine.ts` | One actor for the app (`upload` in `app/hooks/useUpload.ts`). Queues files, caps concurrency at `maxConcurrentUploads` (default 100, `app/schemas/machine.schemas.ts`), spawns a file actor per file and a `dbMachine` per finished upload |
+| Upload manager | `app/machines/upload/upload.machine.ts` | One actor for the app, `UploadActorContext` (`upload.context.ts`), mounted by the signed-in layout (`app/routes/layout.tsx`) and stopped when the user leaves it. Queues files, caps concurrency at `maxConcurrentUploads` (default 100, `app/schemas/machine.schemas.ts`), spawns a file actor per file and a `dbMachine` per finished upload |
 | File machine | `app/machines/reviset/file.machine.ts` | The per-file actor (the folder name is historical). Quota pre-check, multipart create, part upload, complete, abort |
-| Multipart helpers | `app/machines/multipart/s3.mulipart.utils.ts`, `s3.multipart.stream.ts` | Fetch wrappers for the upload route, `streamParts` (the part worker pool), `createPartUrls`, `retryFetch`. `s3.multipart.concurrent.ts` now only supplies `PauseController` |
+| Multipart helpers | `app/machines/multipart/s3.mulipart.utils.ts`, `s3.multipart.stream.ts` | Fetch wrappers for the upload route, `streamParts` (the part worker pool), `createPartUrls`, `retryFetch`. `PauseController` is in `pause-controller.ts`. `s3.multipart.concurrent.ts` is the older implementation; only `streamParts.contract.test.ts` imports it |
 | Quota pre-check | `app/machines/quota/quota.actors.ts` | `checkQuota`, invoked by the file machine. `quota.machine.ts` beside it is not spawned by anything |
 | Row writer | `app/machines/db/db.machine.ts` | `idle → hashing → building → posting → classifying`, then one of `created` / `refused` / `rejected` / `sessionExpired` / `failed`. Never throws |
 | Upload route | `app/routes/api/upload.ts` | Registered as `/api/s3/upload` and `/api/s3/multipart`. JSON body with an `action` discriminator |
 | Item route | `app/routes/api/items.ts` | `create_upload_item` and `resolve_upload_folders` intents (form data) |
 | Server actions | `app/.server/item-actions.ts`, `app/.server/s3.ts` | `createUploadedItem`, `insertUploadedItem`, `resolveFolderTree`, `assertCanUploadTo`, `assertKeyUnfiled`, `discardUploadedObject`, `headUploadedObject` |
-| Panel | `app/components/upload/index.tsx` | `Upload`, `DropArea`, `Trigger`, `FileList`, `Total`, `CountDown`, `StatusText`, `Description`, `UploadPanel` |
+| Panel | `app/components/upload/index.tsx` | `Upload`, `DropArea`, `Trigger`, `FileList`, `Total`, `CountDown`, `StatusText`, `Description` |
 | After-upload effects | `app/components/upload/upload-thumbnail-runner.tsx` | Mounted once from `app/routes/layout.tsx` |
 
 ## File machine
@@ -27,11 +27,14 @@ States: `pending`, `pendingPaused`, `checkingQuota`, `creatingUpload`,
 
 - `checkingQuota` asks `/api/quota` for the destination folder's drive. A
   denied answer goes to `error` before any multipart upload starts. This only
-  saves the transfer; the real limit is enforced when the row is written.
+  saves the transfer; the real limit is enforced when the row is written. A
+  folder batch is checked once as a whole, and its files skip this state
+  (`skipQuotaCheck`).
 - `creatingUpload` sends `create-multipart-upload` with `partCount`
   (`partCountFor(file.size)`) and gets back `uploadId` and the first 100 part URLs.
 - `uploading` invokes `uploadParts`, which runs `streamParts`. Pause and resume
-  are forwarded to it; a pause takes effect at the next part boundary.
+  are forwarded to it. A pause cancels the parts in flight
+  (`PauseController.signal`); each is sent again from its start on resume.
 - `completingUpload` sends `complete-multipart-upload`. On success the machine
   sends `upload.done` to the manager. A failed complete goes through
   `abortingFailedUpload` and ends in `error`.
@@ -64,6 +67,9 @@ workers over a shared part cursor. Each worker slices
 part's URL from `createPartUrls`, PUTs the `Blob` to S3 and stores
 `{ ETag, PartNumber }` in a pre-sized array, so parts stay ordered.
 
+- **Shared slots.** A PUT holds one of `PART_SLOTS = 12` slots shared by every
+  file in the tab, and the earliest-started file gets a free slot first. A file
+  waiting for a slot shows as uploading at 0%.
 - **URL windows.** `createPartUrls` asks for the next 100 URLs
   (`PART_URL_WINDOW`) 20 parts before they are needed (`PART_URL_PREFETCH`),
   one request per window shared by all workers. A PUT answering 403 is
@@ -100,7 +106,8 @@ fills it only for `<input webkitdirectory>`; for a drag-and-drop,
 
 1. On `upload.done` the manager's `triggerItemCreation` spawns a `dbMachine`
    and sends it `@db.item.create`.
-2. The db machine hashes the file, builds the payload and posts it
+2. The db machine waits for the file's hash (started in a worker when the file
+   was queued, `startFileHash`), builds the payload and posts it
    (`postItem` in `db.actors.ts`) to `POST /api/items` with
    `intent=create_upload_item`. The response is read as text and classified by
    `toOutcome` (`db.utils.ts`), because an expired session answers with a
@@ -113,8 +120,10 @@ fills it only for `<input webkitdirectory>`; for a drag-and-drop,
    permission link and the quota charge (`stashly_charge_upload()`) in **one
    SQL statement**. A trashed or missing parent, or a file that doesn't fit,
    writes nothing; `refuseUploadedItem` then says why (404 / 507 / no quota).
-5. If no row was written, the route calls `discardUploadedObject`, which deletes
-   the bytes only when no `File` row points at them.
+5. If `createUploadedItem` refuses, the route calls `discardUploadedObject`,
+   which deletes the bytes only when no `File` row points at them. If step 3
+   can't find or read the object, nothing is deleted; the orphan sweep takes
+   what is left.
 6. The db machine answers `upload.createItem.success { item }` or
    `upload.createItem.error`. Success sets the file's status to `itemCreated`;
    any failure sets `itemFailed` (bytes stored, no row).
@@ -170,7 +179,7 @@ view plus a few either side are mounted (tech-debt item 52).
 
 `app/machines/reviset/__tests__/` (quota check, part URLs, abort),
 `app/machines/multipart/__tests__/` (part URLs, retry, stream contract),
-`app/machines/upload/__tests__/` (concurrency, failed files),
+`app/machines/upload/__tests__/` (concurrency, failed files, incomplete account),
 `app/machines/db/__tests__/db.machine.test.ts`,
 `app/routes/api/__tests__/upload-*.test.ts`, and the live-database tests
 `upload-folder-tree`, `upload-item-safety`, `upload-quota-charge` in

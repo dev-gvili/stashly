@@ -5,7 +5,7 @@ description: Stashly browser-side AI inference — the shared WebGPU ai-queue an
 
 # Stashly Browser AI Inference
 
-Every model in Stashly runs **client-side** on WebGPU, via `@huggingface/transformers` except PaddleOCR, which uses `onnxruntime-web` directly. There is no server-side inference. Consumers: text embedding, PDF OCR, captions, Tripwire, Echo, Earmark, Parallax. Image saliency (thumbnail stage 3) goes through the queue but runs no model.
+Every model in Stashly runs **client-side**, most on WebGPU and some on the CPU through WASM. Most use `@huggingface/transformers`; PaddleOCR and the depth model use `onnxruntime-web` directly, and Tesseract has its own library. There is no server-side inference. Consumers: text embedding, PDF OCR, captions, Tripwire, Echo, Earmark, Parallax. Image saliency (thumbnail stage 3) goes through the queue but runs no model.
 
 ## The shared queue — `app/workers/ai-queue.ts`
 
@@ -27,7 +27,7 @@ FIFO within a priority; a waiting `interactive` job goes ahead of waiting `backg
 
 **Models hold their memory until disposed.** On integrated graphics (the dev machine is an Intel UHD with 0 MB dedicated) every byte the GPU holds is system RAM, and a loaded pipeline keeps its buffers until `dispose()` or the tab closes. `embedding.ai.ts` releases the embedding model after `EMBEDDING_IDLE_RELEASE_MS` (60 s) without use, as a `background` queue job so it never releases under a running inference; the next call reloads it. Measured: GPU process 1,551 → 199 MB about 60 s after the last batch (2 Oct, when the model still ran on the page). Captions, depth, Echo, Tripwire and PaddleOCR (`PADDLE_IDLE_RELEASE_MS`, 8 Dec 2026) do the same; Florence-2 OCR, a dev switch, is only evicted.
 
-**Loaded models share a 3,000 MB budget** (8 Dec 2026; `gpuBudgetMB(chosenGpuMemoryGB())`, per tab: a 4 GB card unless the person chose another size in Settings, kept in localStorage and read for every job). `enqueue(fn, priority, model)` takes a `GpuModel` (`{ id, vramMB, release, busy? }`) and first ends the least recently used models until the new one fits. Every client of a GPU model passes one, and calls `gpuModelEnded(model)` whenever its worker ends, for any reason, or the budget counts a model that is gone. `busy` protects a model that works outside the queue (Echo between sentences). `vramMB` is declared on the `AiModel`: the measured peak, null for a model with no WebGPU variant. A new model needs a measurement, not its file size:
+**Loaded models share a 3,000 MB budget** (8 Dec 2026; `aiBudgetMB(knownAiDevice(), storedGpuMemoryGB())`, per tab: a 4 GB card unless the person chose another size in Settings, kept in localStorage and read for every job; an integrated GPU with nothing chosen gets a quarter of the device's memory, at most 3,000 MB, and 8 GB is assumed when the browser doesn't report it). `enqueue(fn, priority, model)` takes a `GpuModel` (`{ id, vramMB, release, busy? }`) and first ends the least recently used models until the new one fits. Every client of a GPU model passes one, and calls `gpuModelEnded(model)` whenever its worker ends, for any reason, or the budget counts a model that is gone. `busy` protects a model that works outside the queue (Echo between sentences). `vramMB` is declared on the `AiModel`: the measured peak, null for a model with no WebGPU variant. A new model needs a measurement, not its file size:
 
 | Model | Peak on the GTX 1650, 8 Dec 2026 |
 |---|---|
@@ -40,7 +40,7 @@ FIFO within a priority; a waiting `interactive` job goes ahead of waiting `backg
 
 Measured as the GPU process's committed memory (Windows counter "GPU Process Memory"), less its idle level. 3,000 MB keeps OCR and embeddings loaded together, which alternate on every scanned page: 0.55–0.63 s to embed a page's text, against 3.1–3.35 s when the model reloads each time. To read `loadedGpuModels()` in a dev page, import the `ai-queue.ts?t=…` URL that the clients import: the bare URL can be a second, empty copy after an edit.
 
-**The embedding model and PaddleOCR run in dedicated workers** (`app/workers/embedding.worker.ts` since 2026-10-09, `paddle-ocr.worker.ts` since 2026-10-31; see PDF OCR). `embedding.ai.ts` is only its main-thread client, and its API is unchanged. Each batch is still one `ai-queue` job, and that job awaits the worker's reply, so the one-GPU-job-at-a-time rule holds across the page and the worker even though the worker has its own WebGPU device. Release is `worker.terminate()`, which frees that whole device; a worker that errors is discarded and the next call starts a fresh one. Unit tests can't run a real `Worker` (Node env): `app/workers/__tests__/fake-embedding-worker.ts` speaks the same message protocol. The other models (saliency, OCR) still run on the page.
+**The embedding model and PaddleOCR run in dedicated workers** (`app/workers/embedding.worker.ts` since 2026-10-09, `paddle-ocr.worker.ts` since 2026-10-31; see PDF OCR). `embedding.ai.ts` is only its main-thread client, and its API is unchanged. Each batch is still one `ai-queue` job, and that job awaits the worker's reply, so the one-GPU-job-at-a-time rule holds across the page and the worker even though the worker has its own WebGPU device. Release is `worker.terminate()`, which frees that whole device; a worker that errors is discarded and the next call starts a fresh one. Unit tests can't run a real `Worker` (Node env): `app/workers/__tests__/fake-embedding-worker.ts` speaks the same message protocol. Only Florence-2 OCR, a dev switch, still runs on the page; captions, depth, Echo, Tripwire, Earmark and Tesseract have workers too.
 
 A failure settles the caller *and* frees the queue (`.finally`), because an unreleased `running` flag deadlocks every later job.
 
@@ -71,7 +71,7 @@ The contract (`app/ai/feature.ts`): `id`, an optional `gate` (an `AiGates` key),
 - `share.run({ itemId, trigger: 'share', signal })` is **planned, not wired** (13 Dec 2026): nothing calls it or `shareFeatures`, and only Tripwire declares it. It is kept on purpose for a second share-time feature. The share dialog uses `useTripwireScan`, which calls `runTripwire` directly and does three things this contract can't: it shows a stored scan without scanning again, reports progress, and runs the exact detectors when `shareScan` is off (`shareFeatures` drops the feature instead). Wiring the dialog to the registry needs those three first. There is **no File** at share time, so a share run reads what the server stored. No share-time budget exists; the scan stops when the dialog closes.
 - `models`: every model the feature may load, each an `AiModel` (`app/ai/models.ts`): `{ id, name, variants }`, variants best first, each the set of files loaded together. A file is an `AiModelSpec`, `{ repo, revision, file, bytes, sha256, backend: 'webgpu' | 'wasm', dtype }` (`dtype: null` for a config or vocabulary). `defineAiFeature` rejects a revision that isn't a 40-character commit, so a branch never decides what runs. All five features declare theirs since 8 Dec 2026; the embedding model isn't a feature and is in `app/ai/embedding-model.ts`. Tesseract's language data isn't declared (it comes from an npm CDN, not a Hugging Face commit).
 
-**What this browser can run** (`app/ai/capabilities.ts`, 8 Dec 2026): `detectAiDevice()` asks for the adapter once per tab (`webgpu`, `shaderF16`, `maxBufferSize`, `gpuName`). `modelUnavailableReason(model, device)` says why no variant runs here, and `pickModel(specs, device)` takes the first file that can; both know that fp16 and q4f16 need `shader-f16` on WebGPU. Don't write another `requestAdapter` check in a client. WebGPU doesn't report a card's memory, so `aiTier(device, memoryGB = 4)` takes it as an argument: T0 no WebGPU, T1 under 6 GB, T2 under 12 GB, T3 the rest.
+**What this browser can run** (`app/ai/capabilities.ts`, 8 Dec 2026): `detectAiDevice()` asks for the adapter once per tab (`webgpu`, `shaderF16`, `maxBufferSize`, `gpuName`). `modelUnavailableReason(model, device)` says why no variant runs here, and `pickModel(specs, device)` takes the first file that can; both know that fp16 and q4f16 need `shader-f16` on WebGPU. Don't write another `requestAdapter` check in a client. WebGPU doesn't report a card's memory, so `aiTier(device, memoryGB = 4)` takes it as an argument: T0 no WebGPU, T1 under 6 GB or any integrated GPU, T2 under 12 GB, T3 the rest.
 
 **Model files: `app/ai/model-cache.ts`** (8 Dec 2026), one Cache Storage bucket (`stashly-models-v1`) keyed by pinned URL. Never `caches.open` or `fetch` a model file in a worker.
 - `loadModelFile(spec, onChunk?)` / `loadModelJson` return a file's bytes: stored, moved from an older bucket, or downloaded. A file is stored only after its size and SHA-256 match its declaration, so reads don't hash again. Storing a file drops the same repo's other revisions, so a new pin needs no bucket rename. `trackDownload(specs, report)` gives the `onChunk` that reports one total across several files and stays silent when all are stored.
@@ -92,7 +92,7 @@ The contract (`app/ai/feature.ts`): `id`, an optional `gate` (an `AiGates` key),
 
 **Tripwire's stored scans** (`app/.server/sensitivity-actions.ts`, `prisma/models/sensitive.prisma`) hold one `SensitiveScan` per item with its `SensitiveFinding`s. Findings are offsets into the indexed text, never the value. No scan row means "not scanned yet", never "clean". Every write to an item's `SearchChunk` rows (`upsertSearchChunks`, `appendSearchPage`, `saveImageCaption`) deletes its scan in the same transaction. `save_sensitive_scan` sends back the `textVersion` that `intent=sensitive_scan_text` reported (a hash of the item's chunk ids: rewriting or appending text changes it, writing vectors doesn't) and is refused with a 409 when the text changed in between. A new chunk writer must delete the scan and its `DerivedArtifact` row too (`sensitivity-actions.test.ts` covers the three).
 
-Retry server writes inside `run` with `retryAsync` (`app/ai/retry.ts`). A model that failed once won't succeed on a second try. Note: `feature.ts` points at an `app/ai/README.md` that doesn't exist.
+Retry server writes inside `run` with `retryAsync` (`app/ai/retry.ts`). A model that failed once won't succeed on a second try. `app/ai/README.md` is the registry's own guide.
 
 ## The backfill: files saved earlier
 
@@ -131,12 +131,11 @@ Text to speech for Hebrew and English (`docs/local-ai-features.md` feature 2; sp
 
 ## PDF OCR
 
-Recovers text from PDFs that have **no text layer**. Entry: `streamOcrPdf` (in `@/utils/thumbnail-ocr`) runs after `pdfText` compute comes back empty — `ocr.machine.ts` in `app/machines/indexing/` (actor `transcribeScannedPdf` in `indexing.actors.ts`), in the indexing queue's deferred lane, which is paused while uploads are in flight and resumes after 2 s idle. It saves each page and hands the page's chunks to `embed.machine.ts` for vectors; OCR embeds nothing itself (tech-debt item 53).
+Recovers text from PDFs that have **no text layer**. Entry: `streamOcrPdf` (in `@/utils/thumbnail-ocr`) runs after `pdfText` compute comes back empty — the `ocr` feature (`app/ai/features/ocr/`; `ocr.machine.ts` in `app/machines/indexing/` is its legacy machine, used only through the `stashly:ai-registry` switch), in the indexing queue's deferred lane, which is paused while uploads are in flight and resumes after 2 s idle. It saves each page and hands the page's chunks to `embed.machine.ts` for vectors; OCR embeds nothing itself (tech-debt item 53).
 
-- **Rasterization** goes through the compute worker (off main thread); **inference** runs on the main thread through the shared queue, matching every other model.
+- **Rasterization** goes through the compute worker (off main thread); **inference** goes through the shared queue: PaddleOCR in its own worker, Florence-2 on the main thread. Tesseract, in its own worker, doesn't use the queue.
 - **Per-page streaming.** `streamOcrPdf(file, onPage)` renders → transcribes → hands over → drops, one page at a time. Two reasons: a closed tab at page 12 of 15 no longer throws away twelve pages of work (~30s/page), and exactly one decoded bitmap is alive at a time. `onPage` is awaited so persistence back-pressures rendering.
 - Each page is persisted immediately via the `save_ocr_page` intent on `POST /api/items`. That intent is in `SEARCH_INDEX_INTENTS` (`app/utils/revalidation.ts`) — it must not revalidate loaders.
-- `ocrPdfFallback` is the non-streaming counterpart; the upload path uses the streaming one.
 - **Best-effort by construction.** No WebGPU, a model that won't download, a page that won't rasterize — the document stays indexed by name and tags, exactly as it would have been. The failure is *reported*, not swallowed, so a systematically broken OCR path is visible rather than looking like "this PDF just has no text".
 - `OCR_MAX_PAGES = 15`, in `ocr-engine.ts` (engine-neutral).
 
@@ -182,7 +181,7 @@ Heals `SearchChunk` rows whose `vector` is NULL — chunk text is written server
 
 Pure policy in one file, effects in a hook:
 
-- `app/utils/embedding-backfill.ts` — pure policy, no fetch/DOM, unit-tested. `PENDING_EMBEDDING_BATCH = 32`, `PENDING_EMBEDDING_MAX = 100`, `MAX_BACKFILL_BATCHES = 8`. `clampPendingLimit` treats the limit as untrusted URL input (`''`, `'abc'`, `'-5'`, `'1e9'` must all land somewhere sane).
+- `app/utils/embedding-backfill.ts` — pure policy, no fetch/DOM, unit-tested. `PENDING_EMBEDDING_BATCH = 128` chunks per fetch, embedded `EMBED_SUB_BATCH = 32` at a time, `PENDING_EMBEDDING_MAX = 256`, `MAX_BACKFILL_BATCHES = 8` per load, `DRAIN_ALL_BATCHES = 1_000` for "Embed all". `clampPendingLimit` treats the limit as untrusted URL input (`''`, `'abc'`, `'-5'`, `'1e9'` must all land somewhere sane).
 - `app/hooks/useEmbeddingBackfill.ts` — effects. **Once per tab** (module flag, not per-mount, so client navigation doesn't restart it) and **one tab at a time** (the `stashly:embedding-backfill` Web Lock via `runInOneTab`; a tab that finds it held reports `skipped`, "Running in another tab"), idle-scheduled, batched and capped, enqueued at `background` priority, silent on failure.
 - `pending_search_embeddings` loader intent + `save_search_chunk_embeddings` action intent in `app/routes/api/items.ts`.
 - Status UI: `app/components/core-components/embedding-backfill-status.tsx`.
@@ -206,4 +205,4 @@ Search audio and video by how they sound, in English or Hebrew (`docs/local-ai-f
 
 - Thumbnail stage 3 (salient crop) also rides this queue — see the `stashly-thumbnail-pipeline` skill.
 - What consumes the OCR text and the embeddings — see the `stashly-search` skill.
-- Tests: `app/utils/__tests__/ai-queue.test.ts`, `embedding-backfill.test.ts`.
+- Tests: `app/utils/__tests__/ai-queue.test.ts`, `embedding-backfill.test.ts`, `paddle-ocr.test.ts`, `ocr-lines.test.ts`; `app/ai/__tests__/`; `app/workers/__tests__/`.

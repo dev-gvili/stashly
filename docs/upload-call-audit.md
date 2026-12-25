@@ -2,7 +2,7 @@
 
 *2026-10-10. This audit traces the code from the moment a file is selected until it is fully processed. It also includes one measured upload in the browser. The line links point at the working tree, which has uncommitted changes to `file.machine.ts`, `quota-actions.ts` and `item-actions.ts` from the quota fix.*
 
-> **Point in time.** The counts below are as of 10 Oct and have not been re-traced. Its findings became tech-debt items 31–44, and many have changed since (session cache, folder tree resolved once, part URLs signed 100 at a time, single-statement facet writes, indexing split into three machines, PaddleOCR). The [Changes since the audit](tech-debt.md#changes-since-the-audit) table in `tech-debt.md` lists each change with its measured before and after; read that first. Row 41 is updated for the OCR engine (31 Oct).
+> **Point in time.** The counts below are as of 10 Oct and have not been re-traced. Its findings became tech-debt items 31–44, and many have changed since (session cache, folder tree resolved once, part URLs signed 100 at a time, single-statement facet writes, indexing split into three machines, PaddleOCR). The [Changes since the audit](tech-debt.md#changes-since-the-audit) table in `tech-debt.md` lists each change with its measured before and after; read that first. How uploads work now is in [upload-multipart.md](upload-multipart.md). Row 41 is updated for the OCR engine (31 Oct).
 
 ## Re-run, 31 Oct
 

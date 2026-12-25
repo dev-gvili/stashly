@@ -2,6 +2,8 @@
 
 *Stashly · reviewed live on localhost at 486 and 977 px wide · .json · .md · .jpg · .pdf · .m4a · .mkv · 24 Sep 2026*
 
+> **Record of a review on 24 Sep 2026 (note of 25 Dec 2026).** The findings are as measured then, and some have been fixed since: the file actions moved into the header (`file-header-tools.tsx`), the audio waveform is a labelled slider, the panel tabs have names, and the video player's speed menu was replaced by a details-panel button. Open items are tracked in [tech-debt.md](../tech-debt.md).
+
 ## Overall Impression
 
 Each file type gets a viewer built for it, and the loading, sibling navigation and video controls feel carefully made. The weak spots are the frame around the viewers. The item panel covers the file instead of making room for it, the main actions are two clicks away, and the audio and video scrubbers don't work well with a keyboard.

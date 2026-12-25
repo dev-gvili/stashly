@@ -18,13 +18,25 @@ How text and vectors get into the index is in
 ### Request flow
 
 `app/routes/stash/search.tsx` renders `app/components/views/search-view.tsx`,
-driven by `useItemSearch` (`app/hooks/useItemSearch.ts`). Each query, after a
-250 ms debounce, goes out twice:
+driven by `useItemSearch` (`app/hooks/useItemSearch.ts`). The only search box is
+the header's search-and-refine dialog (`app/components/core-components/search-refine/`).
+It sends the text once nothing has been typed for 750 ms (`SEND_AFTER_IDLE_MS`),
+by writing `?query=` to the search page's URL. Each query then goes out twice:
 
 | Pass | Request | Needs the model |
 |---|---|---|
-| 1, keyword | `GET /api/search/items?q=…` | No. Paints at once |
-| 2, semantic | embed the query in the browser, then `POST /api/search/items` with the vector | Yes. Replaces the list with the fused ranking |
+| 1, keyword | `GET /api/search/items?query=…` | No |
+| 2, semantic | embed the query in the browser, then `POST /api/search/items` with the vector | Yes. Returns the fused ranking |
+
+With "By meaning" on (the default), both passes start together and the page
+shows placeholders until pass 2 answers, so the list paints once; pass 1's
+results appear only when pass 2 can't run. With it off (`?searchMode=fuzzy`)
+only pass 1 runs, and the page loader already renders it on the server.
+
+`?in=folder:<id>` or `?in=collection:<id>` limits a search to that folder's
+whole subtree or that collection. The dialog adds it when the search starts from
+a folder or collection page, both rankers apply it in their SQL (`scopeFilter`),
+and the action checks access to the folder or collection first.
 
 Pass 2 is a `POST` only because a 768-number vector doesn't fit in a URL.
 `items` is the only scope (`searchScope` in `app/schemas/api.schemas.ts`); any
@@ -32,7 +44,7 @@ other `:type` answers 404. The vector comes from the browser, so
 `toVectorLiteral` (`app/utils/search-query.ts`) checks its length and that
 every value is finite, and a bad one answers 400.
 
-Pass 2 is best-effort. When it can't run, pass 1's results stay and
+Pass 2 is best-effort. When it can't run, pass 1's results show instead and
 `degradedReason` says why: `query_too_short` (under `SEMANTIC_MIN_LENGTH`, 4
 characters), `no_webgpu`, `embedding_failed`, `request_failed` (including the
 45 s timeout). A semantic failure never empties the results. Query-time
@@ -42,6 +54,16 @@ failures are reported to `/api/metrics` under the `search_query` stage.
 of the typed words: after results paint, it picks up to 6 words from the
 passages that are close to the query vector and marks them in a second,
 dotted highlight. It does not change the ranking.
+
+### Sound search
+
+In meaning mode, outside a folder or collection, the same words are also matched
+against the sound of audio and video files (Earmark). `useSoundSearch`
+(`app/hooks/useSoundSearch.ts`) turns them into a vector in the browser and posts
+it to `POST /api/search/items` with `intent=sound_search`; `searchSounds`
+(`app/.server/earmark-actions.ts`) drops matches under `EARMARK_MIN_SCORE`
+(0.28). They show as a "Sounds like" group before the semantic one. It runs only
+when Sound search is on in Settings and at least one file has been indexed for it.
 
 ### Ranking
 
@@ -75,15 +97,18 @@ server sees `Search.content`:
 | `fuzzy` | a trigram match on the name (a typo); no score or snippet is shown |
 | `semantic` | close by meaning only |
 
-Scores shown are real cosine similarities, scaled so the top result is 100. A
-line number is shown only when the stored text has lines (OCR text does;
-`cleanText` flattens the rest), never invented.
+A `semantic` result shows its real cosine similarity as a percentage. A
+`content` result shows its fused rank, scaled so the top result is 100. `name`
+and `fuzzy` results show no score. A line number is shown only when the stored
+text has lines (Markdown, text files and OCR text do; a PDF's text layer is
+stored flat), never invented.
 
 ### View
 
 `app/components/views/search-components/`: `EvidenceCard` (one result and its
-evidence), `MatchBadge`, `ScoreBadge`, `SnippetBlock`, `HighlightedText`,
-`MatchGroup` (results grouped by kind), `ResultsSummary`. The display logic is
+evidence), `EvidenceRow` (the same in the list view), `EvidenceInspector` (the
+side panel Peek opens), `ScoreBadge`, `SnippetBlock`, `HighlightedText`,
+`MatchGroup` (results grouped by kind), `SearchFilterBar`, `ResultsSummary`. The display logic is
 in `app/utils/search-evidence.ts` (`tokenizeQuery`, `highlightSegments`,
 `toEvidenceSnippet`, `scoreBand`) and unit-tested. When nothing is indexed yet,
 `getSearchIndexStats` lets the view say so instead of showing an empty
@@ -92,8 +117,9 @@ semantic result.
 ### Tests
 
 `app/utils/__tests__/`: `search-query`, `search-expansion`,
-`search-evidence`, `search-api-output`, `markdown-sections`. E2E:
-`tests/e2e/search.spec.ts`. The ranking SQL is `$queryRaw`, which `tsc`
+`search-evidence`, `search-api-output`, `search-refine`, `search-text`,
+`markdown-sections`. E2E: `search.spec.ts`, `search-permalink.spec.ts` and
+`earmark.spec.ts` in `tests/e2e/`. The ranking SQL is `$queryRaw`, which `tsc`
 doesn't check; run it against the dev database (CLAUDE.md → Verification).
 
 ## List queries

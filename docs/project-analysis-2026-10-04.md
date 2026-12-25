@@ -2,6 +2,12 @@
 
 Generated: 2026-10-04 | Focus: all | Method: read-only inspection (no builds, tests or DB access)
 
+> **A record of 4 Oct 2026, not current.** Since then (note of 25 Dec 2026)
+> ESLint was added, no route imports Prisma any more, uploads are charged to
+> the quota on the server, and scanned PDFs are read by PaddleOCR with
+> Tesseract.js. Current pages: [project-overview.md](project-overview.md),
+> [roadmap.md](roadmap.md), [tech-debt.md](tech-debt.md).
+
 ---
 
 ## 1. Tech Stack

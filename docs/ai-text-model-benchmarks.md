@@ -1,5 +1,7 @@
 # AI text-model benchmarks (WebGPU, 1–2 Dec 2026)
 
+> **Record of 1–2 Dec 2026.** This pipeline runs only on the `/:me/stash/demo` page. On 25 Dec 2026 its text model in the code is still gemma-3-1b-it, whose Hebrew problems are in section 4. What the app runs now: [ai-pipeline.md](ai-pipeline.md).
+
 What was measured while choosing the text model for `correctTranscript`, `summarizeText` and tags in `app/workers/stash.ai.ts`, and why decoding is slow. Every number here was measured; where something was not, it says so.
 
 **Setup.** GTX 1650 (Turing, 4 GB, `shader-f16` supported), Edge 158 and Chrome, transformers.js + onnxruntime-web on WebGPU, `dtype: 'q4f16'` for every model. Test clip: a 342 s Hebrew recording (re-encoded to 16 kHz mono m4a, 2.0 MB). Raw timing rows were written to `.claude/evidence/ai-timing/<date>.jsonl` (gitignored, local only).

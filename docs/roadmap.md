@@ -1,7 +1,7 @@
 # Engineering status
 
 What is built, what is only half built, and what is missing, checked against
-the code on 2026-11-12. The product roadmap is [`Roadmap.md`](../Roadmap.md)
+the code on 2026-12-25. The product roadmap is [`Roadmap.md`](../Roadmap.md)
 at the repo root; open engineering problems with their evidence are in
 [tech-debt.md](tech-debt.md).
 
@@ -12,35 +12,41 @@ at the repo root; open engineering problems with their evidence are in
 | Accounts | better-auth with GitHub, Google and Microsoft; onboarding creates the bucket, subscription, drive, quota and root folder (`app/machines/onboard/`) | |
 | Upload | multipart straight to S3, folder drops keep their structure, one-statement row creation with the quota charge, new rows appear without a reload | [upload-multipart.md](upload-multipart.md) |
 | Files and folders | browse, rename, move, copy, trash, restore, permanent delete; trash view with folders inside it | `stashly-item-lifecycle` skill |
-| Quota and billing | per-drive quota charged on the server, Stripe subscriptions with a webhook at `/api/stripe` | [quota-and-machines.md](quota-and-machines.md) |
+| Quota | per-drive quota charged on the server; changing the plan in Settings changes the limit | [quota-and-machines.md](quota-and-machines.md) |
 | Collections, favorites, pins | pages under `/:me/stash/`, pins ordered by position | |
 | Item page | viewers for images, video, audio, PDF, Markdown, text and code; Monaco code viewer with hover types, outline, Go to Definition across uploaded files, Format Document | [code-viewer.md](code-viewer.md), [markdown-reader.md](markdown-reader.md) |
 | Thumbnails | made in the browser for visible cards, stored privately and signed on read | [thumbnail-pipeline.md](thumbnail-pipeline.md) |
 | Search | keyword plus semantic ranking fused with RRF; PDFs, Markdown and text formats indexed, scanned PDFs read by OCR; unembedded chunks healed on a later visit | [search.md](search.md), [semantic-search.md](semantic-search.md) |
-| Gallery | Images and Videos pages with grid, river and waterfall layouts | `stashly-gallery-views` skill |
-| Invitations | item and workspace invitations, multi-recipient, accept / reject / undo / cancel, received and sent views | [sharing-and-invitations.md](sharing-and-invitations.md) |
+| Gallery | one page at `/:me/stash/images` for photos and videos, 50 at a time, with grid, river and waterfall layouts | `stashly-gallery-views` skill |
+| On-device AI | image captions, spoken narration (Echo), depth maps (Parallax), a check for sensitive data before sharing (Tripwire), sound search (Earmark); switches in Settings → AI & privacy | [`app/ai/README.md`](../app/ai/README.md), [ai-pipeline.md](ai-pipeline.md) |
+| Invitations | item and workspace invitations inside the app (no email is sent), multi-recipient, accept / reject / undo / cancel, received and sent views | [sharing-and-invitations.md](sharing-and-invitations.md) |
 | Shared with me | `/:me/stash/shares` lists items shared with the user (`getItemsSharedWithUser`) | |
 | Notifications | live feed over SSE from Postgres `LISTEN`/`NOTIFY` | [notifications-sse.md](notifications-sse.md) |
 | Storage | storage overview and the duplicates triage page | |
+| Lost connection | a request that gets no reply keeps the page open and offers "Try again" (`app/utils/lost-reply.ts`, `ConnectionNotice`) | |
 | Observability | Vinktar analytics and errors (server and browser), structured logs through `log`, Prometheus metrics at `/api/metrics` | CLAUDE.md → Integrations |
-| CI | `check` (typecheck gate, unit tests against Postgres with pgvector), `e2e` (Playwright), `docker` (image build) | `.github/workflows/ci.yml` |
+| CI | `check` (typecheck gate, lint, unit tests against Postgres with pgvector, build), `e2e` (Playwright on the production build), `e2e-buckets` (deletes the run's test buckets), the published E2E report, `docker` (image build and smoke test); pull requests deploy to a preview site | `.github/workflows/ci.yml`, `preview.yml` |
 
 ## Half built
 
 - **Share links.** Can be created, changed and revoked through `/api/shares`,
   but no route serves a link's URL, so nobody can use one yet.
-- **Workspaces.** Routes are registered under `/:me/workspaces/:workspaceId/*`.
-  The workspace page (`workspace.tsx`) and trash (`trash.tsx`) have real views,
-  and the folder and gallery routes reuse the stash ones. Index, file,
-  collections, collection, members, settings, shares, favorites and recent are
-  13 to 20-line placeholders. `workspaces/create.tsx` is not registered, so
-  there is no way to create a workspace in the UI.
+- **Billing.** Prices are read from Stripe, but nothing opens a checkout:
+  `changeStoragePlan` switches the plan at once, unpaid. The webhook at
+  `/api/stripe` verifies events and saves nothing (tech-debt item 19).
+- **Workspaces.** The sidebar's add button creates one (`CreateWorkspaceDialog`). Routes are registered under `/:me/workspaces/:workspaceId/*`.
+  The workspace page (`workspace.tsx`) has a real view, and the folder and
+  gallery routes reuse the stash ones. Index, file, collections, collection,
+  members, settings, shares, favorites, recent and trash are placeholders, and
+  the View, Share, Settings and Delete entries of a workspace's sidebar menu do
+  nothing. `workspaces/create.tsx` is an unregistered placeholder.
 - **Comments and versions.** `comment-actions.ts` / `/api/comments` and
   `version-actions.ts` / `/api/versions` exist; no component calls them.
 - **Audio pipeline.** Language detection, transcription, correction, summary,
   keywords and tags run in a worker, but only the `/:me/stash/demo` page uses
-  it. `/:me/stash/ai-studio` is a static mock-up. `/api/ai/*` answers 501.
-- **Notification settings.** `settings/notifications.tsx` is a placeholder.
+  it. `/:me/stash/ai/studio` is a static mock-up. `/api/ai/*` answers 501.
+- **Notification settings.** The page saves its switches, but nothing reads them
+  when a notification is made.
 
 ## Known gaps
 
