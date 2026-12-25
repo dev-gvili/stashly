@@ -50,6 +50,23 @@ function errorOf(result: DataStrategyResult): unknown {
   return value
 }
 
+let onScreen: string | null = null
+
+/** Remembers which page is drawn, as path and search. Called by the root route. */
+export function setPageOnScreen(path: string) {
+  onScreen = path
+}
+
+/**
+ * The URL of the page that is drawn. The browser's address isn't it: on Back it
+ * changes before the page's data has arrived.
+ *
+ * @param address - `window.location.href`, for before the first page is drawn.
+ */
+export function pageOnScreen(address: string): string {
+  return onScreen === null ? address : new URL(onScreen, address).href
+}
+
 export interface LostReplies {
   results: Record<string, DataStrategyResult>
   /** What was lost: an action, the open page's own data, or neither. */
@@ -70,7 +87,7 @@ export interface LostReplies {
  * - Moving to another page stays an error: there is nothing to show for it.
  *   The error screen tries again by itself.
  *
- * @param request - The method and URL asked for, and the URL the page is on.
+ * @param request - The method and URL asked for, and the page that is drawn.
  */
 export function keepPageOnLostReply(
   results: Record<string, DataStrategyResult>,
@@ -289,7 +306,7 @@ export async function lostReplyMiddleware(
   const encType = FORM_TYPES.find((t) => type.startsWith(t))
   // Copied first: sending the request uses up its body.
   const copy = request.method !== 'GET' && encType ? request.clone() : null
-  const pageUrl = window.location.href
+  const pageUrl = pageOnScreen(window.location.href)
 
   const { results, lost, error } = keepPageOnLostReply(await next(), {
     method: request.method,
