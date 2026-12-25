@@ -1,6 +1,7 @@
 import '@dotenvx/dotenvx/config'
 import { test, expect } from '@playwright/test'
 import type { PrismaClient } from '../../app/prisma/client'
+import { bucketExists, deleteTestBucket } from './e2e-bucket'
 
 /**
  * A user whose bucket was deleted outside the app (dev-gvili, 15 Nov) gets a
@@ -34,14 +35,6 @@ const id = (prefix: string) => `${prefix}_e2e${RUN}${Math.random().toString(36).
 
 const userIds: string[] = []
 const bucketsToDrop = new Set<string>()
-
-async function bucketExists(name: string) {
-  const { s3, sdk } = await app()
-  return s3.send(new sdk.HeadBucketCommand({ Bucket: name })).then(
-    () => true,
-    () => false
-  )
-}
 
 async function runBuckets() {
   const { s3, sdk } = await app()
@@ -80,13 +73,9 @@ test.describe.configure({ mode: 'serial' })
 
 test.afterAll(async () => {
   const { prisma } = await app()
-  // Tigris can answer BucketNotEmpty just after a bucket was emptied (teardown).
-  for (const bucket of bucketsToDrop) {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      if (!(await bucketExists(bucket))) break
-      await deleteBucketNow(bucket).catch(() => new Promise((r) => setTimeout(r, 3_000)))
-    }
-  }
+  // The listing too: a test that failed before it noted its bucket still made one.
+  const buckets = new Set([...bucketsToDrop, ...(await runBuckets())])
+  await Promise.all([...buckets].map((bucket) => deleteTestBucket(bucket)))
   await prisma.thumbnail.deleteMany({ where: { item: { ownerId: { in: userIds } } } })
   await prisma.file.deleteMany({ where: { item: { ownerId: { in: userIds } } } })
   await prisma.item.deleteMany({ where: { ownerId: { in: userIds } } })
