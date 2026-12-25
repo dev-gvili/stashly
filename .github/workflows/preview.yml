@@ -142,4 +142,26 @@ jobs:
       - uses: actions/checkout@v7
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
       # --ha=false: one machine, not Fly's default pair.
-      - run: flyctl deploy --config fly.preview.toml --remote-only --ha=false
+      #
+      # Error reports need two repository secrets (deploy/README.md, "Preview
+      # app"). VINKTAR_KEY is the public write key every browser gets anyway, so
+      # it goes in as a plain variable. The release has to be the same in the
+      # build, the server and the uploaded source maps.
+      - name: Deploy
+        env:
+          VINKTAR_KEY: ${{ secrets.VINKTAR_KEY }}
+          VINKTAR_CLI_KEY: ${{ secrets.VINKTAR_CLI_KEY }}
+          RELEASE: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          args=(--config fly.preview.toml --remote-only --ha=false)
+          if [ -z "$VINKTAR_KEY" ]; then
+            echo "::warning title=The preview reports no errors::The repository secret VINKTAR_KEY is missing, so nothing that breaks on $APP is recorded. See deploy/README.md, Preview app."
+          else
+            args+=(--env "VINKTAR_KEY=$VINKTAR_KEY" --env "VINKTAR_RELEASE=$RELEASE" --build-arg "VINKTAR_RELEASE=$RELEASE")
+            if [ -z "$VINKTAR_CLI_KEY" ]; then
+              echo "::warning title=Error reports won't name our code::The repository secret VINKTAR_CLI_KEY is missing, so stack traces from $APP stay minified."
+            else
+              args+=(--build-secret "VINKTAR_CLI_KEY=$VINKTAR_CLI_KEY")
+            fi
+          fi
+          flyctl deploy "${args[@]}"

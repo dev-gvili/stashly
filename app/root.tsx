@@ -61,6 +61,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   const vinktar = {
     key: process.env.VINKTAR_KEY,
     release: process.env.VINKTAR_RELEASE,
+    // Unset, the SDK decides: development on localhost, production elsewhere.
+    environment: process.env.VINKTAR_ENVIRONMENT || undefined,
   }
   return { colorScheme, vinktar }
 }

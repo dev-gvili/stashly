@@ -11,22 +11,24 @@ import {
 let pendingUserId: string | undefined
 
 /**
- * Starts Vinktar in the browser, once. The root loader hands over the key and
- * release from the server's environment, so they are runtime config rather
- * than values baked into the bundle at build time.
+ * Starts Vinktar in the browser, once. The root loader hands over the key,
+ * release and environment from the server's own, so they are runtime config
+ * rather than values baked into the bundle at build time.
  *
  * Without a key (local dev with none set) it stays off.
  *
- * @param config - `key`: the project's public write key; `release`: the git SHA of the deploy.
+ * @param config - `key`: the project's public write key; `release`: the git SHA of
+ *   the deploy; `environment`: `production`, `staging` or `development`.
  *
  * @example
  * useEffect(() => startVinktar(loaderData.vinktar), [])
  */
-export function startVinktar(config: { key?: string; release?: string }) {
+export function startVinktar(config: { key?: string; release?: string; environment?: string }) {
   if (getClient() || !config.key) return
   init({
     writeKey: config.key,
     release: config.release,
+    environment: config.environment,
     // Our own requests carry the visit's device and session ids, which the
     // server's `vinktarRequest()` adopts.
     propagateIdentity: [window.location.origin],
