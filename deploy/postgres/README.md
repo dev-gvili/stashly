@@ -123,6 +123,29 @@ Watch `stashly_db_pool_waiting` on `/api/metrics` (see [`../README.md`](../READM
 → Observability) — a non-zero value means the app side is queueing for
 connections.
 
+## 7. Memory on a 256 MB machine
+
+The machine above has 256 MB, and Postgres's defaults don't fit in it: on
+25 Dec 2026 six connections pushed it into waiting on memory, a query took 14 s
+and all six were cut off. Give it swap and settings of its own size:
+
+```bash
+fly machine update <machine id> --app stashly-postgres --swap-size 512
+```
+
+```sql
+ALTER SYSTEM SET max_connections = 60;
+ALTER SYSTEM SET jit = off;
+ALTER SYSTEM SET maintenance_work_mem = '16MB';
+ALTER SYSTEM SET autovacuum_max_workers = 1;
+ALTER SYSTEM SET max_parallel_workers_per_gather = 0;
+ALTER SYSTEM SET effective_cache_size = '128MB';
+```
+
+Restart Postgres to apply them. The same six connections then finished in 7 s,
+with the slowest query at 0.11 s. Keep `max_connections` at 100 or lower: the
+storage limit's safety margin counts on it (`stashly_charge_upload()`).
+
 ---
 
 ## pgvector not in the image

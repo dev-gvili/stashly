@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { data, type DataStrategyResult } from 'react-router'
-import { actionName, apiRouteModules, isLostReply, keepPageOnLostReply, lossReason, LOST_REPLY_MESSAGE } from '@/utils/lost-reply'
+import { actionName, apiRouteModules, isLostReply, keepPageOnLostReply, lossReason, LOST_REPLY_MESSAGE, pageOnScreen, setPageOnScreen } from '@/utils/lost-reply'
 
 /** The browser's own messages are checked in `lost-connection.spec.ts`. */
 const PAGE = 'http://localhost/usr_1/stash/folders/item_f?layout=grid'
@@ -51,6 +51,16 @@ describe('keepPageOnLostReply', () => {
   it('never shows one folder under the address of another', () => {
     expect(ask('GET', 'http://localhost/usr_1/stash/folders/item_other?layout=grid').results.route.type).toBe('error')
     expect(ask('GET', PAGE.replace('grid', 'list')).results.route.type).toBe('error')
+  })
+
+  it('knows Back from a reload, though the browser shows the new address first', () => {
+    const target = 'http://localhost/usr_1/stash/folders/item_other?layout=grid'
+    const lostGoingBack = () =>
+      keepPageOnLostReply(failed(lost), { method: 'GET', url: target, pageUrl: pageOnScreen(target) }).results.route?.type
+    setPageOnScreen('/usr_1/stash/folders/item_f?layout=grid')
+    expect(lostGoingBack()).toBe('error')
+    setPageOnScreen('/usr_1/stash/folders/item_other?layout=grid')
+    expect(lostGoingBack()).toBeUndefined()
   })
 
   it('answers nothing for a lost /api load', () => {

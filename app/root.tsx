@@ -20,7 +20,7 @@ import { startVinktar, trackRouteView } from '@/.client/vinktar'
 import { requestIdMiddleware } from '@/services/log'
 import { requestTimingMiddleware } from '@/services/middleware/request-timing'
 import { routePattern } from '@/utils/misc'
-import { lostReplyMiddleware } from '@/utils/lost-reply'
+import { lostReplyMiddleware, setPageOnScreen } from '@/utils/lost-reply'
 
 export const links: Route.LinksFunction = () => [
   { rel: 'stylesheet', href: styles },
@@ -52,6 +52,10 @@ export const middleware: Route.MiddlewareFunction[] = [
 // Every request the page sends after its first load. One that gets no reply must
 // not replace the page with an error screen.
 export const clientMiddleware: Route.ClientMiddlewareFunction[] = [lostReplyMiddleware]
+
+// Shown when the root or the app layout fails, a session that couldn't be
+// looked up included. React Router's own screen can't try again.
+export { ErrorBoundary } from '@/components/error-boundary'
 
 // Return the theme from the session storage using the loader
 export async function loader({ request }: Route.LoaderArgs) {
@@ -127,6 +131,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
 export default function App({ loaderData }: Route.ComponentProps) {
   const { vinktar } = loaderData
   React.useEffect(() => startVinktar(vinktar), [vinktar])
+  const { pathname, search } = useLocation()
+  React.useEffect(() => setPageOnScreen(pathname + search), [pathname, search])
   useRouteViews()
   return <Outlet />
 }

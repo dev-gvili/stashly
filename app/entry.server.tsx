@@ -19,12 +19,13 @@ import { log } from '@/services/log'
  * the browser got "Unexpected Server Error" and Vinktar got nothing.
  *
  * Answers (404, 405) are left out, and so is a request the browser gave up on.
+ * A 503 is a lost database, which `rethrowUnavailable` has logged.
  * The request id, the route and the user are on the scope already.
  */
 export const handleError: HandleErrorFunction = (error, { request }) => {
   if (request.signal.aborted) return
   if (isRouteErrorResponse(error)) {
-    if (error.status < 500) return
+    if (error.status < 500 || error.status === 503) return
     error = (error as { error?: Error }).error ?? error
   }
   log.error('request failed', { method: request.method, error })

@@ -566,6 +566,59 @@ export class StashlyError extends Error {
 }
 
 /**
+ * How a lost database is reported: Prisma's driver-adapter kinds, Prisma's
+ * codes, then Postgres's own (shutting down, crashed, starting up, and out of
+ * connections).
+ */
+const UNAVAILABLE: ReadonlySet<unknown> = new Set([
+  'DatabaseNotReachable',
+  'ConnectionClosed',
+  'SocketTimeout',
+  'TooManyConnections',
+  'P1001',
+  'P1002',
+  'P1017',
+  'P2037',
+  '57P01',
+  '57P02',
+  '57P03',
+  '53300',
+])
+
+/** `pg` reports these with no code, and P2028 also covers a transaction that ran too long. */
+const UNAVAILABLE_TEXT =
+  /^Connection terminated|^timeout exceeded when trying to connect|^Client has encountered a connection error|Unable to start a transaction in the given time/
+
+/** What a person reads when the database can't be reached. */
+export const DATABASE_UNAVAILABLE_MESSAGE =
+  "Stashly can't reach its database right now. Try again in a moment."
+
+/**
+ * True when an error means the database couldn't be reached: it is down,
+ * restarting, frozen, or has no connection to give. False for a query it refused.
+ *
+ * Looks through `cause` and Prisma's driver error, because better-auth reports
+ * a lost database as "Failed to get session" with the reason inside.
+ */
+export function isDatabaseUnavailable(error: unknown): boolean {
+  let current = error
+  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth++) {
+    const e = current as {
+      code?: unknown
+      originalCode?: unknown
+      kind?: unknown
+      message?: unknown
+      cause?: unknown
+      meta?: { driverAdapterError?: unknown }
+    }
+    if ([e.code, e.originalCode, e.kind].some((value) => UNAVAILABLE.has(value))) return true
+    if (typeof e.message === 'string' && UNAVAILABLE_TEXT.test(e.message)) return true
+    current = e.meta?.driverAdapterError ?? e.cause
+  }
+  return false
+}
+
+/**
  * Reads an **unknown caught value** and resolves `{ status, message }`.
  *
  * This is the consuming half of the pair — {@link toRouteError} builds what an
@@ -575,7 +628,9 @@ export class StashlyError extends Error {
  * resolve to *no* status rather than to garbage, so the caller can fall back to
  * 500.
  *
- * Resolution order, and what each step is for:
+ * A lost database ({@link isDatabaseUnavailable}) is a 503 with our own text.
+ *
+ * Resolution order for the rest, and what each step is for:
  *
  * 1. `errorCode` → `ERROR_DETAILS`. The code is authoritative: `INVALID_INPUT`
  *    is 400 whether or not the object also carries a `status`, so the two can
@@ -607,6 +662,12 @@ export function toErrorInfo(error: unknown): {
   status?: number
   message?: string
 } {
+  if (isDatabaseUnavailable(error)) {
+    return {
+      status: ERROR_DETAILS[StashlyErrorCode.SERVICE_UNAVAILABLE].status,
+      message: DATABASE_UNAVAILABLE_MESSAGE,
+    }
+  }
   const e = error as {
     errorCode?: unknown
     status?: unknown

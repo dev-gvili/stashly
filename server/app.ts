@@ -3,6 +3,7 @@ import '@/services/vinktar'
 import { createRequestHandler } from '@react-router/express'
 import { vinktarErrors, vinktarRequest } from '@vinktarhq/node/express'
 import express from 'express'
+import { withDatabase503 } from '@/services/database-unavailable'
 import { ensureOrphanSweep } from '@/services/s3-orphan-sweep'
 import { ensureSizeRollup } from '@/services/size-rollup'
 
@@ -20,7 +21,7 @@ app.use(vinktarRequest())
 
 app.use(
   createRequestHandler({
-    build: () => import('virtual:react-router/server-build'),
+    build: async () => withDatabase503(await import('virtual:react-router/server-build')),
   })
 )
 
