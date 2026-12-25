@@ -8,6 +8,7 @@
     "database/**/*",
     "server/**/*",
     "prisma/seedData/**/*",
+    "scripts/sweep-ci-buckets.ts",
     "tests/e2e/constants.ts",
     "tests/e2e/e2e-bucket.ts",
     "tests/e2e/global-teardown.ts",

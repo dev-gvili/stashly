@@ -21,3 +21,37 @@ export function bucketPrefix(env: { CI?: string; BUCKET_PREFIX?: string }): stri
   }
   return env.BUCKET_PREFIX
 }
+
+/** A bucket the e2e job made: its run and attempt, then the rest of the name. */
+const CI_BUCKET = /^stashlyci-r\d+a\d+-[a-z0-9-]+$/
+
+/** Parts of real accounts' bucket names (owner, 24 Dec 2026). Refused even with the CI prefix. */
+const PROTECTED = ['gvili', 'poshil', 'contrib']
+
+export type ListedBucket = { name: string; createdAt?: Date }
+
+/** Whether CI's e2e job made this bucket. On any doubt the answer is no. */
+export function isCiBucket(name: string): boolean {
+  return CI_BUCKET.test(name) && !PROTECTED.some((part) => name.includes(part))
+}
+
+/**
+ * The last check before a sweep deletes a bucket.
+ *
+ * @throws When CI's e2e job didn't make it.
+ */
+export function assertCiBucket(name: string) {
+  if (!isCiBucket(name)) throw new Error(`refused: "${name}" is not a bucket CI's e2e job made`)
+}
+
+/**
+ * The buckets a CI run's e2e job made, in every attempt: a re-run of only the
+ * failed cleanup has a new attempt number and the old attempt's buckets.
+ *
+ * @example
+ * bucketsOfRun(listed, '51687646450')
+ */
+export function bucketsOfRun(buckets: ListedBucket[], runId: string): ListedBucket[] {
+  if (!/^\d+$/.test(runId)) throw new Error(`"${runId}" is not a CI run id`)
+  return buckets.filter((bucket) => bucket.name.startsWith(`stashlyci-r${runId}a`) && isCiBucket(bucket.name))
+}
