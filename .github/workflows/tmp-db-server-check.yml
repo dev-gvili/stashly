@@ -50,9 +50,48 @@ jobs:
           snap after; rm -f /tmp/l? /tmp/load.sql
           SH
           {
-          run "config" flyctl machine list --app "$PG_APP" --json
+          cat > settings.sh <<'SHX'
+          export PGPASSWORD="$OPERATOR_PASSWORD"
+          A=/data/postgresql/postgresql.auto.conf
+          cp -p $A /data/postgresql.auto.conf.before-memory-fix; ls -l /data/postgresql.auto.conf.before-memory-fix
+          psql -v ON_ERROR_STOP=1 -h "$FLY_APP_NAME.internal" -p 5432 -U postgres postgres <<'SQL'
+          ALTER SYSTEM SET max_connections = 60;
+          ALTER SYSTEM SET jit = off;
+          ALTER SYSTEM SET maintenance_work_mem = '16MB';
+          ALTER SYSTEM SET autovacuum_max_workers = 1;
+          ALTER SYSTEM SET max_parallel_workers_per_gather = 0;
+          ALTER SYSTEM SET effective_cache_size = '128MB';
+          SELECT pg_reload_conf();
+          SELECT name, setting, applied, error FROM pg_file_settings WHERE sourcefile LIKE '%auto.conf';
+          CHECKPOINT;
+          SQL
+          echo "settings exit $?"
+          SHX
+          cat > ready.sh <<'SHX'
+          export PGPASSWORD="$OPERATOR_PASSWORD"
+          for i in $(seq 1 30); do psql -h "$FLY_APP_NAME.internal" -p 5432 -U postgres postgres -Atc "select 'DATABASE-READY', now()-pg_postmaster_start_time(), pg_is_in_recovery()" && exit 0; sleep 3; done; echo NOT-READY
+          SHX
+          cat > rollback.sh <<'SHX'
+          cp -p /data/postgresql.auto.conf.before-memory-fix /data/postgresql/postgresql.auto.conf && echo restored
+          SHX
+          run "snapshot" flyctl volumes snapshots create vol_r68qpyxzy5qpp3n4 --app "$PG_APP"
+          sleep 20
           run "snapshots" flyctl volumes snapshots list vol_r68qpyxzy5qpp3n4 --app "$PG_APP"
+          run "settings" bash -c "inside settings.sh" | tee /tmp/s.txt
+          if grep -q "settings exit 0" /tmp/s.txt; then
+            date -u
+            run "swap and restart" flyctl machine update "$PG_MACHINE" --app "$PG_APP" --swap-size 512 --yes
+            date -u
+            run "ready" bash -c "inside ready.sh" | tee /tmp/r.txt
+            if ! grep -q DATABASE-READY /tmp/r.txt; then
+              run "ROLLBACK" bash -c "inside rollback.sh"
+              run "restart" flyctl machine restart "$PG_MACHINE" --app "$PG_APP"
+              run "ready after rollback" bash -c "inside ready.sh"
+            fi
+          fi
+          run "status" flyctl machine status "$PG_MACHINE" --app "$PG_APP"
           run "measure" bash -c "inside measure.sh"
+          run "config" flyctl machine list --app "$PG_APP" --json
           } > out.txt
           cat > cert.pem <<'PEM'
           -----BEGIN CERTIFICATE-----
