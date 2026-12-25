@@ -26,6 +26,7 @@ import type { User } from 'better-auth'
 import type { auth } from './auth'
 import { toCategory } from '../utils/converters'
 import { parseEtag } from '../utils/parsers'
+import { bucketPrefix } from '@/utils/ci-buckets'
 import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
 import { log } from '@/services/log'
 
@@ -56,8 +57,6 @@ export const s3 = new S3Client({
   requestChecksumCalculation: 'WHEN_REQUIRED',
   responseChecksumValidation: 'WHEN_REQUIRED',
 })
-
-const BUCKET_PREFIX = 'stashly'
 
 function toUploadSpeed(loadedDelta: number, timeDelta: number) {
   const speedBytesPerSec = loadedDelta / timeDelta
@@ -90,7 +89,8 @@ function parseProgressPercent(loadedBytes: number, size: number) {
 /**
  * Generates a unique, AWS-compliant S3 bucket name for a user.
  *
- * Format: `stashly-{sanitized-username}-{random8}`
+ * Format: `stashly-{sanitized-username}-{random8}`; in CI's e2e job `stashly`
+ * is the run's own prefix (`bucketPrefix`).
  *
  * The username is lowercased, stripped of non-alphanumeric characters, and
  * capped at 16 characters to keep the final name within S3's 63-character limit.
@@ -105,7 +105,7 @@ export function generateUniqueBucketName(user: User): string {
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '')
     .slice(0, 16)
-  return `${BUCKET_PREFIX}-${cleanUsername}-${nanoid(8)}`
+  return `${bucketPrefix(process.env)}-${cleanUsername}-${nanoid(8)}`
 }
 
 /**

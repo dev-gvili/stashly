@@ -120,6 +120,9 @@ jobs:
       AWS_REGION: auto
       AWS_ACCESS_KEY: ${{ secrets.AWS_ACCESS_KEY }}
       AWS_SECRET_KEY: ${{ secrets.AWS_SECRET_KEY }}
+      # Every bucket this job makes starts with this, the server's included, so
+      # it can be told from a user's (`stashly-…`) after the database is gone.
+      BUCKET_PREFIX: stashlyci-r${{ github.run_id }}a${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
 

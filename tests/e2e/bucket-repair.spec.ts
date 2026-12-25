@@ -29,7 +29,7 @@ const app = async () => {
 }
 
 const RUN = Math.random().toString(36).slice(2, 8)
-/** Bucket names start with the cleaned user name, so this run's are easy to list. */
+/** Bucket names carry the cleaned user name, so this run's are easy to list. */
 const USER_NAME = `repaire2e${RUN}`
 const id = (prefix: string) => `${prefix}_e2e${RUN}${Math.random().toString(36).slice(2, 10)}`
 
@@ -39,7 +39,7 @@ const bucketsToDrop = new Set<string>()
 async function runBuckets() {
   const { s3, sdk } = await app()
   const { Buckets = [] } = await s3.send(new sdk.ListBucketsCommand({}))
-  return Buckets.map((b) => b.Name!).filter((n) => n.startsWith(`stashly-${USER_NAME}-`))
+  return Buckets.map((b) => b.Name!).filter((n) => n.includes(`-${USER_NAME}-`))
 }
 
 /** A user with a real bucket, a drive named after it and one file with a thumbnail in it. */
