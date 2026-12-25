@@ -11,7 +11,7 @@ import { parseOrRespond, rethrowAsResponse, toErrorInfo } from '@/utils/api.erro
 import { track } from '@/services/vinktar'
 import {
   findWorkspaceById,
-  findAllWorkspaces,
+  listWorkspacesForUser,
   createWorkspace,
   updateWorkspace,
   deleteWorkspace,
@@ -28,17 +28,23 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   // Resolve workspaceId from query params or URL params
   const workspaceId = query.workspaceId ?? params.workspaceId
 
-  if (workspaceId) {
-    const workspace = await findWorkspaceById(workspaceId)
-    return data({ workspaces: [workspace] })
-  }
+  try {
+    if (workspaceId) {
+      const workspace = await findWorkspaceById(session.user.id, workspaceId)
+      return data({ workspaces: [workspace] })
+    }
 
-  // List workspaces — optionally filter by userId from params or query
-  const userId = query.userId ?? params.userId ?? session.user.id
-  const workspaces = await findAllWorkspaces({
-    where: { members: { some: { memberId: userId } } },
-  })
-  return data({ workspaces })
+    // List workspaces: a userId in the params or query may only be the person's own
+    const userId = query.userId ?? params.userId ?? session.user.id
+    const workspaces = await listWorkspacesForUser(session.user.id, userId)
+    return data({ workspaces })
+  } catch (e) {
+    const err = toErrorInfo(e)
+    return data(
+      { error: err.message ?? 'Failed to list workspaces' },
+      { status: err.status ?? 500 }
+    )
+  }
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {
@@ -65,18 +71,15 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     }
 
     if (formData.intent === 'update_workspace') {
-      const workspace = await updateWorkspace({
-        where: { id: formData.workspaceId },
-        data: {
-          ...(formData.name !== undefined && { name: formData.name }),
-          ...(formData.slug !== undefined && { slug: formData.slug }),
-        },
+      const workspace = await updateWorkspace(session.user.id, formData.workspaceId, {
+        ...(formData.name !== undefined && { name: formData.name }),
+        ...(formData.slug !== undefined && { slug: formData.slug }),
       })
       return data({ workspace })
     }
 
     if (formData.intent === 'delete_workspace') {
-      await deleteWorkspace(formData.workspaceId)
+      await deleteWorkspace(session.user.id, formData.workspaceId)
       return data({ success: true })
     }
   } catch (e) {

@@ -30,8 +30,16 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     return data({ error: 'itemId is required' }, { status: 400 })
   }
 
-  const comments = await listComments(itemId)
-  return data({ comments })
+  try {
+    const comments = await listComments(session.user.id, itemId)
+    return data({ comments })
+  } catch (e) {
+    const err = toErrorInfo(e)
+    return data(
+      { error: err.message ?? 'Failed to list comments' },
+      { status: err.status ?? 500 }
+    )
+  }
 }
 
 export async function action({ request, params, context }: Route.ActionArgs) {

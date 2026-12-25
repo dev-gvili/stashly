@@ -146,6 +146,7 @@ export const onboardingMachine = setup({
       }
     >(async ({ input }) => {
       let updatedUser = await updateUser({
+        actorId: input.user.id,
         userId: input.user.id,
         data: {
           bucket: input.bucketName,
