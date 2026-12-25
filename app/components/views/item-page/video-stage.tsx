@@ -2,6 +2,7 @@ import { useLinkedTime } from '@/hooks/useLinkedTime'
 import {
   Forward10FillIcon,
   FullscreenFillIcon,
+  ItemPanelFillIcon,
   LoaderIcon,
   MutedillIcon,
   PauseFillIcon,
@@ -15,10 +16,7 @@ import {
 } from '@/components/icons'
 import {
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
+  SidebarTrigger,
   Slider,
 } from '@/components/ui'
 import { useAutoHideControls } from '@/hooks/useAutoHideControls'
@@ -37,7 +35,6 @@ import {
 } from 'react'
 
 const SKIP_SECONDS = 10
-const RATES = [0.5, 1, 1.5, 2] as const
 
 function VolIcon({
   muted,
@@ -84,8 +81,7 @@ function IconBtn({
 // VideoStage — Pill Bar · shadcn/ui variant
 // Controls cluster into floating pills above the frame: a title pill, a
 // segmented transport/utility pill, and a full-width seek bar pinned to the
-// bottom edge. Rebuilt entirely from shadcn primitives (Button, Slider,
-// DropdownMenu) on a dark popover surface for legibility over video.
+// bottom edge. Rebuilt entirely from shadcn primitives (Button, Slider) on a dark popover surface for legibility over video.
 //
 // On a touch screen (`pointer-coarse`, so it is right before hydration) the
 // same controls become one panel of two rows, seek above seven equal buttons at
@@ -131,10 +127,9 @@ export function VideoStage({
   // in every browser, so the pointerdown before it is remembered.
   const touched = useRef(false)
   const [volOpen, setVolOpen] = useState(false)
-  const [speedOpen, setSpeedOpen] = useState(false)
 
   const autoHide = true
-  const show = !v.playing || !autoHide || active || v.ended || speedOpen
+  const show = !v.playing || !autoHide || active || v.ended
   const cursorHidden = v.playing && autoHide && !active
 
   const poster =
@@ -419,48 +414,6 @@ export function VideoStage({
                   </IconBtn>
 
                   {/* playback speed */}
-                  <DropdownMenu
-                    open={speedOpen}
-                    onOpenChange={setSpeedOpen}
-                    modal={false}
-                  >
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Playback speed"
-                        className={cn('font-stashly tabular-nums text-xs', TOUCH_BUTTON)}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {v.rate}x
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent
-                      side="top"
-                      align="center"
-                      sideOffset={16}
-                      className='w-3!'
-                    >
-                      {RATES.map((r) => (
-                        <DropdownMenuItem
-                          key={r}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            v.setRate(r)
-                            setSpeedOpen(false)
-                          }}
-                          className={cn(
-                            'justify-between font-stashly tabular-nums pointer-coarse:min-h-11',
-                            v.rate === r && 'font-medium'
-                          )}
-                        >
-                          {r}×{v.rate === r && <span>•</span>}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-
                   <IconBtn
                     label={v.fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
                     onClick={v.toggleFullscreen}
@@ -471,6 +424,21 @@ export function VideoStage({
                       <FullscreenFillIcon className="size-5" />
                     )}
                   </IconBtn>
+
+                  {/* The details panel, last in the bottom bar as on every other
+                      file page. In fullscreen it can't be seen, so the button keeps
+                      only its place: Play stays the middle one. */}
+                  <SidebarTrigger
+                    sidebarId="item_panel"
+                    tooltip="Toggle Item Panel"
+                    variant="ghost"
+                    size="icon"
+                    className={cn(TOUCH_BUTTON, v.fullscreen && 'invisible')}
+                    // The player reads a click as play or pause.
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <ItemPanelFillIcon className="size-5" />
+                  </SidebarTrigger>
                 </div>
               </div>
             </div>

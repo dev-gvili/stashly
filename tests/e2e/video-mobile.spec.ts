@@ -85,7 +85,6 @@ const clip = (page: Page) =>
     paused: v.paused,
     time: v.currentTime,
     muted: v.muted,
-    rate: v.playbackRate,
     loop: v.loop,
   }))
 
@@ -119,8 +118,8 @@ const CONTROLS = [
   'Forward 10 seconds',
   'Mute',
   'Repeat',
-  'Playback speed',
   'Fullscreen',
+  'Toggle Item Panel',
 ]
 
 test('every control fits a phone, upright and on its side', async ({
@@ -158,6 +157,10 @@ test('every control fits a phone, upright and on its side', async ({
       )
       expect(Math.abs(play - bar), `Play off centre, ${where}`).toBeLessThan(2)
       expect(Math.abs(forward - play - (play - back))).toBeLessThan(2)
+      const [full, panel] = await Promise.all(
+        ['Fullscreen', 'Toggle Item Panel'].map((name) => button(phone, name).boundingBox())
+      )
+      expect(panel!.x, `the panel button is last, ${where}`).toBeGreaterThan(full!.x)
       const sideways = await phone.evaluate(
         () => document.documentElement.scrollWidth - innerWidth
       )
@@ -190,11 +193,9 @@ test('the player works by touch, and a tap on the picture never pauses', async (
 
   await button(phone, 'Repeat').tap()
   await button(phone, 'Mute').tap()
-  await button(phone, 'Playback speed').tap()
-  await phone.getByRole('menuitem', { name: /^0\.5×/ }).tap()
   await expect
     .poll(() => clip(phone))
-    .toMatchObject({ loop: true, muted: true, rate: 0.5 })
+    .toMatchObject({ loop: true, muted: true })
 
   await button(phone, 'Play').tap()
   await expect.poll(async () => (await clip(phone)).paused).toBe(false)
@@ -229,6 +230,13 @@ test('Details opens only when asked, and Trash leaves for the folder', async ({
   await more.tap()
   await phone.getByRole('menuitem', { name: 'Details', exact: true }).tap()
   await expect(phone.getByRole('dialog')).toBeVisible()
+  await phone.keyboard.press('Escape')
+  await expect(phone.getByRole('dialog')).toHaveCount(0)
+
+  // The player's own button, as every other file page has.
+  await button(phone, 'Toggle Item Panel').tap()
+  await expect(phone.getByRole('dialog')).toBeVisible()
+  expect(await clip(phone)).toMatchObject({ paused: true })
   await phone.keyboard.press('Escape')
   await expect(phone.getByRole('dialog')).toHaveCount(0)
 
