@@ -247,7 +247,8 @@ export function VideoStage({
           disablePictureInPicture
           controlsList="nodownload nofullscreen noremoteplayback"
           onClick={onPictureClick}
-          onDoubleClick={v.toggleFullscreen}
+          // Two quick taps are the controls going and coming back.
+          onDoubleClick={() => !touched.current && v.toggleFullscreen()}
           className="absolute inset-0 h-full w-full rounded-[inherit] bg-black object-contain"
         />
         </ViewTransition>
