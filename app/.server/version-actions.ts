@@ -6,6 +6,7 @@ import type { Prisma } from '@/prisma/client'
 import { buildItemVersionFilters } from '@/utils/filters/itemVersion.filters'
 import { searchFactory } from '@/utils/search'
 import { createActivity } from './activity-actions'
+import { assertItemsAccess } from './permission-actions'
 
 // ---------------------------------------------------------------------------
 // Search
@@ -25,8 +26,10 @@ export const searchVersions = searchFactory({
 
 /**
  * List all versions for a given item, ordered by creation time descending.
+ * Needs read access to the item (403 otherwise).
  */
-export async function listVersions(itemId: string) {
+export async function listVersions(userId: string, itemId: string) {
+  await assertItemsAccess(userId, [itemId], 'read')
   return prisma.itemVersion.findMany({
     where: { itemId },
     orderBy: { createdAt: 'desc' },
@@ -34,20 +37,21 @@ export async function listVersions(itemId: string) {
 }
 
 /**
- * Get a single version by its ID. Throws if not found.
+ * Get a single version by its ID. Throws if not found, or without read access to its item.
  */
-export async function getVersion(versionId: string) {
+export async function getVersion(userId: string, versionId: string) {
   const version = await prisma.itemVersion.findUnique({
     where: { id: versionId },
   })
-  if (!version) {
+  if (!version?.itemId) {
     throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Version not found')
   }
+  await assertItemsAccess(userId, [version.itemId], 'read')
   return version
 }
 
 /**
- * Create a new version snapshot for an item.
+ * Create a new version snapshot for an item. Needs write access to it.
  */
 export async function createVersion({
   itemId,
@@ -64,6 +68,7 @@ export async function createVersion({
   size?: bigint | number | null
   content?: Uint8Array<ArrayBuffer> | null
 }) {
+  await assertItemsAccess(userId, [itemId], 'write')
   const ver = await prisma.itemVersion.create({
     data: {
       id: toObjectId(getPrefixForModel('ItemVersion')),
@@ -101,6 +106,7 @@ export async function createVersion({
 /**
  * Restore a version: copies the version's content/size back onto the item record.
  * The item's `updatedAt` is touched via a no-op update.
+ * Needs write access to the item.
  */
 export async function restoreVersion({
   versionId,
@@ -111,6 +117,7 @@ export async function restoreVersion({
   itemId: string
   userId: string
 }) {
+  await assertItemsAccess(userId, [itemId], 'write')
   const version = await prisma.itemVersion.findUnique({
     where: { id: versionId },
   })

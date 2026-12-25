@@ -1,6 +1,7 @@
 import type { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { toObjectId, getPrefixForModel } from '@/utils/converters'
+import { assertItemsAccess, itemAccessWhere } from './permission-actions'
 import { signThumbnails } from './thumbnail-actions'
 
 const itemListSelect = {
@@ -45,12 +46,14 @@ const itemListSelect = {
   tags: true,
 } satisfies Prisma.ItemSelect
 
+/** Lock an item for a person. Needs write access to it (403 otherwise). */
 export async function lockItemForUser(
   itemId: string,
   lockedById: string,
   expiresAt?: Date,
   client: Prisma.TransactionClient = prisma
 ) {
+  await assertItemsAccess(lockedById, [itemId], 'write')
   const existing = await client.lockedItem.findUnique({ where: { itemId } })
   if (existing) {
     if (existing.lockedById === lockedById) return existing
@@ -98,7 +101,7 @@ export async function getLockedItems({
   limit?: number
 }) {
   const rows = await prisma.lockedItem.findMany({
-    where: { lockedById: userId },
+    where: { lockedById: userId, item: itemAccessWhere(userId, 'read') },
     orderBy: [{ lockedAt: 'desc' }, { id: 'asc' }],
     take: limit + 1,
     cursor: cursor ? { id: cursor } : undefined,

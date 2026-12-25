@@ -22,12 +22,24 @@ export const searchUsers = searchFactory({
   defaultOrderBy: (): Prisma.UserOrderByWithRelationInput => ({ createdAt: 'desc' }),
 })
 
+/** What anyone signed in may see of someone else. */
+const publicProfileSelect = {
+  id: true,
+  name: true,
+  displayName: true,
+  image: true,
+} satisfies Prisma.UserSelect
+
 /**
- * Finds a user by their unique ID.
+ * Finds a user by their unique ID: the whole record for the person themself,
+ * the public part of it for anyone else.
  * Throws USER_NOT_FOUND if no matching user exists.
  */
-export async function findUserById(userId: string) {
-  const user = await prisma.user.findUnique({ where: { id: userId } })
+export async function findUserById(actorId: string, userId: string) {
+  const user =
+    actorId === userId
+      ? await prisma.user.findUnique({ where: { id: userId } })
+      : await prisma.user.findUnique({ where: { id: userId }, select: publicProfileSelect })
   if (!user) {
     throw toRouteError(StashlyErrorCode.USER_NOT_FOUND, `User not found: ${userId}`)
   }
@@ -35,11 +47,11 @@ export async function findUserById(userId: string) {
 }
 
 /**
- * Finds a user by their email address.
+ * Finds the public part of a user by their email address.
  * Throws USER_NOT_FOUND if no matching user exists.
  */
 export async function findUserByEmail(email: string) {
-  const user = await prisma.user.findUnique({ where: { email } })
+  const user = await prisma.user.findUnique({ where: { email }, select: publicProfileSelect })
   if (!user) {
     throw toRouteError(StashlyErrorCode.USER_NOT_FOUND, `User not found: ${email}`)
   }
@@ -47,16 +59,21 @@ export async function findUserByEmail(email: string) {
 }
 
 /**
- * Updates a user's profile fields.
- * Only allows updating name and displayName.
+ * Updates a person's own profile fields.
+ * Throws FORBIDDEN (403) when `actorId` is someone else.
  */
 export async function updateUser({
+  actorId,
   userId,
   data,
 }: {
+  actorId: string
   userId: string
   data: Prisma.UserUpdateInput
 }) {
+  if (actorId !== userId) {
+    throw toRouteError(StashlyErrorCode.FORBIDDEN, 'You can only change your own profile')
+  }
   const user = await prisma.user.findUnique({ where: { id: userId } })
   if (!user) {
     throw toRouteError(StashlyErrorCode.USER_NOT_FOUND, `User not found: ${userId}`)
@@ -68,7 +85,8 @@ export async function updateUser({
 }
 
 /**
- * Searches users by name or email using a query string.
+ * Searches users by part of a name, or by a whole email address. A blank query
+ * finds nobody, and the results carry no emails.
  * Supports cursor-based pagination.
  */
 export async function searchUsersByQuery({
@@ -80,11 +98,13 @@ export async function searchUsersByQuery({
   cursor?: string | null
   limit?: number
 }) {
+  if (!query.trim()) return { users: [], nextCursor: null, hasMore: false }
+
   const where: Prisma.UserWhereInput = {
     OR: [
       { name: { contains: query, mode: 'insensitive' } },
       { displayName: { contains: query, mode: 'insensitive' } },
-      { email: { contains: query, mode: 'insensitive' } },
+      { email: { equals: query.trim(), mode: 'insensitive' } },
     ],
   }
 
@@ -93,14 +113,7 @@ export async function searchUsersByQuery({
     take: limit + 1,
     cursor: cursor ? { id: cursor } : undefined,
     orderBy: { name: 'asc' },
-    select: {
-      id: true,
-      name: true,
-      displayName: true,
-      email: true,
-      image: true,
-      createdAt: true,
-    },
+    select: publicProfileSelect,
   })
 
   const hasMore = users.length > limit

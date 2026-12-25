@@ -6,6 +6,7 @@ import type { Prisma } from '@/prisma/client'
 import { buildCommentFilters } from '@/utils/filters/comment.filters'
 import { searchFactory } from '@/utils/search'
 import { createActivity } from './activity-actions'
+import { assertItemsAccess } from './permission-actions'
 
 // ---------------------------------------------------------------------------
 // Search
@@ -25,8 +26,10 @@ export const searchComments = searchFactory({
 
 /**
  * List all comments for a given item, ordered by creation time ascending.
+ * Needs read access to the item (403 otherwise).
  */
-export async function listComments(itemId: string) {
+export async function listComments(userId: string, itemId: string) {
+  await assertItemsAccess(userId, [itemId], 'read')
   return prisma.comment.findMany({
     where: { itemId },
     orderBy: { createdAt: 'asc' },
@@ -34,7 +37,7 @@ export async function listComments(itemId: string) {
 }
 
 /**
- * Create a new comment on an item.
+ * Create a new comment on an item. Needs read access to it.
  */
 export async function createComment({
   content,
@@ -45,6 +48,7 @@ export async function createComment({
   itemId: string
   ownerId: string
 }) {
+  await assertItemsAccess(ownerId, [itemId], 'read')
   const comment = await prisma.comment.create({
     data: {
       id: toObjectId(getPrefixForModel('Comment')),

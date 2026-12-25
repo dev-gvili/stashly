@@ -33,7 +33,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
   if (versionId) {
     try {
-      const version = await getVersion(versionId)
+      const version = await getVersion(session.user.id, versionId)
       return data({ version })
     } catch (e) {
       const err = toErrorInfo(e)
@@ -48,8 +48,16 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     return data({ error: 'itemId is required' }, { status: 400 })
   }
 
-  const versions = await listVersions(itemId)
-  return data({ versions })
+  try {
+    const versions = await listVersions(session.user.id, itemId)
+    return data({ versions })
+  } catch (e) {
+    const err = toErrorInfo(e)
+    return data(
+      { error: err.message ?? 'Failed to list versions' },
+      { status: err.status ?? 500 }
+    )
+  }
 }
 
 export async function action({ request, params, unstable_url, context, unstable_pattern }: Route.ActionArgs) {

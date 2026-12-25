@@ -21,7 +21,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   // Detail route: GET /api/users/:userId
   if (params.userId) {
     try {
-      const user = await findUserById(params.userId)
+      const user = await findUserById(session.user.id, params.userId)
       return data({ user })
     } catch (e) {
       const err = toErrorInfo(e)
@@ -66,7 +66,11 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     if (formData.intent === 'update_user') {
       const userId = params.userId ?? session.user.id
       const { intent, ...updateData } = formData
-      const user = await updateUser({ userId, data: updateData })
+      const user = await updateUser({
+        actorId: session.user.id,
+        userId,
+        data: updateData,
+      })
       return data({ user })
     }
 

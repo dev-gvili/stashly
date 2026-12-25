@@ -1,6 +1,7 @@
 import { Prisma } from '@/prisma/client'
 import type { ItemCategory } from '@/prisma/enums'
 import { prisma } from '@/services/db'
+import { StashlyErrorCode, toRouteError } from '@/utils/api.errors'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { buildActivityFilters } from '@/utils/filters/activity.filters'
 import { searchFactory } from '@/utils/search'
@@ -271,6 +272,29 @@ export async function activityScopeFor(
   // admins and owners and excludes the rest.
   const elevated = await hasAtLeastRole(userId, workspaceId, 'admin')
   return elevated ? { workspaceId } : { workspaceId, ownerId: userId }
+}
+
+/**
+ * The filter for an activity list a person asked for: one item's, when
+ * `activityScopeFor` entitles them to it, or else everything on their own items.
+ *
+ * @throws `FORBIDDEN` (403) when the item is missing or its activity isn't theirs to see.
+ *
+ * @example
+ * const filter = await activityFilterFor(session.user.id, itemId)
+ * const page = await searchActivities({ ...filter, take: 20, strategy: 'cursor' })
+ */
+export async function activityFilterFor(userId: string, itemId?: string) {
+  if (!itemId) return { ownerId: { equals: userId } }
+  const item = await prisma.item.findUnique({
+    where: { id: itemId },
+    select: { ownerId: true, workspaceId: true },
+  })
+  const scope = item && (await activityScopeFor(userId, item.workspaceId ?? undefined))
+  if (!item || !scope || ('ownerId' in scope && scope.ownerId !== item.ownerId)) {
+    throw toRouteError(StashlyErrorCode.FORBIDDEN, "You do not have access to this item's activity")
+  }
+  return { itemId: { equals: itemId } }
 }
 
 /**

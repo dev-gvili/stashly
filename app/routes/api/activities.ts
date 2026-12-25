@@ -2,8 +2,8 @@ import { authMiddleware } from '@/services/middleware/auth'
 import { sessionContext } from '@/services/middleware/context'
 import { data } from 'react-router'
 import { parseSearchParams } from '@/utils/parsers'
-import { parseOrRespond } from '@/utils/api.errors'
-import { searchActivities } from '@/services/activity-actions'
+import { parseOrRespond, toErrorInfo } from '@/utils/api.errors'
+import { activityFilterFor, searchActivities } from '@/services/activity-actions'
 import { z } from 'zod'
 import type { Route } from './+types/activities'
 
@@ -20,8 +20,19 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const params = parseOrRespond(() => parseSearchParams({ request, schema }))
 
+  let filter: Awaited<ReturnType<typeof activityFilterFor>>
+  try {
+    filter = await activityFilterFor(session.user.id, params.itemId)
+  } catch (e) {
+    const err = toErrorInfo(e)
+    return data(
+      { error: err.message ?? 'Failed to load activity' },
+      { status: err.status ?? 500 }
+    )
+  }
+
   const result = await searchActivities({
-    itemId: params.itemId ? { equals: params.itemId } : undefined,
+    ...filter,
     cursor: params.cursor,
     take: params.take,
     strategy: 'cursor',

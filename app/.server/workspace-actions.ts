@@ -77,6 +77,12 @@ const defaultWorkspaceMemberSelect = {
     },
   },
 } satisfies Prisma.WorkspaceMemberSelect 
+
+/** Roles from least to most. */
+const ROLE_ORDER = ['viewer', 'member', 'admin', 'owner'] as const satisfies readonly WorkspaceMemberRole[]
+
+const NOT_A_MEMBER = 'You are not a member of this workspace'
+
 // ---------------------------------------------------------------------------
 // Search
 // ---------------------------------------------------------------------------
@@ -118,16 +124,34 @@ export const searchWorkspaceMembers = searchFactory({
 // ---------------------------------------------------------------------------
 
 /**
- * Find a workspace by its unique ID.
+ * Find a workspace by its unique ID, for one of its members.
  *
+ * @param actorId - The person asking.
  * @param id - The workspace ID.
  * @returns The workspace or `null` if not found.
+ * @throws `FORBIDDEN` (403) when they are not a member.
  *
  * @example
- * const ws = await findWorkspaceById('ws_123')
+ * const ws = await findWorkspaceById(session.user.id, 'ws_123')
  */
-export function findWorkspaceById(id: string): Promise<Workspace | null> {
+export async function findWorkspaceById(actorId: string, id: string): Promise<Workspace | null> {
+  await requireMembership(actorId, id, NOT_A_MEMBER)
   return prisma.workspace.findUnique({ where: { id } })
+}
+
+/**
+ * The workspaces a person belongs to. Only they may ask.
+ *
+ * @throws `FORBIDDEN` (403) when `userId` is someone else.
+ *
+ * @example
+ * const mine = await listWorkspacesForUser(session.user.id, session.user.id)
+ */
+export async function listWorkspacesForUser(actorId: string, userId: string): Promise<Workspace[]> {
+  if (actorId !== userId) {
+    throw toRouteError(StashlyErrorCode.FORBIDDEN, 'You can only list your own workspaces')
+  }
+  return findAllWorkspaces({ where: { members: { some: { memberId: userId } } } })
 }
 
 /**
@@ -176,30 +200,39 @@ export function createWorkspace(
 }
 
 /**
- * Update an existing workspace.
+ * Update an existing workspace. Takes an admin or an owner.
  *
- * @param args - Prisma update args (`where` + `data`).
+ * @param actorId - The person making the change.
+ * @param id - The workspace ID.
+ * @param data - The fields to change.
  * @returns The updated workspace.
+ * @throws `FORBIDDEN` (403) below the admin role.
  *
  * @example
- * const ws = await updateWorkspace({ where: { id: 'ws_123' }, data: { name: 'New Name' } })
+ * const ws = await updateWorkspace(session.user.id, 'ws_123', { name: 'New Name' })
  */
-export function updateWorkspace(
-  args: Prisma.WorkspaceUpdateArgs
+export async function updateWorkspace(
+  actorId: string,
+  id: string,
+  data: Prisma.WorkspaceUpdateInput
 ): Promise<Workspace> {
-  return prisma.workspace.update(args)
+  await requireAtLeastRole(actorId, id, 'admin', 'Only an admin or an owner can change this workspace')
+  return prisma.workspace.update({ where: { id }, data })
 }
 
 /**
- * Delete a workspace by ID.
+ * Delete a workspace by ID. Takes an owner.
  *
+ * @param actorId - The person deleting it.
  * @param id - The workspace ID.
  * @returns The deleted workspace record.
+ * @throws `FORBIDDEN` (403) for anyone but an owner.
  *
  * @example
- * await deleteWorkspace('ws_123')
+ * await deleteWorkspace(session.user.id, 'ws_123')
  */
-export function deleteWorkspace(id: string): Promise<Workspace> {
+export async function deleteWorkspace(actorId: string, id: string): Promise<Workspace> {
+  await requireAtLeastRole(actorId, id, 'owner', 'Only an owner can delete this workspace')
   return prisma.workspace.delete({ where: { id } })
 }
 
@@ -246,18 +279,22 @@ export async function findMemberByUserAndWorkspace(
 }
 
 /**
- * Return all members of a workspace.
+ * Return all members of a workspace, for one of them.
  *
+ * @param actorId - The person asking.
  * @param workspaceId - The workspace ID.
  * @param client - Optional transaction client.
+ * @throws `FORBIDDEN` (403) when they are not a member.
  *
  * @example
- * const members = await getMembersForWorkspace('ws_123')
+ * const members = await getMembersForWorkspace(session.user.id, 'ws_123')
  */
-export function getMembersForWorkspace(
+export async function getMembersForWorkspace(
+  actorId: string,
   workspaceId: string,
   client: Prisma.TransactionClient = prisma
 ): Promise<WorkspaceMember[]> {
+  await requireMembership(actorId, workspaceId, NOT_A_MEMBER)
   return client.workspaceMember.findMany({ where: { workspaceId } })
 }
 
@@ -294,7 +331,48 @@ export function findAllMemberWorkspaces(
 }
 
 /**
- * Add a user to a workspace with the given role (default `member`).
+ * Asserts that someone may add, change or remove a member: it takes an admin or
+ * an owner, and nobody can touch, or hand out, a role above their own.
+ *
+ * @throws `FORBIDDEN` (403) otherwise.
+ */
+async function assertCanManageMember(
+  actorId: string,
+  workspaceId: string,
+  target: { memberId: string; newRole?: WorkspaceMemberRole },
+  client: Prisma.TransactionClient = prisma
+): Promise<void> {
+  const actor = await findMemberByUserAndWorkspace(actorId, workspaceId, client)
+  const current = await findMemberByUserAndWorkspace(target.memberId, workspaceId, client)
+  const rank = (role?: WorkspaceMemberRole) => (role ? ROLE_ORDER.indexOf(role) : -1)
+  const own = rank(actor?.role)
+  if (own < rank('admin') || own < rank(current?.role) || own < rank(target.newRole)) {
+    throw toRouteError(StashlyErrorCode.FORBIDDEN, 'Your role in this workspace does not allow that')
+  }
+}
+
+/**
+ * Add someone to a workspace on behalf of an admin or an owner.
+ *
+ * @param actorId - The person adding them.
+ * @throws `FORBIDDEN` (403) below the admin role, or for a role above their own.
+ *
+ * @example
+ * await addMemberAs(session.user.id, userId, workspaceId, 'member')
+ */
+export async function addMemberAs(
+  actorId: string,
+  userId: string,
+  workspaceId: string,
+  role: WorkspaceMemberRole = 'member'
+): Promise<WorkspaceMember> {
+  await assertCanManageMember(actorId, workspaceId, { memberId: userId, newRole: role })
+  return addMember(userId, workspaceId, role)
+}
+
+/**
+ * Add a user to a workspace with the given role (default `member`). It checks
+ * nothing: a request from a person goes through `addMemberAs`.
  *
  * @param userId - The user to add.
  * @param workspaceId - The workspace to join.
@@ -410,8 +488,7 @@ export async function hasAtLeastRole(
 ): Promise<boolean> {
   const member = await findMemberByUserAndWorkspace(userId, workspaceId, client)
   if (!member) return false
-  const order = ['viewer', 'member', 'admin', 'owner'] as const
-  return order.indexOf(member.role) >= order.indexOf(role)
+  return ROLE_ORDER.indexOf(member.role) >= ROLE_ORDER.indexOf(role)
 }
 
 // ---------------------------------------------------------------------------
@@ -585,22 +662,25 @@ export async function requireMembershipAndFetch(
  * Change a member's role in a workspace and sync their item-level permissions
  * to reflect the new role — all in one transaction.
  *
+ * @param actorId - The person making the change.
  * @param userId - The user whose role is changing.
  * @param workspaceId - The workspace ID.
  * @param newRole - The new role to assign.
  * @returns The updated WorkspaceMember record.
  *
- * @throws {StashlyError} NOT_FOUND if the user is not a member.
+ * @throws `FORBIDDEN` (403) when the actor's role doesn't allow it.
  *
  * @example
- * const mem = await changeRole(userId, workspaceId, 'admin')
+ * const mem = await changeRole(session.user.id, userId, workspaceId, 'admin')
  */
 export async function changeRole(
+  actorId: string,
   userId: string,
   workspaceId: string,
   newRole: WorkspaceMemberRole
 ): Promise<WorkspaceMember> {
   const { updated, previousRole } = await prisma.$transaction(async (tc) => {
+    await assertCanManageMember(actorId, workspaceId, { memberId: userId, newRole }, tc)
     const previous = await tc.workspaceMember.findUnique({
       where: { memberId_workspaceId: { memberId: userId, workspaceId } },
       select: { role: true },
@@ -624,18 +704,24 @@ export async function changeRole(
  * Remove a user from a workspace and delete all their item-level permissions
  * within that workspace — all in one transaction.
  *
+ * @param actorId - The person removing them; anyone may remove themselves.
  * @param userId - The user to remove.
  * @param workspaceId - The workspace ID.
  * @returns The removed WorkspaceMember record.
+ * @throws `FORBIDDEN` (403) when the actor's role doesn't allow it.
  *
  * @example
- * await removeMember(userId, workspaceId)
+ * await removeMember(session.user.id, userId, workspaceId)
  */
 export async function removeMember(
+  actorId: string,
   userId: string,
   workspaceId: string
 ): Promise<WorkspaceMember> {
   const removed = await prisma.$transaction(async (tc) => {
+    if (actorId !== userId) {
+      await assertCanManageMember(actorId, workspaceId, { memberId: userId }, tc)
+    }
     const removed = await tc.workspaceMember.delete({
       where: { memberId_workspaceId: { memberId: userId, workspaceId } },
     })

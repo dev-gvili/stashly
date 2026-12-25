@@ -6,7 +6,7 @@ import { parseFormData, parseSearchParams } from '@/utils/parsers'
 import { membersLoaderInput, membersApiRouteInput } from '@/schemas/api.schemas'
 import {
   getMembersForWorkspace,
-  addMember,
+  addMemberAs,
   removeMember,
   changeRole,
 } from '@/services/workspace-actions'
@@ -19,8 +19,16 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   const params = parseOrRespond(() => parseSearchParams({ request, schema: membersLoaderInput }))
 
-  const members = await getMembersForWorkspace(params.workspaceId)
-  return data({ members })
+  try {
+    const members = await getMembersForWorkspace(session.user.id, params.workspaceId)
+    return data({ members })
+  } catch (e) {
+    const err = toErrorInfo(e)
+    return data(
+      { error: err.message ?? 'Failed to list members' },
+      { status: err.status ?? 500 }
+    )
+  }
 }
 
 export async function action({ request, context }: Route.ActionArgs) {
@@ -32,7 +40,8 @@ export async function action({ request, context }: Route.ActionArgs) {
 
   try {
     if (formData.intent === 'add_member') {
-      const member = await addMember(
+      const member = await addMemberAs(
+        session.user.id,
         formData.userId,
         formData.workspaceId,
         formData.role
@@ -41,12 +50,17 @@ export async function action({ request, context }: Route.ActionArgs) {
     }
 
     if (formData.intent === 'remove_member') {
-      const member = await removeMember(formData.userId, formData.workspaceId)
+      const member = await removeMember(
+        session.user.id,
+        formData.userId,
+        formData.workspaceId
+      )
       return data({ member })
     }
 
     if (formData.intent === 'change_role') {
       const member = await changeRole(
+        session.user.id,
         formData.userId,
         formData.workspaceId,
         formData.role
