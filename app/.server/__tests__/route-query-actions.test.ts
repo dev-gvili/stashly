@@ -10,7 +10,7 @@ vi.mock('@/services/s3', async (importOriginal) => ({
 
 import { prisma } from '@/services/db'
 import { getItemsSharedWithUser } from '@/services/share-actions'
-import { getGalleryMedia } from '@/services/thumbnail-actions'
+import { getGalleryMedia, getGalleryTotals } from '@/services/thumbnail-actions'
 import { buildItemFilters } from '@/utils/filters/item.filters'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { wipeTestUsers } from './helpers/wipe-test-users'
@@ -51,6 +51,12 @@ async function grant(userId: string, itemId: string, expiresAt?: Date) {
   await prisma.permission.create({
     data: { id: uid('Permission'), itemId, roles: 'read', expiresAt, users: { connect: { id: userId } } },
   })
+}
+
+/** The user's drive, made on first use. */
+async function driveOf(owner: string) {
+  const drive = await prisma.drive.findFirst({ where: { ownerId: owner } })
+  return drive?.id ?? (await prisma.drive.create({ data: { id: uid('Drive'), ownerId: owner } })).id
 }
 
 async function storedThumbnail(itemId: string) {
@@ -121,13 +127,37 @@ describe('getGalleryMedia', () => {
   // A workspace gallery would hand every member the other members' keys.
   it('sends no storage key', async () => {
     const [media] = await getGalleryMedia(ownerId, {})
-    expect(media).not.toHaveProperty('file')
+    // Every field at any depth; sizes are BigInt, which JSON can't write.
+    const sent = JSON.stringify(media, (_, v) => (typeof v === 'bigint' ? String(v) : v))
+    expect(sent).toContain(ownerImageId)
+    expect(sent).not.toMatch(/"(key|bucket)"/)
   })
 
   // The owner scope is AND-ed with the URL filters, so a filter can only
   // narrow it: naming another owner finds nothing rather than their media.
   it('a filter naming another owner never returns their media', async () => {
     expect(await getGalleryMedia(ownerId, { ownerId: viewerId })).toEqual([])
+  })
+})
+
+// A photo joins the gallery when it is uploaded, not when its thumbnail is
+// saved: thumbnails are made only for cards seen on screen, so a photo nobody
+// had scrolled to in its folder never appeared here.
+describe('photos without a stored thumbnail', () => {
+  it('are listed, with no thumbnail, and counted', async () => {
+    const waiting = await makeItem(expiredId, await driveOf(expiredId), 'waiting.jpg', 'image')
+    await makeItem(expiredId, await driveOf(expiredId), 'notes.txt')
+
+    const media = await getGalleryMedia(expiredId, {})
+    expect(media.map((m) => m.id)).toEqual([waiting])
+    expect(media[0].thumbnails).toEqual([])
+    expect(await getGalleryTotals(expiredId, {})).toEqual({ count: 1, bytes: 0 })
+  })
+
+  it('the totals count every match, however few are listed', async () => {
+    for (const name of ['b.jpg', 'c.jpg']) await makeItem(expiredId, await driveOf(expiredId), name, 'image')
+    expect(await getGalleryMedia(expiredId, {}, 1)).toHaveLength(1)
+    expect((await getGalleryTotals(expiredId, {})).count).toBe(3)
   })
 })
 

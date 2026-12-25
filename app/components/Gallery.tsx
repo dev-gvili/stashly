@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useSearchParams, Link } from 'react-router'
+import { useFetcher, useNavigation, useSearchParams, Link } from 'react-router'
 import { RiverView } from './views/river-view'
 import { WaterfallLayout } from './views/waterfall-view'
 import type { GalleryDepthMaps, GalleryImage, GalleryPageImage } from '@/types/stash.types'
@@ -17,6 +17,7 @@ import {
   EmptyGalleryVideosVector,
   FilteredEmptyVector,
 } from '@/components/states/vectors/empty-vectors'
+import { LoadMoreItems } from '@/components/core-components/buttons'
 import { Button } from '@/ui/button'
 import { GallerySection } from '@/components/gallery/gallery-section'
 import { SelectionProvider } from '@/components/stash/selection'
@@ -27,6 +28,7 @@ import { useItemSearch } from '@/hooks/useItemSearch'
 import { RANK_DEPTH } from '@/utils/search-query'
 import { useFilters } from '@/hooks/useFilters'
 import { formatSize } from '@/utils/formaters'
+import { GALLERY_PAGE_SIZE, GALLERY_SEARCH_FETCHER } from '@/utils/gallery-images'
 import {
   DEFAULT_GALLERY_LAYOUT,
   GALLERY_LAYOUTS,
@@ -191,38 +193,83 @@ function toLayout(value: string | null): GalleryLayout {
 }
 
 /**
- * The Images page: title row and date groups of positioned tiles. Selection
+ * The gallery (`/stash/images`), photos and videos: title row and date groups of positioned tiles. Selection
  * actions show in the app header (`GalleryHeaderTools`). Layout, gap, size, grouping and search
  * are driven from the app header; this reads the same URL params and shared
  * preferences. Opening an image is a navigation to the file page, with the
  * existing `img-${id}` view transition.
  */
-function ImagesGallery({ images, now }: { images: GalleryPageImage[]; now: number }) {
-  const [searchParams] = useSearchParams()
+function ImagesGallery({
+  images,
+  totals,
+  now,
+}: {
+  images: GalleryPageImage[]
+  totals: { count: number; bytes: number }
+  now: number
+}) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const navigation = useNavigation()
   const layout = toLayout(searchParams.get('layout'))
   const { prefs } = useGalleryPrefs()
   const filters = useFilters()
   const query = filters.state.query
 
   // --- search (the header's field) ------------------------------------------
-  // The page filters its own tiles by the match set and never pages, so it
-  // asks for the whole ranking at once: the server fuses at most RANK_DEPTH
+  // The page shows the match set and never pages it, so it asks for the whole ranking at once: the server fuses at most RANK_DEPTH
   // ids, and the route refuses a larger page (it answered 400 to `take: 200`).
   const search = useItemSearch({
     query,
     mode: filters.state.searchMode,
-    filters: { category: ['image'] },
+    filters: { category: ['image', 'video'] },
     take: RANK_DEPTH,
   })
   const matchIds = useMemo(() => new Set(search.items.map((i) => i.id)), [search.items])
   const searching = query.trim().length > 0
-  const searchSettled = search.status === 'ready' || search.status === 'error'
+  // Matches among the photos not loaded yet come from the server, through the
+  // page's own query, so search covers every photo and not only this page's.
+  const found = useFetcher<{ images: GalleryPageImage[] }>({ key: GALLERY_SEARCH_FETCHER })
+  const missing = useMemo(() => {
+    const loaded = new Set(images.map((img) => img.id))
+    return searching ? [...matchIds].filter((id) => !loaded.has(id)).join(',') : ''
+  }, [images, searching, matchIds])
+  const filterParams = useMemo(() => {
+    const params = new URLSearchParams(searchParams)
+    for (const key of ['layout', 'query', 'searchMode', 'selectedItems', 'take']) params.delete(key)
+    return params.toString()
+  }, [searchParams])
+  const loadFound = found.load
+  const [asked, setAsked] = useState('')
+  useEffect(() => {
+    if (!missing) return
+    loadFound(`/api/gallery?ids=${encodeURIComponent(missing)}${filterParams && `&${filterParams}`}`)
+    setAsked(missing)
+  }, [missing, filterParams, loadFound])
 
-  const visible = useMemo(
-    () => (searching ? images.filter((img) => matchIds.has(img.id)) : images),
-    [images, searching, matchIds]
-  )
-  const visibleBytes = visible.reduce((sum, img) => sum + img.bytes, 0)
+  const searchSettled =
+    search.status === 'error' ||
+    (search.status === 'ready' && (!missing || (asked === missing && found.state === 'idle')))
+
+  const visible = useMemo(() => {
+    if (!searching) return images
+    const all = new Map([...(found.data?.images ?? []), ...images].map((img) => [img.id, img]))
+    return [...all.values()].filter((img) => matchIds.has(img.id))
+  }, [images, found.data, searching, matchIds])
+  const visibleBytes = searching
+    ? visible.reduce((sum, img) => sum + img.bytes, 0)
+    : totals.bytes
+
+  // "Load More" asks for a longer list (`?take=`) rather than a second page, so
+  // Back from a photo, a reload and a trashed photo all answer with one list.
+  const hasMore = !searching && images.length < totals.count
+  const loadMore = () =>
+    setSearchParams(
+      (params) => {
+        params.set('take', String(images.length + GALLERY_PAGE_SIZE))
+        return params
+      },
+      { replace: true, preventScrollReset: true }
+    )
 
   // Groups are UTC days of `createdAt` against the loader's clock, so the
   // server render, hydration and a client navigation all build the same ones.
@@ -242,14 +289,14 @@ function ImagesGallery({ images, now }: { images: GalleryPageImage[]; now: numbe
         {/* Title row */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-baseline gap-2.5">
-            <h1 className="text-3xl font-semibold tracking-tighter">Images</h1>
+            <h1 className="text-3xl font-semibold tracking-tighter">Gallery</h1>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {visible.length} of {images.length} · {formatSize('byte', 'unit', visibleBytes)}
+              {visible.length} of {totals.count} · {formatSize('byte', 'unit', visibleBytes)}
             </span>
           </div>
           <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <AIcon aria-hidden className="size-3.5 text-primary" />
-            Search by what's in an image, not what it's called.
+            Search by what's in a photo or video, not what it's called.
           </p>
         </div>
 
@@ -266,7 +313,7 @@ function ImagesGallery({ images, now }: { images: GalleryPageImage[]; now: numbe
         {searching && searchSettled && visible.length === 0 && (
           <GalleryEmpty
             media={<FilteredEmptyVector />}
-            title="No images match"
+            title="No photos or videos match"
             description="Try describing what's in the picture — people, places, objects or text."
           >
             <Button variant="outline" size="sm" onClick={() => filters.setQuery('')}>
@@ -275,17 +322,24 @@ function ImagesGallery({ images, now }: { images: GalleryPageImage[]; now: numbe
           </GalleryEmpty>
         )}
 
-        {/* Only when nothing narrows the list: under a filter, "no images yet"
+        {/* Only when nothing narrows the list: under a filter, "nothing yet"
             would be false. */}
         {!searching && images.length === 0 && filters.chips.length === 0 && (
           <GalleryEmpty
             media={<EmptyGalleryImagesVector />}
-            title="No images yet"
-            description="Upload photos or screenshots and they show up here, grouped by date."
+            title="No photos or videos yet"
+            description="Upload photos, screenshots or videos and they show up here, grouped by date."
           />
         )}
 
         <GalleryBody groups={groups} layout={layout} gap={prefs.gap} zoom={prefs.zoom} />
+        {hasMore && (
+          <LoadMoreItems
+            loadMore={loadMore}
+            isLoading={navigation.state !== 'idle'}
+            hasMore={hasMore}
+          />
+        )}
       </div>
     </SelectionProvider>
   )
@@ -357,11 +411,14 @@ function GalleryBody({
 
 export const Gallery = ({
   images,
+  totals,
   prefs,
   now,
   depthMaps,
 }: {
   images: GalleryImage[]
+  /** All of the Images page's photos, loaded or not; null on the other galleries. */
+  totals?: { count: number; bytes: number } | null
   prefs?: GalleryPrefs
   /** The loader's clock (ms), which the Images page groups dates against. */
   now?: number
@@ -371,7 +428,7 @@ export const Gallery = ({
   usePublishGalleryDepthMaps(depthMaps)
   const location = useLocation()
   const showVideo = location.pathname.includes('videos')
-  const isImagesPage = location.pathname.endsWith('/images') && !!prefs
+  const isGalleryPage = location.pathname.endsWith('/images') && !!prefs
 
   // Opening an item is a real navigation now (the gallery unmounts), so the
   // list's scroll position must be restored when the user navigates back.
@@ -387,8 +444,8 @@ export const Gallery = ({
 
   return (
     <div ref={containerRef}>
-      {isImagesPage && now !== undefined ? (
-        <ImagesGallery images={images as GalleryPageImage[]} now={now} />
+      {isGalleryPage && totals && now !== undefined ? (
+        <ImagesGallery images={images as GalleryPageImage[]} totals={totals} now={now} />
       ) : (
         <LegacyGallery images={images} showVideo={showVideo} />
       )}

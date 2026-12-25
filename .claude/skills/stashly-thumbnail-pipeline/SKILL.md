@@ -95,13 +95,13 @@ Nothing in a user bucket is public. A `Thumbnail` row stores **where the object 
 
 ## Gallery query
 
-Only rows with a stored object count, so filter on `bucket` in both the item filter and the thumbnail select (a stage-0 placeholder has no bucket):
+The Gallery page lists every photo and video, so its item filter does **not** require a thumbnail (`galleryWhere` in `thumbnail-actions.ts`); a file without one gets a waiting tile that asks for it when it comes near the screen. The thumbnail *select* still filters on `bucket`, because a stage-0 placeholder has no stored object:
 ```typescript
-// where (items must have a real thumbnail)
-thumbnails: { some: { bucket: { not: null } } }
-// select (best thumbnail per item) — then sign with signThumbnails
+// best thumbnail per item, or none; then sign with signThumbnails
 thumbnails: { orderBy: { stage: 'desc' }, take: 1, where: { bucket: { not: null } }, select: { bucket: true, stage: true, color: true, … } }
 ```
+Only the older galleries (`/stash/videos`, workspaces) add `thumbnails: { some: { bucket: { not: null } } }` to the item filter.
+
 `orderBy: { stage: 'desc' }` is what makes `take: 1` mean "highest stage" rather than "whichever row comes back first" — see `getGalleryMedia` in `thumbnail-actions.ts`, used by `app/routes/stash/gallery.tsx`. `ItemCard.Cover` instead picks `thumbnails.find(t => t.stage === 2)` directly, since stage 3 crops are the wrong shape for a cover strip.
 
 **Thumbnail utils** (`app/utils/thumbnail.ts`): `extractTinyThumbnail`, `canvasResize`, `blurImageBlob`, `dataUrlToBlob`, and `hashToColor` (stage 0 only; nothing calls it outside its own test). For video thumbnails: `generateVideoThumbnail(file)` from `app/utils/video.ts`.

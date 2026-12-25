@@ -9,7 +9,7 @@ const imagesUrl = `/${TEST_USER_ID}/stash/images`
 async function openGallery(page: Page, query = '') {
   await page.goto(`${imagesUrl}${query}`)
   await page.waitForSelector('[data-sidebar="sidebar"]', { timeout: 15000 })
-  await expect(page.getByRole('heading', { name: 'Images', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Gallery', level: 1 })).toBeVisible()
 }
 
 const tile = (page: Page, name: string) =>
@@ -234,7 +234,7 @@ test.describe('Images gallery', () => {
     // Keyword only: by meaning (the default), the empty state waits for the
     // semantic pass, which here downloads the model and can run up to 45 s.
     await openGallery(page, '?query=zzqxnomatchzzqx&searchMode=fuzzy')
-    await expect(page.getByText('No images match')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText('No photos or videos match')).toBeVisible({ timeout: 15000 })
     await page.getByRole('main').getByRole('button', { name: 'Clear search' }).click()
     await expect(page).not.toHaveURL(/query=/)
     await expect(tile(page, TODAY.name)).toBeVisible()

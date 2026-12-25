@@ -5,6 +5,7 @@ import { itemCheckboxClassName } from '@/components/stash/item-card'
 import { fileCardCheckboxClassName } from '@/components/core-components/file-card-variants/file-card-detail'
 import { Button } from '@/ui/button'
 import { Checkbox } from '@/ui/checkbox'
+import { GalleryPhoto } from '@/components/gallery/gallery-photo'
 import { GallerySwayCanvas } from '@/components/gallery/gallery-sway-canvas'
 import { useFileHref } from '@/hooks/useFileHref'
 import { usePinItem } from '@/hooks/usePinItem'
@@ -73,14 +74,8 @@ export const GalleryTile = memo(function GalleryTile({
             selected && 'inset-1.75 rounded-md'
           )}
         >
-          <img
-            src={image.src ?? undefined}
-            alt=""
-            width={image.width}
-            height={image.height}
-            loading="lazy"
-            decoding="async"
-            draggable={false}
+          <GalleryPhoto
+            image={image}
             className={cn(
               'size-full object-cover transition-transform duration-500 ease-gallery motion-reduce:transition-none',
               !selected && 'group-hover:scale-103'

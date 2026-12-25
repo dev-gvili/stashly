@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { toUserText, toZodArraySchema } from '@/utils/converters'
 import { CAPTION_MAX_CHARS } from '@/utils/caption-text'
+import { RANK_DEPTH } from '@/utils/search-query'
 import { EARMARK_MAX_MOMENTS_PER_SAVE, EARMARK_VECTOR_DIM } from '@/utils/earmark'
 import { ItemCategory, ItemType } from '@/prisma/browser'
 
@@ -1279,6 +1280,14 @@ export const lockApiRouteQuery = z.object({
  * route boundary instead of silently returning an empty result set.
  */
 export const searchScope = z.enum(['items'])
+
+/** `GET /api/gallery`: the files to read, comma separated. */
+export const galleryImagesQuery = z.object({
+  ids: z
+    .string()
+    .transform((ids) => ids.split(',').filter(Boolean))
+    .pipe(z.array(z.string()).min(1).max(RANK_DEPTH)),
+})
 
 /** Shared filter/pagination fields for both halves of the search API. */
 const searchCommonFields = {

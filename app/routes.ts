@@ -58,6 +58,7 @@ export default [
       route(':itemId', 'routes/api/thumbnails.ts', { id: 'thumbnail-detail' }),
     ]),
     // The Parallax feature's saved depth map (`depth/{itemId}.png`).
+    route('gallery', 'routes/api/gallery.ts'),
     route('depth-map/:itemId', 'routes/api/depth-map.ts'),
     route('narration/:itemId', 'routes/api/narration.ts'),
     route('invitations', 'routes/api/invitations.ts'),

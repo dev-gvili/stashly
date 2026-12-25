@@ -49,7 +49,7 @@ export function GallerySection({
           <h2 className="text-base font-semibold tracking-tight">{group.label}</h2>
           <span className="text-xs text-muted-foreground tabular-nums">
             {group.sub} · {group.items.length}{' '}
-            {group.items.length === 1 ? 'image' : 'images'}
+            {group.items.length === 1 ? 'item' : 'items'}
           </span>
         </header>
       )}

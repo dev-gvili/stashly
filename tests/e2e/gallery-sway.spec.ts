@@ -111,7 +111,7 @@ async function openGallery(page: Page) {
   await page.goto(`${imagesUrl}?layout=waterfall`)
   await page.waitForSelector('[data-sidebar="sidebar"]', { timeout: 15000 })
   await expect(
-    page.getByRole('heading', { name: 'Images', level: 1 })
+    page.getByRole('heading', { name: 'Gallery', level: 1 })
   ).toBeVisible()
 }
 

@@ -136,9 +136,9 @@ const mediaItems: SidebarItemProps[] = [
   },
   {
     icon: (isActive) => <ImagesFillIcon />,
-    label: 'Images',
+    label: 'Gallery',
     to: 'images?layout=waterfall',
-    tooltip: 'Images',
+    tooltip: 'Gallery',
     prefetch: 'intent',
   },
   // {
