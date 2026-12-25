@@ -36,7 +36,9 @@ onlyBuiltDependencies:
   - sharp
 # Parents that pin a vulnerable version exactly (Dependabot alerts, 26 Nov):
 # monaco-editor 0.56 pins dompurify 3.4.8; @prisma/config 7.10 pins effect 3.20.0.
+# Prisma pins mysql2 3.24.4 exactly; the app never loads it.
 # Drop each line once its parent ships the fixed version.
 overrides:
   dompurify: ^3.5.0
   effect: ^3.22.5
+  mysql2: ^3.25.0
