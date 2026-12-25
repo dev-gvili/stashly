@@ -148,11 +148,16 @@ const near = (page: Page) =>
     })
   )
 
-/** Of the tiles on screen, how many still show no picture. One scrolled behind the header isn't on screen. */
+/**
+ * Of this test's tiles on screen, how many still show no picture. One scrolled
+ * behind the header isn't on screen. The seeded gallery images are listed too,
+ * but their stored thumbnail names a bucket that doesn't exist (global-setup.ts).
+ */
 const withoutPicture = (page: Page) =>
   tiles(page).evaluateAll(
     (all) =>
       all.filter((tile) => {
+        if (!tile.querySelector('a[aria-label^="e2e-many-"]')) return false
         const box = tile.getBoundingClientRect()
         const area = tile.closest('[data-slot="scroll-area-viewport"]')!.getBoundingClientRect()
         if (box.bottom <= area.top || box.top >= Math.min(area.bottom, innerHeight)) return false
