@@ -646,6 +646,17 @@ export async function uploadFile(
  * })
  */
 export async function getPresignedUrl(
+  ...args: Parameters<typeof signObjectUrl>
+): Promise<string> {
+  try {
+    return await signObjectUrl(...args)
+  } catch (error) {
+    log.error('S3 URL signing failed', { bucket: args[0], key: args[2], error })
+    throw new StashlyError(StashlyErrorCode.PRESIGNED_URL_FAILED)
+  }
+}
+
+async function signObjectUrl(
   bucket: string,
   type: 'get' | 'put',
   key: string,

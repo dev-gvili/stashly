@@ -7,7 +7,8 @@ import {
   createMultipartUpload,
   getPresignedUrlForPart,
 } from '@/services/s3'
-import { toErrorInfo } from '@/utils/api.errors'
+import { rethrowAsResponse, StashlyError, StashlyErrorCode, toErrorInfo } from '@/utils/api.errors'
+import { log } from '@/services/log'
 import { parseFileExtension } from '@/utils/parsers'
 import { track } from '@/services/vinktar'
 import { data } from 'react-router'
@@ -94,7 +95,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   const { user } = session
   const { bucket } = user
 
-  const values = uploadSchema.parse(await request.json())
+  const parsed = uploadSchema.safeParse(await request.json().catch(() => null))
+  if (!parsed.success)
+    rethrowAsResponse(new StashlyError(StashlyErrorCode.INVALID_INPUT, 'Invalid upload request'))
+  const values = parsed.data
 
   // The file's extension, never its key: the key holds the user's folder and
   // file names.
@@ -120,6 +124,13 @@ export async function action({ request, context }: Route.ActionArgs) {
     )
   }
 
+  /** A step storage didn't finish: logged with its cause, answered with the code's own text. */
+  const failed = (code: StashlyErrorCode, error: unknown) => {
+    log.error('upload step failed', { phase: values.action, key: values.key, error })
+    const { message, status } = new StashlyError(code)
+    return data({ error: message }, { status })
+  }
+
   switch (values.action) {
     case 'create-multipart-upload': {
       // Before any bytes move: a user who lost access to the folder (revoked
@@ -132,22 +143,29 @@ export async function action({ request, context }: Route.ActionArgs) {
       } catch (e) {
         return refuse(e)
       }
-      const { UploadId: uploadId } = await createMultipartUpload(
-        bucket,
-        values.key,
-        values.metadata,
-        values.contentType
-      )
-      if (!uploadId) throw new Error('Failed to create multipart upload')
-      // The first window of part URLs rides along, so a file of up to 500 MiB
-      // makes no further presign request (tech-debt item 39).
-      const partUrls = await signParts(
-        bucket,
-        values.key,
-        uploadId,
-        1,
-        Math.min(values.partCount ?? 0, PART_URLS_PER_REQUEST)
-      )
+      let uploadId: string
+      let partUrls: string[]
+      try {
+        const created = await createMultipartUpload(
+          bucket,
+          values.key,
+          values.metadata,
+          values.contentType
+        )
+        if (!created.UploadId) throw new Error('Storage answered without an upload id')
+        uploadId = created.UploadId
+        // The first window of part URLs rides along, so a file of up to 500 MiB
+        // makes no further presign request (tech-debt item 39).
+        partUrls = await signParts(
+          bucket,
+          values.key,
+          uploadId,
+          1,
+          Math.min(values.partCount ?? 0, PART_URLS_PER_REQUEST)
+        )
+      } catch (e) {
+        return failed(StashlyErrorCode.CREATE_UPLOAD_FAILED, e)
+      }
       track(
         'upload_started',
         {
@@ -161,23 +179,31 @@ export async function action({ request, context }: Route.ActionArgs) {
       return { uploadId, partUrls }
     }
     case 'get-presigned-urls': {
-      const urls = await signParts(
-        bucket,
-        values.key,
-        values.uploadId,
-        values.from,
-        values.count
-      )
-      return { urls }
+      try {
+        const urls = await signParts(
+          bucket,
+          values.key,
+          values.uploadId,
+          values.from,
+          values.count
+        )
+        return { urls }
+      } catch (e) {
+        return failed(StashlyErrorCode.PRESIGNED_URL_FAILED, e)
+      }
     }
     case 'get-presigned-url': {
-      const url = await getPresignedUrlForPart(
-        bucket,
-        values.key,
-        values.uploadId,
-        values.partNumber
-      )
-      return { url }
+      try {
+        const url = await getPresignedUrlForPart(
+          bucket,
+          values.key,
+          values.uploadId,
+          values.partNumber
+        )
+        return { url }
+      } catch (e) {
+        return failed(StashlyErrorCode.PRESIGNED_URL_FAILED, e)
+      }
     }
     case 'complete-multipart-upload': {
       // Access revoked while the parts were uploading, or another upload of
@@ -196,13 +222,18 @@ export async function action({ request, context }: Route.ActionArgs) {
         )
         return refuse(e)
       }
-      const { Key, Bucket, ETag, VersionId, Location, $metadata } =
-        await completeMultipartUpload(
+      let completed: Awaited<ReturnType<typeof completeMultipartUpload>>
+      try {
+        completed = await completeMultipartUpload(
           bucket,
           values.key,
           values.uploadId,
           values.parts
         )
+      } catch (e) {
+        return failed(StashlyErrorCode.COMPLETE_UPLOAD_FAILED, e)
+      }
+      const { Key, Bucket, ETag, VersionId, Location, $metadata } = completed
 
       track(
         'upload_transfer_completed',

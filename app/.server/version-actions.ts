@@ -52,6 +52,8 @@ export async function getVersion(userId: string, versionId: string) {
 
 /**
  * Create a new version snapshot for an item. Needs write access to it.
+ *
+ * @throws `ITEM_NOT_FOUND` (404) when the item goes away after the access check.
  */
 export async function createVersion({
   itemId,
@@ -78,6 +80,9 @@ export async function createVersion({
       size: size ?? null,
       content: content ?? null,
     },
+  }).catch((e: unknown) => {
+    if ((e as { code?: string })?.code === 'P2025') throw toRouteError(StashlyErrorCode.ITEM_NOT_FOUND)
+    throw e
   })
   createActivity({
     item: { connect: { id: itemId } },

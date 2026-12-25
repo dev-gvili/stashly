@@ -83,6 +83,25 @@ const ROLE_ORDER = ['viewer', 'member', 'admin', 'owner'] as const satisfies rea
 
 const NOT_A_MEMBER = 'You are not a member of this workspace'
 
+/**
+ * Rethrows a refused workspace write as the error a person can act on.
+ * P2002 = the slug is taken, P2025 = no such workspace, P2003 = its members
+ * still point at it.
+ */
+function refuseWorkspaceWrite(e: unknown): never {
+  const code = (e as { code?: string })?.code
+  if (code === 'P2002') throw toRouteError(StashlyErrorCode.WORKSPACE_SLUG_TAKEN)
+  if (code === 'P2025') throw toRouteError(StashlyErrorCode.WORKSPACE_NOT_FOUND)
+  if (code === 'P2003') throw toRouteError(StashlyErrorCode.WORKSPACE_HAS_MEMBERS)
+  throw e
+}
+
+/** Rethrows a write to a membership that doesn't exist (P2025) as `MEMBER_NOT_FOUND`. */
+function refuseMissingMember(e: unknown): never {
+  if ((e as { code?: string })?.code === 'P2025') throw toRouteError(StashlyErrorCode.MEMBER_NOT_FOUND)
+  throw e
+}
+
 // ---------------------------------------------------------------------------
 // Search
 // ---------------------------------------------------------------------------
@@ -194,9 +213,11 @@ export function findAllWorkspaces(
 export function createWorkspace(
   data: Omit<Prisma.WorkspaceCreateInput, 'id'>
 ): Promise<Workspace> {
-  return prisma.workspace.create({
-    data: { ...data, id: toObjectId(getPrefixForModel('Workspace')) },
-  })
+  return prisma.workspace
+    .create({
+      data: { ...data, id: toObjectId(getPrefixForModel('Workspace')) },
+    })
+    .catch(refuseWorkspaceWrite)
 }
 
 /**
@@ -217,7 +238,7 @@ export async function updateWorkspace(
   data: Prisma.WorkspaceUpdateInput
 ): Promise<Workspace> {
   await requireAtLeastRole(actorId, id, 'admin', 'Only an admin or an owner can change this workspace')
-  return prisma.workspace.update({ where: { id }, data })
+  return prisma.workspace.update({ where: { id }, data }).catch(refuseWorkspaceWrite)
 }
 
 /**
@@ -233,7 +254,7 @@ export async function updateWorkspace(
  */
 export async function deleteWorkspace(actorId: string, id: string): Promise<Workspace> {
   await requireAtLeastRole(actorId, id, 'owner', 'Only an owner can delete this workspace')
-  return prisma.workspace.delete({ where: { id } })
+  return prisma.workspace.delete({ where: { id } }).catch(refuseWorkspaceWrite)
 }
 
 // ---------------------------------------------------------------------------
@@ -396,6 +417,12 @@ export async function addMember(
       workspace: { connect: { id: workspaceId } },
       role,
     },
+  }).catch((e: unknown) => {
+    const code = (e as { code?: string })?.code
+    if (code === 'P2002') throw toRouteError(StashlyErrorCode.MEMBER_ALREADY_EXISTS)
+    if (code === 'P2025')
+      throw toRouteError(StashlyErrorCode.NOT_FOUND, 'The person or the workspace could not be found.')
+    throw e
   })
   // The member's own id: callers don't pass who added them.
   track(
@@ -688,7 +715,7 @@ export async function changeRole(
     const updated = await tc.workspaceMember.update({
       where: { memberId_workspaceId: { memberId: userId, workspaceId } },
       data: { role: newRole },
-    })
+    }).catch(refuseMissingMember)
     await syncMemberItemPermissions(userId, workspaceId, tc)
     return { updated, previousRole: previous?.role ?? null }
   })
@@ -724,7 +751,7 @@ export async function removeMember(
     }
     const removed = await tc.workspaceMember.delete({
       where: { memberId_workspaceId: { memberId: userId, workspaceId } },
-    })
+    }).catch(refuseMissingMember)
     await removeAllMemberItemPermissions(userId, workspaceId, tc)
     return removed
   })
@@ -873,7 +900,7 @@ export async function createWorkspaceItem(
 
   if (data.parentId) {
     const parent = await findItem({ where: { id: data.parentId } })
-    if (!parent) throw new Error('Parent item not found')
+    if (!parent) throw toRouteError(StashlyErrorCode.ITEM_NOT_FOUND, 'Parent item not found')
   }
 
   const { workspaceId: _wid, ownerId: _oid, ...rest } = data

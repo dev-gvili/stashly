@@ -1,6 +1,7 @@
 import type { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { track } from '@/services/vinktar'
+import { StashlyErrorCode, toRouteError } from '@/utils/api.errors'
 import { toObjectId, getPrefixForModel } from '@/utils/converters'
 import { createActivity } from './activity-actions'
 import { assertItemsAccess, itemAccessWhere } from './permission-actions'
@@ -199,7 +200,7 @@ export async function reorderPin(
     data: { position },
   })
   if (result.count === 0) {
-    throw new Error('Pin not found or not owned by user')
+    throw toRouteError(StashlyErrorCode.PIN_NOT_FOUND, 'Pin not found')
   }
   if (updated) recordPinActivity(updated.itemId, 'reordered')
   track(

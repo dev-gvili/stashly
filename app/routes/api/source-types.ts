@@ -5,7 +5,7 @@ import {
   getProjectConfig,
   getSourceFiles,
 } from '@/services/source-resolution-actions'
-import { toErrorInfo } from '@/utils/api.errors'
+import { rethrowAsResponse, StashlyError, StashlyErrorCode, toErrorInfo } from '@/utils/api.errors'
 import { sourceTypesApiRouteInput } from '@/schemas/api.schemas'
 
 export const middleware: Route.MiddlewareFunction[] = [authMiddleware]
@@ -20,7 +20,10 @@ export async function action({ request, context }: Route.ActionArgs) {
   const session = context.get(sessionContext)
   const { user } = session
 
-  const input = sourceTypesApiRouteInput.parse(await request.json())
+  const parsed = sourceTypesApiRouteInput.safeParse(await request.json().catch(() => null))
+  if (!parsed.success)
+    rethrowAsResponse(new StashlyError(StashlyErrorCode.INVALID_INPUT, 'Invalid source types request'))
+  const input = parsed.data
 
   try {
     switch (input.intent) {

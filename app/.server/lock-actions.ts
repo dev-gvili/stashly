@@ -1,5 +1,6 @@
 import type { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
+import { StashlyErrorCode, toRouteError } from '@/utils/api.errors'
 import { toObjectId, getPrefixForModel } from '@/utils/converters'
 import { assertItemsAccess, itemAccessWhere } from './permission-actions'
 import { signThumbnails } from './thumbnail-actions'
@@ -46,7 +47,19 @@ const itemListSelect = {
   tags: true,
 } satisfies Prisma.ItemSelect
 
-/** Lock an item for a person. Needs write access to it (403 otherwise). */
+const lockedByOther = () =>
+  toRouteError(StashlyErrorCode.ITEM_LOCKED, 'Item is already locked by another user')
+
+/**
+ * Locks an item for a user. Needs write access to it (403 otherwise). Locking
+ * an item they already hold changes nothing.
+ *
+ * @throws `ITEM_LOCKED` (409) when someone else holds the lock, and
+ *   `ITEM_NOT_FOUND` (404) when the item goes away after the access check.
+ *
+ * @example
+ * await lockItemForUser(itemId, session.user.id)
+ */
 export async function lockItemForUser(
   itemId: string,
   lockedById: string,
@@ -57,16 +70,24 @@ export async function lockItemForUser(
   const existing = await client.lockedItem.findUnique({ where: { itemId } })
   if (existing) {
     if (existing.lockedById === lockedById) return existing
-    throw new Error('Item is already locked by another user')
+    throw lockedByOther()
   }
-  return client.lockedItem.create({
-    data: {
-      id: toObjectId(getPrefixForModel('LockedItem')),
-      itemId,
-      lockedById,
-      expiresAt: expiresAt ?? null,
-    },
-  })
+  try {
+    return await client.lockedItem.create({
+      data: {
+        id: toObjectId(getPrefixForModel('LockedItem')),
+        itemId,
+        lockedById,
+        expiresAt: expiresAt ?? null,
+      },
+    })
+  } catch (e) {
+    const code = (e as { code?: string })?.code
+    // P2003 = no such item. P2002 = someone locked it since the read above.
+    if (code === 'P2003') throw toRouteError(StashlyErrorCode.ITEM_NOT_FOUND)
+    if (code === 'P2002') throw lockedByOther()
+    throw e
+  }
 }
 
 export async function unlockItemForUser(
