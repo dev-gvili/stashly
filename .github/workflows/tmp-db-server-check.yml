@@ -1,0 +1,81 @@
+# Temporary: reads the status and logs of the Postgres machine, changes nothing.
+# The repository is public, so the result is encrypted before it is uploaded.
+name: Database server check
+
+on:
+  push:
+    branches: [tmp/db-server-check]
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      PG_APP: stashly-postgres
+    steps:
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+      - name: Read and encrypt
+        run: |
+          set +e
+          umask 077
+          run() { echo "=== $1"; shift; timeout 90 "$@" 2>&1; echo "(exit $?)"; }
+          cat > inside.sh <<'SH'
+          date -u; uptime; free -m; cat /proc/meminfo | head -8; df -h /data
+          ps -eo rss,etime,args --sort=-rss | cut -c1-120 | head -25
+          dmesg 2>/dev/null | grep -iE 'oom|killed process|out of memory' | tail -20
+          export PGPASSWORD="$OPERATOR_PASSWORD"
+          psql -h "$FLY_APP_NAME.internal" -p 5432 -U postgres postgres -c "select pg_postmaster_start_time(), now()" \
+            -c "select name, setting, unit from pg_settings where name in ('shared_buffers','work_mem','maintenance_work_mem','max_connections','effective_cache_size','autovacuum_max_workers','max_wal_size','max_parallel_workers')" \
+            -c "select datname, usename, state, count(*) from pg_stat_activity group by 1,2,3 order by 4 desc" \
+            -c "select datname, pg_size_pretty(pg_database_size(datname)) from pg_database"
+          SH
+          inside=$(base64 -w0 inside.sh)
+          {
+            run "now" date -u
+            run "status" flyctl status --app "$PG_APP"
+            run "machines" flyctl machine list --app "$PG_APP" --json
+            run "checks" flyctl checks list --app "$PG_APP"
+            run "volumes" flyctl volumes list --app "$PG_APP"
+            run "inside" flyctl ssh console --app "$PG_APP" --pty=false -C "bash -c 'echo $inside | base64 -d | bash'"
+            run "db logs" flyctl logs --app "$PG_APP" --no-tail
+            run "preview status" flyctl status --app stashly-preview
+            run "preview logs" flyctl logs --app stashly-preview --no-tail
+          } > out.txt
+          cat > cert.pem <<'PEM'
+          -----BEGIN CERTIFICATE-----
+          MIIEBzCCAm+gAwIBAgIUSStoAm/LX3NN6SQ6YfUNX2NGa00wDQYJKoZIhvcNAQEL
+          BQAwEzERMA8GA1UEAwwIZGItY2hlY2swHhcNMjYxMjI1MDY0ODUyWhcNMjYxMjI3
+          MDY0ODUyWjATMREwDwYDVQQDDAhkYi1jaGVjazCCAaIwDQYJKoZIhvcNAQEBBQAD
+          ggGPADCCAYoCggGBAOquBKFuYuscWH8CX9/YOEzZuOOLQUKMDgD1IaWEAfwFI7Ps
+          uaG55utjmhvfw8brcjrjVtj2Zj2cZzUZKt3Gs/lA/ql6r1NBUgsmSSqYG8XLU8do
+          ntOPLkEqsamLFJah2LZbwptpa8GxFVFDD6MDd+h/qNaMTVrouRM8qzjJvV5c1aVc
+          W6zwP8noNYhsmjCv1kYcn2bwildHiwLgrKkO98Df1ldzOcAk0wbmVZTrN+KmGsY5
+          YMupsVWJpIqXFooFOSNLHHYiNEYaWMlyorW9ZswZ3kBEMjY97ChYV6STF74KY6H0
+          r2jtP2crCfdCzsHmGUte+DplrGGqPnZT3Z4KQxNoAb/Q5FSpNNZHUPfRxNNUgkm/
+          +vHBe/fxXY+dvBRnOOqKjxjmVNCztk5LBXhiWxBZ4v3Cr/Z1x6ejATd1qUxfPFcT
+          UY4sTOCW245iETMqvN1TucHOeyfMWL93c5NKC9y9XonXK42sdhrY3giBsuVwUaH5
+          FcEpIMoinDPyZ0OB6QIDAQABo1MwUTAdBgNVHQ4EFgQU7oFH375K9IMWIktwUcDU
+          2qLYsaAwHwYDVR0jBBgwFoAU7oFH375K9IMWIktwUcDU2qLYsaAwDwYDVR0TAQH/
+          BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEA3AY26dJoJHyXGdb1GHDUMtZ18KY4
+          ZvOO5OxeGn0nn/eHeO1y6RGKkwey/XFvF523cvfEhJH56l3LlZgyhRnDA7BA9TQu
+          rqmyTCWQ9BdIOOMqUarZmJMyAzqfqWALkLsuHrl58u24q6uDDKIYt5g5lbkNDtJ6
+          5pBDAQGQMKcWxN0BHIANUoUtDIgTFalvNiIu9QeLg4iF/xF82cPTionYLUTWbFGO
+          CaqM1oSSFTDaTiJlta5GD3x3/WLGuGxPw1EA48sNAp4d7E03UAvmNJ885BxkJ1wJ
+          zDZQhk0emZR2kRgkWiWpKyjMP/cPAn5XHOblL8v5zW4EbPRdy3BuaqYMrTO5tUdl
+          qXkJzzls+cGABo3c3qQkzoPtp07dExfIRycIU+tPAkciM0rGA8JpUe0aVYra0Y3H
+          cOAQl2pUUj1LvL8K4oZwh4+Y1TrKhjqAezTg5dr+NcAW8j/gVPDyeE9gMirGtEQo
+          G7ua7sd00Tla43V4DlJPMgFTk7NsTp0SYE/D
+          -----END CERTIFICATE-----
+          PEM
+          openssl cms -encrypt -binary -aes256 -in out.txt -outform DER -out out.cms cert.pem || exit 1
+          wc -c out.txt out.cms
+          rm -f out.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-check
+          path: out.cms
+          retention-days: 1
