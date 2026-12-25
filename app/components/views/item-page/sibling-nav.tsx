@@ -82,7 +82,7 @@ export function SiblingNav({
   // if (index < 0 || total < 2) return null
 
   return (
-    <ButtonGroup className="absolute top-4 left-1/2 z-40 -translate-x-1/2 rounded-md bg-card pointer-coarse:top-2
+    <ButtonGroup className="absolute top-4 left-1/2 z-30 -translate-x-1/2 rounded-md bg-card pointer-coarse:top-2
      border-none!" >
       <Button
         size="icon-sm"
