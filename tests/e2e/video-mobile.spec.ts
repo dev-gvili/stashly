@@ -141,6 +141,23 @@ test('every control fits a phone, upright and on its side', async ({
         player(phone).locator('[data-slot="slider"][aria-label="Seek"]'),
         `Seek, ${where}`
       )
+      await expect(
+        player(phone).getByRole('button', { name: 'Play', exact: true }),
+        `one play button, ${where}`
+      ).toHaveCount(1)
+      const [back, play, forward, bar] = await Promise.all(
+        [
+          button(phone, 'Back 10 seconds'),
+          button(phone, 'Play'),
+          button(phone, 'Forward 10 seconds'),
+          player(phone).locator('.grid'),
+        ].map(async (part) => {
+          const box = (await part.boundingBox())!
+          return box.x + box.width / 2
+        })
+      )
+      expect(Math.abs(play - bar), `Play off centre, ${where}`).toBeLessThan(2)
+      expect(Math.abs(forward - play - (play - back))).toBeLessThan(2)
       const sideways = await phone.evaluate(
         () => document.documentElement.scrollWidth - innerWidth
       )

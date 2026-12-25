@@ -113,6 +113,9 @@ const TOUCH_PANEL_BELOW =
 /** One of the seven equal buttons. */
 const TOUCH_BUTTON = 'pointer-coarse:h-11 pointer-coarse:w-full'
 
+/** Mute and Repeat go before the transport, so Play is the middle of the seven. */
+const TOUCH_FIRST = 'pointer-coarse:order-first'
+
 export function VideoStage({
   item,
   src,
@@ -288,7 +291,8 @@ export function VideoStage({
               </div>
             </div>
 
-            {/* center play / replay */}
+            {/* center play / replay — mouse only: on touch the panel's own play
+                button is always there while the video is paused */}
             {!v.playing && (
               <Button
                 type="button"
@@ -299,7 +303,7 @@ export function VideoStage({
                   e.stopPropagation()
                   v.togglePlay()
                 }}
-                className="absolute left-1/2 top-1/2 z-20 size-16 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover/80 text-popover-foreground shadow-lg backdrop-blur-md hover:bg-popover"
+                className="absolute left-1/2 top-1/2 z-20 size-16 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover/80 text-popover-foreground shadow-lg backdrop-blur-md hover:bg-popover pointer-coarse:hidden"
               >
                 {v.ended ? (
                   <RefreshIcon className="size-7" />
@@ -375,7 +379,7 @@ export function VideoStage({
                 <div className="flex items-center gap-1 justify-self-end pointer-coarse:contents">
                   {/* volume with vertical slider popover */}
                   <div
-                    className="relative flex items-center"
+                    className={cn('relative flex items-center', TOUCH_FIRST)}
                     // Mouse only: a tap mutes, and a phone's own buttons set
                     // the level (iOS ignores `volume` from a page).
                     onPointerEnter={(e) => e.pointerType === 'mouse' && setVolOpen(true)}
@@ -409,7 +413,7 @@ export function VideoStage({
                   <IconBtn
                     label={v.loop ? 'Disable repeat' : 'Repeat'}
                     onClick={v.toggleLoop}
-                    className={cn(v.loop && 'text-primary')}
+                    className={cn(TOUCH_FIRST, v.loop && 'text-primary')}
                   >
                     <RepeatFillIcon className="size-5" />
                   </IconBtn>
