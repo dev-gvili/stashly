@@ -1,13 +1,13 @@
 # Stashly Prisma Models
 
-Every `model` and `enum` block from `prisma/models/*.prisma`, copied verbatim (fields, attributes, indexes and comments unchanged). Generated 2026-11-22 from 29 schema files.
+Every `model` and `enum` block from `prisma/models/*.prisma`, copied verbatim (fields, attributes, indexes and comments unchanged). Generated 2026-11-22, brought up to date 2026-12-25, from 34 schema files.
 
-- Models: 58
+- Models: 64
 - Enums: 24
 
 ## Contents
 
-**Models:** [AccessAction](#accessaction) · [Account](#account) · [Activity](#activity) · [ActivityTime](#activitytime) · [Audio](#audio) · [AuditLog](#auditlog) · [BucketAction](#bucketaction) · [CollectionAction](#collectionaction) · [CollectionMember](#collectionmember) · [Comment](#comment) · [CommentAction](#commentaction) · [CopyAction](#copyaction) · [CreateAction](#createaction) · [DeleteAction](#deleteaction) · [Drive](#drive) · [EditAction](#editaction) · [Favorite](#favorite) · [FavoriteAction](#favoriteaction) · [File](#file) · [Folder](#folder) · [Image](#image) · [Invitation](#invitation) · [InvitationRecipient](#invitationrecipient) · [Item](#item) · [ItemAction](#itemaction) · [ItemSizeDelta](#itemsizedelta) · [ItemVersion](#itemversion) · [LockedItem](#lockeditem) · [Markdown](#markdown) · [MoveAction](#moveaction) · [Notification](#notification) · [Pdf](#pdf) · [Permission](#permission) · [PermissionAction](#permissionaction) · [PinAction](#pinaction) · [PinItem](#pinitem) · [Quota](#quota) · [QuotaDelta](#quotadelta) · [RenameAction](#renameaction) · [RestoreAction](#restoreaction) · [Search](#search) · [SearchChunk](#searchchunk) · [Session](#session) · [ShareAction](#shareaction) · [ShareLink](#sharelink) · [StoragePlan](#storageplan) · [Subscription](#subscription) · [Thumbnail](#thumbnail) · [Trash](#trash) · [TrashItem](#trashitem) · [UploadAction](#uploadaction) · [User](#user) · [Verification](#verification) · [VersionAction](#versionaction) · [Video](#video) · [View](#view) · [Workspace](#workspace) · [WorkspaceMember](#workspacemember)
+**Models:** [AccessAction](#accessaction) · [Account](#account) · [Activity](#activity) · [ActivityTime](#activitytime) · [Audio](#audio) · [AudioMoment](#audiomoment) · [AuditLog](#auditlog) · [BucketAction](#bucketaction) · [CollectionAction](#collectionaction) · [CollectionMember](#collectionmember) · [Comment](#comment) · [CommentAction](#commentaction) · [CopyAction](#copyaction) · [CreateAction](#createaction) · [DeleteAction](#deleteaction) · [DerivedArtifact](#derivedartifact) · [Drive](#drive) · [EditAction](#editaction) · [Favorite](#favorite) · [FavoriteAction](#favoriteaction) · [File](#file) · [Folder](#folder) · [Image](#image) · [Invitation](#invitation) · [InvitationRecipient](#invitationrecipient) · [Item](#item) · [ItemAction](#itemaction) · [ItemSizeDelta](#itemsizedelta) · [ItemVersion](#itemversion) · [LockedItem](#lockeditem) · [Markdown](#markdown) · [MoveAction](#moveaction) · [Notification](#notification) · [OcrLine](#ocrline) · [Pdf](#pdf) · [Permission](#permission) · [PermissionAction](#permissionaction) · [PinAction](#pinaction) · [PinItem](#pinitem) · [Quota](#quota) · [QuotaDelta](#quotadelta) · [RenameAction](#renameaction) · [RestoreAction](#restoreaction) · [Search](#search) · [SearchChunk](#searchchunk) · [SensitiveFinding](#sensitivefinding) · [SensitiveScan](#sensitivescan) · [Session](#session) · [ShareAction](#shareaction) · [ShareLink](#sharelink) · [StoragePlan](#storageplan) · [Subscription](#subscription) · [Thumbnail](#thumbnail) · [Trash](#trash) · [TrashItem](#trashitem) · [UploadAction](#uploadaction) · [User](#user) · [UserPreference](#userpreference) · [Verification](#verification) · [VersionAction](#versionaction) · [Video](#video) · [View](#view) · [Workspace](#workspace) · [WorkspaceMember](#workspacemember)
 
 **Enums:** [BucketKind](#bucketkind) · [CollectionActionKind](#collectionactionkind) · [DriveType](#drivetype) · [FavoriteKind](#favoritekind) · [InvitationStatus](#invitationstatus) · [ItemCategory](#itemcategory) · [ItemStatus](#itemstatus) · [ItemType](#itemtype) · [NotificationKind](#notificationkind) · [NotificationStatus](#notificationstatus) · [NotificationType](#notificationtype) · [ObjectType](#objecttype) · [PermissionRole](#permissionrole) · [PinKind](#pinkind) · [QuotaStatus](#quotastatus) · [ShareLinkType](#sharelinktype) · [ShareScope](#sharescope) · [SortBy](#sortby) · [SortOrder](#sortorder) · [StoragePlanType](#storageplantype) · [SubscriptionStatus](#subscriptionstatus) · [ThumbnailSize](#thumbnailsize) · [ViewType](#viewtype) · [WorkspaceMemberRole](#workspacememberrole)
 
@@ -106,6 +106,35 @@ model Audio {
   year              Int?
   itemId            String   @unique
   item              Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+}
+```
+
+### AudioMoment
+
+Source: `prisma/models/audio-moment.prisma`
+
+```prisma
+/// One stretch of an audio or video item's sound track and its CLAP audio
+/// embedding, written by Earmark in the browser (docs/local-ai-features.md).
+/// A sound search compares a CLAP text embedding with these vectors, and the
+/// match opens the item at `tStart`.
+model AudioMoment {
+  id        String                     @id
+  itemId    String
+  item      Item                       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// Where the stretch starts in the sound track, in seconds.
+  tStart    Float
+  /// Where it ends, in seconds.
+  tEnd      Float
+  /// CLAP audio embedding, L2-normalised by the model. Written with raw SQL
+  /// (`saveAudioMoments`): Prisma can't write an Unsupported column. The HNSW
+  /// cosine index is created by hand in the migration.
+  vector    Unsupported("vector(512)")
+  createdAt DateTime                   @default(now())
+
+  /// A retried batch rewrites its rows instead of adding them twice.
+  @@unique([itemId, tStart])
+  @@index([vector], map: "AudioMoment_vector_idx")
 }
 ```
 
@@ -261,6 +290,40 @@ model DeleteAction {
   name     String
   itemType ObjectType
   action   ItemAction?
+}
+```
+
+### DerivedArtifact
+
+Source: `prisma/models/derived-artifact.prisma`
+
+```prisma
+/// One result an AI feature made for an item, and the model files that made it
+/// (docs/local-ai-features.md, Foundations step 5). The result itself stays
+/// where it is: the description, the search passages, the Tripwire scan, or
+/// objects in the item's bucket. A row also says the feature has run, so an
+/// item without one is still to be processed.
+model DerivedArtifact {
+  id            String   @id
+  itemId        String
+  item          Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// AiFeature.id: caption | ocr | tripwire | parallax | echo
+  featureId     String
+  /// The version of the feature's output. Raising it in the code marks older
+  /// results for a new run.
+  schemaVersion Int
+  /// complete | partial | unknown (made before this table, so nothing says
+  /// whether the run finished). A run that found nothing is complete.
+  status        String
+  /// The weight files that ran, as [{ repo, revision, file, dtype, backend }].
+  /// [] when no model ran. Null when it wasn't recorded, never a guess.
+  models        Json?
+  /// Objects this result saved in the bucket of the item's file.
+  s3Keys        String[] @default([])
+  /// When this result was made. A new run replaces the row.
+  createdAt     DateTime @default(now())
+
+  @@unique([itemId, featureId])
 }
 ```
 
@@ -499,6 +562,11 @@ model Item {
   category      ItemCategory @default(unknown)
   status        ItemStatus   @default(normal)
 
+  // A short text about the item, shown on the file page and indexed for
+  // search. For an image, filled by the in-browser caption model when empty;
+  // never overwrites text that is already there.
+  description String?
+
   // Integration with multipart upload
   uploadId String?
 
@@ -597,6 +665,13 @@ model Item {
   //  Search Functionality (optional)
   search       Search?
   searchChunks SearchChunk[]
+  sensitiveScan SensitiveScan?
+
+  // AI results, one per feature
+  derivedArtifacts DerivedArtifact[]
+  // Earmark's sound embeddings
+  audioMoments     AudioMoment[]
+  ocrLines         OcrLine[]
 
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_name_trgm_idx")
   @@index([tags], type: Gin, map: "tags_gin_idx")
@@ -806,6 +881,47 @@ model Notification {
   @@index([kind])
   @@index([status])
   @@index([message(raw: "gin_trgm_ops")], type: SpGist)
+}
+```
+
+### OcrLine
+
+Source: `prisma/models/ocr-line.prisma`
+
+```prisma
+/// One line of text OCR read on a page, with where it sits on the page. Saved
+/// with the page's text (`save_ocr_page`) by a run that reads the page with
+/// PaddleOCR, whose detector gives every line a box. The share dialog's
+/// Tripwire findings use it to open the viewer on the exact line.
+///
+/// `charStart`/`charEnd` are offsets into the page's text (the text the page's
+/// `SearchChunk`s were cut from); `text` is that slice, so a line can be placed
+/// without the page text itself. The box is `x`, `y`, `w`, `h` as fractions
+/// (0 to 1) of the page image, so it is the same at any zoom. A page read by
+/// Tesseract, or read before this table, has no rows: a finding on it links to
+/// the page only.
+model OcrLine {
+  id      String @id
+  itemId  String
+  pageNum Int
+  /// Position within the page, in reading order (0-based).
+  ord     Int
+  text    String @db.Text
+
+  charStart Int
+  charEnd   Int
+
+  x Float
+  y Float
+  w Float
+  h Float
+
+  createdAt DateTime @default(now())
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, pageNum, ord])
+  @@index([itemId])
 }
 ```
 
@@ -1057,6 +1173,64 @@ model SearchChunk {
 }
 ```
 
+### SensitiveFinding
+
+Source: `prisma/models/sensitive.prisma`
+
+```prisma
+/// One sensitive value found in an item. Offsets only, never the value, so
+/// the table can't become a second copy of a secret. Offsets are in the same
+/// space as SearchChunk.charStart/charEnd.
+model SensitiveFinding {
+  id         String        @id
+  scanId     String
+  scan       SensitiveScan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  /// A detector kind ('payment-card', 'israeli-id', …) or a model label ('name', 'location address')
+  kind       String
+  /// high | medium
+  severity   String
+  /// checksum | pattern | entropy | model
+  detector   String
+  /// The model's score. Null for checksum, pattern and entropy findings, which have none.
+  confidence Float?
+  pageNum    Int?
+  charStart  Int
+  charEnd    Int
+
+  @@index([scanId])
+}
+```
+
+### SensitiveScan
+
+Source: `prisma/models/sensitive.prisma`
+
+```prisma
+/// One Tripwire scan of an item's stored text (docs/local-ai-features.md,
+/// feature 1). Its existence is what separates "scanned, nothing found" from
+/// "not scanned yet": no row means not scanned, and the share dialog says so
+/// rather than showing a clean result. Deleted with its findings whenever the
+/// item's SearchChunk rows change (search-actions.ts), because the offsets
+/// below point into that text.
+model SensitiveScan {
+  id               String             @id
+  itemId           String             @unique
+  item             Item               @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// The pinned model file behind the model findings (AiModelSpec). All three
+  /// are null when only the deterministic detectors ran.
+  modelRepo        String?
+  modelRevision    String?
+  modelFile        String?
+  /// Bumped when app/utils/sensitive-detectors.ts changes, to re-scan selectively.
+  detectorsVersion Int
+  /// complete | partial (a chunk failed or the time budget ran out)
+  status           String
+  chunksScanned    Int
+  scannedAt        DateTime           @default(now())
+  findings         SensitiveFinding[]
+}
+```
+
 ### Session
 
 Source: `prisma/models/session.prisma`
@@ -1298,6 +1472,9 @@ model User {
   // Monitoring and Auditing
   notifications Notification[]
 
+  // Settings switches (Notifications, AI & privacy)
+  preference UserPreference?
+
   // Authentication and Authorization 
   permissions Permission[]
   accounts    Account[]
@@ -1323,6 +1500,39 @@ model User {
   @@index([email])
   @@index([name])
   @@map("user")
+}
+```
+
+### UserPreference
+
+Source: `prisma/models/user-preference.prisma`
+
+```prisma
+/// One row per user for the Settings switches (Notifications, AI & privacy).
+/// A missing row means every default; it is created on the first change.
+model UserPreference {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Notifications
+  notifyComments Boolean @default(true) // Comments on my files
+  notifyShares   Boolean @default(true) // Shares & invitations
+  notifyAi       Boolean @default(false) // AI processing finished
+  notifyWeekly   Boolean @default(true) // Weekly storage summary (email)
+
+  // AI & privacy: which in-browser pipelines run on new uploads
+  aiTranscribe      Boolean @default(true) // Whisper on audio
+  aiTranscribeVideo Boolean @default(true) // Whisper on video soundtracks
+  aiCaption         Boolean @default(true) // Image captions (no captioning pipeline yet)
+  aiIndex           Boolean @default(true) // PDF OCR into the search index
+  // Tripwire's model scan of new uploads for sensitive data. Off by default:
+  // turning it on downloads a 181 MB model (docs/tripwire-spike.md).
+  aiShareScan       Boolean @default(false)
+  // Earmark: CLAP indexes the sound of new audio and video uploads so they can
+  // be found by sound. Off by default: turning it on downloads a 36–63 MB model.
+  aiSoundSearch     Boolean @default(false)
+
+  updatedAt DateTime @updatedAt
 }
 ```
 

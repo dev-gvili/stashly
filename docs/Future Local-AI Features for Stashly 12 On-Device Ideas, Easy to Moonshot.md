@@ -2,6 +2,8 @@
 
 Dec 2, 2026 · @alon gvili
 
+> **Older copy, kept as a record (note added 25 Dec 2026).** This is the first version of the plan, before anything was built. [local-ai-features.md](local-ai-features.md) replaced it: it has the same 12 ideas, eight more, the pictures, and what has shipped since.
+
 The best path is to build 12 features in three tiers. Four quick wins come first: **Tripwire, Echo, Earmark, Parallax**. They make the case for what only a local model can do. Then **One Space**, a single multimodal embedding index built on the Apache-2.0 `onnx-community/embeddinggemma-2-ONNX`, which the later work depends on. On top of that sit four moonshots: **Witness, Blackout, Kin, Librarian**. Google and Dropbox can't easily copy these, because each one means running AI over files users would never send to a cloud model.
 
 ## TL;DR

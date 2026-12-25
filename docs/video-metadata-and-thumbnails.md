@@ -2,7 +2,7 @@
 
 Both functions live in `app/utils/video.ts`. Each loads the video into a hidden `<video>` element on the **main thread** (a `<video>` can't exist in a worker) and reads one thing from it: the first returns width, height and duration, the second returns a JPEG frame.
 
-Written 16 Nov 2026 while investigating "MKV uploads have no metadata and some have no thumbnail". Measurements are from the dev database and the owner's 31 MKV files.
+Written 16 Nov 2026 while investigating "MKV uploads have no metadata and some have no thumbnail". Measurements are from the dev database and the owner's 31 MKV files. [The MKV investigation](#the-mkv-investigation-measured) is a record of that day; the rest describes the current code (checked 25 Dec 2026).
 
 ## Table of contents
 
@@ -25,9 +25,9 @@ Written 16 Nov 2026 while investigating "MKV uploads have no metadata and some h
 |---|---|---|
 | Input | a `File` | a `File`, or a URL string (legacy gallery) |
 | Output | `{ width, height, duration } \| null` | a JPEG data URL (quality 0.7) `\| null` |
-| Used by | `extractMediaMetadata` (indexing, after an upload) | the `video` thumbnail producer (stage 1), and `Gallery.tsx`'s `VideoItem` |
+| Used by | `extractMediaMetadata` (indexing, after an upload) and the metadata backfill | the `video` thumbnail producer (stage 1), and `Gallery.tsx`'s `VideoItem` |
 | Settles when | `loadedmetadata` or `error` | a non-black frame was drawn, every candidate time was tried, 60 polls found no frame, or `error` |
-| Timeout | **none** | **none** |
+| Timeout | **none** (the backfill wraps it in 20 s) | **none** |
 | Cleans up | revokes its object URL on success or error | revokes its object URL when it finishes |
 
 Neither reads a codec, bit rate, frame rate or container: a `<video>` element does not expose them. Since 16 Nov `app/utils/video-container.ts` reads those from the container header and `extractMediaMetadata` merges both (see [Container header](#container-header-and-the-metadata-backfill)).
@@ -42,7 +42,7 @@ flowchart TB
         U1["upload-thumbnail-runner.tsx<br/>status = itemCreated"] --> EQ["enqueueIndexing(id, file)"]
         EQ --> IQ["indexing-queue.machine<br/>2 slots, oldest first"]
         IQ --> IM["indexing-item.machine<br/>readingMetadata"]
-        IM --> EX["extractMediaMetadata(file)<br/>media-metadata.ts:506<br/>file.type startsWith 'video/'"]
+        IM --> EX["extractMediaMetadata(file)<br/>media-metadata.ts<br/>file.type startsWith 'video/'"]
         EX --> GVM["getVideoMetadata(file)"]
     end
 
@@ -54,7 +54,7 @@ flowchart TB
         VP --> GVT["generateVideoThumbnail(file)"]
     end
 
-    subgraph legacy["Legacy gallery (Videos page, workspaces)"]
+    subgraph legacy["Legacy gallery (/stash/videos, workspaces; both unlinked)"]
         G1["Gallery.tsx VideoItem<br/>useEffect on src"] --> GVT2["generateVideoThumbnail(src: string)"]
     end
 ```
@@ -63,9 +63,10 @@ Callers, from a grep of `app/`:
 
 | Caller | Function | Why |
 |---|---|---|
-| `app/utils/media-metadata.ts:507` (`extractMediaMetadata`) | `getVideoMetadata` | the only way the app learns a video's size and length |
-| `app/utils/thumbnail-stages/video.ts:16` (`videoProducer.preview`) | `generateVideoThumbnail` | a video thumbnail is a frame, and stage 2 resizes that frame as an image |
-| `app/components/Gallery.tsx:40` (`VideoItem`) | `generateVideoThumbnail` with a URL | poster frame for the old gallery, which still serves the Videos page and workspaces |
+| `app/utils/media-metadata.ts` (`extractMediaMetadata`) | `getVideoMetadata` | the video's size and length as the browser plays it |
+| `app/utils/metadata-backfill.ts` | `getVideoMetadata`, on the first 3 MB | the same, for a video whose upload-time step never ran |
+| `app/utils/thumbnail-stages/video.ts` (`videoProducer.preview`) | `generateVideoThumbnail` | a video thumbnail is a frame, and stage 2 resizes that frame as an image |
+| `app/components/Gallery.tsx` (`VideoItem`) | `generateVideoThumbnail` with a URL | poster frame on `/stash/videos`, served by the old gallery. The Gallery page (`/stash/images`) shows videos too, but through `components/gallery/` and the normal thumbnail path |
 
 ---
 
@@ -95,9 +96,10 @@ sequenceDiagram
     IDX->>META: readingMetadata (file)
     META->>VID: getVideoMetadata(file)
     VID-->>META: { width, height, duration } or null
-    META-->>IDX: MediaMetadata { videoWidth, videoHeight, duration }
-    IDX->>API: save_media_metadata (priority low)
-    API->>DB: upsertVideoFacet(itemId, width, height, duration, frameRate)
+    META->>META: readVideoContainer(file), mergeVideoMetadata
+    META-->>IDX: MediaMetadata { size, length, codec, frame rate, audio, … }
+    IDX->>API: save_media_metadata
+    API->>DB: upsertVideoFacet(itemId, fields)
 
     Note over CARD,S3: Thumbnail path: only when the card is visible
     CARD->>TM: requestThumbnail (IntersectionObserver)
@@ -113,7 +115,7 @@ sequenceDiagram
 
 ## `getVideoMetadata` step by step
 
-`app/utils/video.ts:1-27`
+`app/utils/video.ts`
 
 ```mermaid
 flowchart TD
@@ -129,14 +131,14 @@ flowchart TD
 
 - **Input:** a `File`. Its `type` matters only for the caller's `startsWith('video/')` check; Chrome sniffs the container from the bytes.
 - **Output:** `{ width, height, duration }` in pixels and seconds (`duration` is a float, `Infinity` for a recording with no length), or `null`.
-- **Caller** (`media-metadata.ts:506-512`): copies the three values into `videoWidth`, `videoHeight` and `duration`; a `null` leaves the video with no metadata.
+- **Caller** (`extractMediaMetadata`): merges the three values with the container header through `mergeVideoMetadata`; on a `null` the header's own values are used.
 - **Decoding:** `preload='metadata'` reads the container header, not frames. In the owner's Chrome 31 of 31 MKVs (24 AV1, 7 H.264) settled in 3-7 ms.
 
 ---
 
 ## `generateVideoThumbnail` step by step
 
-`app/utils/video.ts:29-122`. It has two overloads, `File` and `string`. A `File` becomes an object URL (revoked when done); a string is used as is, with `crossOrigin='anonymous'`, so a URL needs CORS to be drawn to a canvas.
+`app/utils/video.ts`. It has two overloads, `File` and `string`. A `File` becomes an object URL (revoked when done); a string is used as is, with `crossOrigin='anonymous'`, so a URL needs CORS to be drawn to a canvas.
 
 ```mermaid
 flowchart TD
@@ -145,7 +147,7 @@ flowchart TD
     C --> D["video.load()"]
     D --> E{"event"}
     E -->|error| ZNULL(["cleanup, resolve(null)"])
-    E -->|loadedmetadata| F["d = duration, or 20 if not finite<br/>candidates = [min(1, 0.1d), 0.1d, 0.25d, 0.5d]<br/>drop times within 0.5 s of an earlier one"]
+    E -->|loadedmetadata| F["d = duration, or 20 if not finite<br/>candidates = videoFrameTimes(d, covered)<br/>whole file: min(1, 0.1d), 0.1d, 0.25d, 0.5d<br/>drop times within 0.5 s of an earlier one"]
     F --> G["video.currentTime = candidates[0]"]
     G --> H(["seeked"])
     H --> I["waitForFrame(60)"]
@@ -172,19 +174,19 @@ flowchart TD
 ```mermaid
 flowchart LR
     F["File<br/>(held in memory after an upload)"] --> E["extractMediaMetadata"]
-    E -->|"file.type startsWith 'video/'"| G["getVideoMetadata"]
-    G --> M["MediaMetadata<br/>videoWidth, videoHeight, duration"]
+    E -->|"file.type startsWith 'video/'"| G["getVideoMetadata + readVideoContainer<br/>mergeVideoMetadata"]
+    G --> M["MediaMetadata<br/>videoWidth, videoHeight, duration,<br/>videoCodec, frameRate, …"]
     M --> H{"hasMetadataToSave"}
     H -->|no| X["indexed, nothing saved"]
     H -->|yes| B["buildMediaMetadataFormData"]
     B --> P["POST /api/items<br/>intent = save_media_metadata<br/>(zod: videoWidth, videoHeight int; duration number)"]
-    P --> S["saveMediaMetadata<br/>search-actions.ts:199"]
-    S -->|"videoWidth or videoHeight truthy"| U["upsertVideoFacet<br/>INSERT ... ON CONFLICT (itemId)"]
-    U --> T[("Video row<br/>width, height, duration, frameRate")]
-    T --> UI["item-panel.tsx:147-156<br/>Duration, Frame rate, Codec, Bitrate rows"]
+    P --> S["saveMediaMetadata<br/>search-actions.ts"]
+    S -->|"videoWidth, videoHeight or videoCodec"| U["upsertVideoFacet<br/>INSERT ... ON CONFLICT (itemId)"]
+    U --> T[("Video row<br/>width, height, duration, frameRate, codec, …")]
+    T --> UI["item-panel.tsx VideoDetails<br/>Duration, Resolution, Frame rate, Codec, Container, Bitrate"]
 ```
 
-The facet is created only when a width or height arrived. A video the browser can't open gets no row, and nothing marks it as "tried".
+The facet is created only when a width, a height or a codec arrived. A video the browser can't open still gets a row if its container header is readable; one with neither gets no row, and only the backfill remembers it as tried, for that tab.
 
 The `mkv` or `mp4` extension plays no part anywhere: every `video/*` file takes the same branch.
 
@@ -197,9 +199,9 @@ A thumbnail needs the video bytes. They come from one of two places:
 | Source | When | Size limit |
 |---|---|---|
 | **Memory** (`fromMemory`) | the file was uploaded in this tab and is still in `held-files.ts` | none |
-| **Download** (`fromDownload`) | any other time: a reload, another device, a shared item | **16 MiB** (`BACKFILL_MAX_BYTES`) |
+| **Download** (`fromDownload`) | any other time: a reload, another device, a shared item | **16 MiB** (`BACKFILL_MAX_BYTES`); a larger video is read by its first 3 MiB, plus the `moov` tail of an MP4 that needs it |
 
-`useThumbnailWhenVisible` (`app/machines/thumbnail/hooks.ts`) decides per card: held file, then `canThumbnailFromMemory`; otherwise `canBackfillThumbnail`, which refuses `size > BACKFILL_MAX_BYTES` (`app/utils/thumbnail-backfill.ts:58`). The server repeats the check in `getThumbnailSource`, so `GET /api/thumbnails/:id?intent=source` answers `unsupported` for a larger file.
+`useThumbnailWhenVisible` (`app/machines/thumbnail/hooks.ts`) decides per card: held file, then `canThumbnailFromMemory`; otherwise `canBackfillThumbnail`, which refuses a file over `BACKFILL_MAX_BYTES` unless it is a video (`thumbnailSourceRange`, `app/utils/thumbnail-backfill.ts`). The server repeats the check in `getThumbnailSource`, so `GET /api/thumbnails/:id?intent=source` answers `unsupported` for a larger file that isn't a video.
 
 **Where the number comes from.** Commit `2662f56` (30 Jul 2026, "generate missing thumbnails on demand, lazily"). That commit added the whole download backfill, with the reasoning "that costs a full download", so it limited the cost: a viewport gate, two jobs at a time, LIFO order, idle callbacks, a pause during uploads, Data Saver opt-out, and "16 MB cap and a type gate". The server-side copy exists "so a stale tab can't talk the server into presigning a 4 GB video". 16 was a round guess for "a reasonable thumbnail source", not a measurement, and it was set when most backfilled files were images, PDFs and text.
 
@@ -207,7 +209,7 @@ A thumbnail needs the video bytes. They come from one of two places:
 
 **Measured 16 Nov on the owner's 31 MKVs (24 AV1, 7 H.264):** the first 3,000,000 bytes were enough for `getVideoMetadata` (31 of 31) and for `generateVideoThumbnail` (31 of 31 produced a frame, 30 of 31 byte-identical to the full file). That holds for these files because the Matroska header, index and first clusters sit at the start.
 
-**It does not hold for every container.** An MP4 written without "faststart" keeps its `moov` box (the index, durations, sample tables) **at the end** of the file; a head-only blob of such a file does not open. A head-based backfill therefore needs either a second ranged read of the tail to find `moov`, or a fallback to the whole file (up to a bigger cap) when the head does not open.
+**It does not hold for every container.** An MP4 written without "faststart" keeps its `moov` box (the index, durations, sample tables) **at the end** of the file; a head-only blob of such a file does not open. A head-based backfill therefore needs a second ranged read of the tail to find `moov`.
 
 **Fixed 30 Nov (`dc01d99`) with the tail read.** Measured on the dev database, active videos over 16 MiB:
 
@@ -279,13 +281,13 @@ Audio is read whole because its length and bit rate depend on all of it; video i
 
 1. **No timeout in either function.** If the element fires neither `loadedmetadata` nor `error`, both promises never settle. In the metadata path that holds one of the indexing queue's two slots for good (`indexing-queue.machine.ts` has no timeout either). I could not make any of the 31 files hang in isolation, so this is a risk, not a diagnosed cause.
 2. **No cleanup of the element.** Neither function clears `video.src` or calls `load()` afterwards; they only revoke the object URL. The element is left for garbage collection.
-3. **`getVideoMetadata` can return `duration = Infinity`** for a recording with no length (the thumbnail function guards this with `Number.isFinite`, the metadata function does not). Not checked against the zod schema.
+3. **`getVideoMetadata` can return `duration = Infinity`** for a recording with no length. It is never saved: `mergeVideoMetadata` keeps only a finite, positive duration and otherwise takes the container header's.
 4. ~~The `Video` table has columns nothing fills.~~ Fixed 16 Nov: codec, container, FourCC, frame rate, bit rate (overall average) and the audio fields are read from the header. Existing videos get them from the backfill. Still unfilled: `audioBitsPerSample` for lossy audio (by design).
 5. ~~No retry for metadata.~~ Fixed 16 Nov by `useMetadataBackfill`. This is why 63 of the 69 files of the 15 Nov 20:42 batch (35 mp3, 31 MKV, 2 mp4, 1 other) had no facet.
 6. **The in-tab queue is lost on reload.** The queue and held files are module state. The backfill recovers the metadata; thumbnails have their own backfill (and the 16 MiB cap above).
 7. **Black first frame:** fixed 13 Nov (`fdf36f9`, `56d9229`). It did not run for a video that never got a thumbnail job, the 16 MiB case above.
 8. **Big videos (18 Nov):** a video over the cap is no longer refused. `thumbnailSourceRange` (`thumbnail-backfill.ts`, used by client and server) makes the job read only the first 3 MiB (`rangeBytes` in the `intent=source` answer, a `Range` request in `acquireSourceActor`); a frame decodes from the head of a Matroska/WebM or fast-start MP4. Checked 18 Nov on real MKVs (36 MB and 25 MB): 206, 3 MiB, 512x288 frame. Images and PDFs keep the cap. ~~A non-fast-start MP4 whose `moov` sits at the end can't decode from its head; that job fails and is skipped for the session.~~ Fixed 30 Nov (`dc01d99`): the tail holding `moov` is fetched and the head rebuilt faststart, and frame seeks stay inside the head (see the 16 MiB section).
-9. **The URL overload needs CORS** (`crossOrigin='anonymous'`), and the old `Gallery.tsx` calls it on every render of a `VideoItem` whose `src` changes, with no queue or cap.
+9. **The URL overload needs CORS** (`crossOrigin='anonymous'`), and the old `Gallery.tsx` calls it for every `VideoItem` when its `src` changes, with no queue or cap. That `src` is the item's stored WebP thumbnail (`toGalleryImage`), not the video, so the element has no video to open.
 
 ---
 
@@ -293,7 +295,7 @@ Audio is read whole because its length and bit rate depend on all of it; video i
 
 | Question | Result |
 |---|---|
-| Does the format matter? | No. Nothing in `app/` mentions `matroska` or `mkv`; `file.type.startsWith('video/')` covers them. |
+| Does the format matter? | No. On 16 Nov nothing in `app/` mentioned `matroska` or `mkv`; `file.type.startsWith('video/')` covers them. |
 | Does Chrome decode them? | Yes, 31 of 31: 24 `V_AV1`, 7 `V_MPEG4/ISO/AVC`; audio AAC or Opus. Every file carries a Duration element. |
 | Why do 14 have no thumbnail? | They are the 14 MKVs larger than 16 MiB (smallest 18.9 MB). The 17 at or under 16.1 MB all have one. |
 | Why do 27 have no metadata? | The in-tab metadata queue stopped after 6 saves (Vinktar: `media_metadata_saved` ×6, all within 20:42:08 to 20:42:13, for 69 uploads). The same batch's mp3s: 1 of 35 has a facet. Cause of the stall not proven (see issue 1). |
@@ -314,9 +316,9 @@ Audio is read whole because its length and bit rate depend on all of it; video i
 | `app/utils/thumbnail-backfill.ts` | `BACKFILL_MAX_BYTES`, `thumbnailSourceRange`, `canBackfillThumbnail`, `canThumbnailFromMemory`, `videoFrameTimes`, `partialVideoCoverage` |
 | `app/machines/thumbnail/` | manager, per-item machine, `hooks.ts` (`useThumbnailWhenVisible`), `held-files.ts`, `attempt-store.ts` |
 | `app/machines/indexing/` | queue (2 slots), `indexing-item.machine.ts`, `indexing.actors.ts` |
-| `app/.server/search-actions.ts` | `save_media_metadata` handler, video branch at 199 |
-| `app/.server/item-actions.ts` | `upsertVideoFacet` (1830) |
+| `app/.server/search-actions.ts` | `saveMediaMetadata`, video branch |
+| `app/.server/item-actions.ts` | `upsertVideoFacet` |
 | `app/.server/thumbnail-actions.ts` | `getThumbnailSource`, the server copy of the cap |
-| `app/components/views/item-page/item-panel.tsx` | shows the `Video` rows (147-156) |
+| `app/components/views/item-page/item-panel.tsx` | shows the `Video` rows (`VideoDetails`) |
 | `app/components/Gallery.tsx` | legacy `VideoItem`, the URL overload |
 | `prisma/models/facet.prisma` | `Video` model |

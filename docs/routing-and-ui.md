@@ -16,10 +16,16 @@ export const handle: Stashly.RouteHandle = { dashboardHandle: true }
 
 and a layout would read them with `useMatches()`.
 
-**No route exports a `handle` today.** The layout and `app-sidebar.tsx` branch
-on `useParams()` / `useLocation()`. `useMatches()` is used only to read route
-ids and loader data (`useBreadcrumbs`, `breadcrumb-navigation.tsx`). Treat the
-type as the pattern for a new layout flag; add the flag to `stashly.d.ts` first.
+**No route exports a `Stashly.RouteHandle` today.** The layout and
+`app-sidebar.tsx` branch on `useParams()` / `useLocation()`. Treat the type as
+the pattern for a new layout flag; add the flag to `stashly.d.ts` first.
+
+The only handles in use are the six settings routes' (`app/routes/settings/`).
+Each exports `handle = settingsHandle('profile')` with its own section id, and
+`activeSettingsSection(useMatches())` reads it for the settings nav, heading and
+breadcrumb (`app/components/settings/settings-sections.ts`). Elsewhere
+`useMatches()` reads route ids and loader data (`app-header.tsx`,
+`useBreadcrumbs`).
 
 ## Several sidebars, one provider
 
@@ -43,7 +49,8 @@ server (`sidebarCookie` in `app/.server/sidebar.ts` for the default one).
 
 ## Pagination in the browser: `usePagination`
 
-Every list route uses `usePagination<T>(take)` (`app/hooks/usePagination.ts`,
+The folder, All files, Favorites, Pinned, Shared and Trash pages use
+`usePagination<T>(take)` (`app/hooks/usePagination.ts`,
 default `take` 100). The route's loader returns `{ items, nextCursor, hasMore }`;
 the hook starts from the loader's first page and appends later pages by
 submitting a GET with the cursor.

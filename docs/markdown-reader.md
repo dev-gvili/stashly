@@ -28,8 +28,10 @@ The `errorElement` and the `null` case are both handled by `MarkdownError` — a
 ## 2. Pipeline and Sanitization
 
 ```
-remark-gfm  →  rehype-sanitize  →  rehype-slug
+remark-gfm  →  rehypeSourceLines  →  rehype-sanitize  →  rehype-slug
 ```
+
+`rehypeSourceLines` stamps each block with the source line it starts on (`data-line`), which is where a search permalink lands. It runs first because it needs the parser's positions.
 
 Order matters: **sanitize runs before slug**, so the heading ids `rehype-slug` adds are never stripped by the sanitizer that would otherwise not recognise them.
 
@@ -38,6 +40,7 @@ The schema starts from `rehype-sanitize`'s GitHub-flavoured default — which al
 | Addition | Why |
 |---|---|
 | `className` on `*` | Task-list classes and the `language-*` fence classes the code path keys off |
+| `dataLine` on `*` | The source line `rehypeSourceLines` stamped |
 | `target` / `rel` on `a` | External links open in a new tab |
 | `loading` on `img` | Lazy loading |
 | `style` on `td` / `th` | Per-cell `text-align` from GFM tables |
@@ -64,7 +67,7 @@ Two different mechanisms, on purpose:
 
 **Inline code** (`` `useThumbnail` ``) is styled by CSS alone — `--muted` background, `--md-ink-hue` text. A backticked span is almost always an identifier, and identifiers carry the hue in the Ink rules.
 
-**Fenced blocks** are tokenized by Monaco itself. `colorizeCode(code, lang)` in `app/.client/monaco.ts` resolves the fence info-string to a language id through the same extension registry the code viewer uses (so `ts`, `sh`, `py` and friends resolve for free, and anything unknown falls back to `plaintext`), applies the Ink theme, and returns HTML of `<span class="mtkN">` tokens. One theme object serves both the editor and the reader — there is no second palette to keep in sync.
+**Fenced blocks** are tokenized by Monaco itself. `colorizeCode(code, lang)` in `app/.client/monaco.ts` resolves the fence info-string with `languageForFence`: Monaco's language ids and aliases first, then the extension registry the code viewer uses (so `ts`, `sh`, `py` and friends resolve for free, and anything unknown falls back to `plaintext`), applies the Ink theme, and returns HTML of `<span class="mtkN">` tokens. One theme object serves both the editor and the reader — there is no second palette to keep in sync.
 
 > **The trap: `ensureTokenStyles`.** Monaco's standalone theme service writes its `.mtkN` colour rules only for *registered editor containers*. `setTheme()` updates stylesheets it has already emitted and emits none if no editor was ever created — so on a page with no editor, colorized spans render unstyled and inherit `--foreground`, producing a block that looks exactly as flat as an untokenized one. `ensureTokenStyles()` mounts one throwaway 0×0 editor and disposes it immediately; Monaco's container registration returns `Disposable.None`, so the global style element outlives the editor and keeps tracking later theme flips.
 
@@ -106,5 +109,5 @@ Both code blocks and diagrams listen to the same two signals — a `data-theme` 
 ## Related Documentation
 
 - [`docs/code-viewer.md`](code-viewer.md) — the Monaco viewer whose theme and tokenizer this stage borrows
-- [`docs/routing-and-ui.md`](routing-and-ui.md) — route handles and the dual-sidebar layout the reader sits in
+- [`docs/routing-and-ui.md`](routing-and-ui.md) — route handles and the multi-sidebar provider behind the reader's outline and item panel
 - [`docs/semantic-search.md`](semantic-search.md) — how the same Markdown body gets chunked and indexed

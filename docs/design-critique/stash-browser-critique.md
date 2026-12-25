@@ -2,6 +2,8 @@
 
 *Stashly · reviewed live on localhost at 1440 / 1280 / 768 / 375 px · Home, All, `.claude` folder · grid + list layouts · 24 Sep 2026*
 
+> **Record of a review on 24 Sep 2026 (note of 25 Dec 2026).** The findings are as measured then, and some have been fixed since: one search field (`SearchRefine`) replaced the search, Filter and Sort controls, phones have a sidebar button in the header, folders sort first, and cards and rows hold real links. Open items are tracked in [tech-debt.md](../tech-debt.md).
+
 ## Overall Impression
 
 The stash has a real identity: the folder-tab cards, the monochrome mono type and the storage summary all feel like one product. The biggest gaps are outside the 1280px desktop frame and outside the mouse. Below about 840px the toolbar and grid run off-screen, and cards and rows can't be opened from the keyboard.

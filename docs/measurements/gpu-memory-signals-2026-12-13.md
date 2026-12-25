@@ -2,7 +2,9 @@
 
 **Question.** The AI queue's GPU budget is `gpuBudgetMB(chosenGpuMemoryGB())` in `app/ai/capabilities.ts`: (GB − 1) × 1000, where GB is the size chosen in Settings → AI & privacy (default 4). `aiTier()` uses the same number. Can the browser tell us a better number without a new dependency?
 
-**Decision:** pending the owner. See [Options](#options) for the recommendation.
+> **Note, 25 Dec 2026:** Option A has been built. `aiBudgetMB` in `app/ai/capabilities.ts` now sets the budget and gives an integrated GPU a quarter of the device's memory. The text below describes the code of 13 Dec.
+
+**Decision (13 Dec):** pending the owner. See [Options](#options) for the recommendation.
 
 ## Machine and method
 

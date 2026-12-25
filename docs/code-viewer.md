@@ -202,7 +202,7 @@ injected once:
 
 - **Description** — bold (`boldParagraphs` flattens intra-paragraph newlines
   first, because Markdown emphasis can't straddle a line break).
-- **Params** — a real bordered table (greys from `--border` / `--muted-foreground`).
+- **Params** — a real table with row separators (greys from `--border` / `--muted-foreground`).
 - **`@example`** — each code block gets vertical breathing room; sibling-scoped
   so the lone signature block isn't pushed.
 - **Links** — `textLink.foreground` set to the Ink hue in the theme colors.
@@ -265,7 +265,7 @@ sequenceDiagram
         A->>A: contextKey stashlyFormatted = true
         A->>U: notice "Formatted with Prettier"
     else identical
-        A->>U: notice "Already formatted — no changes"
+        A->>U: notice "Already formatted — Prettier made no changes"
     else parse error
         A->>U: notice "Could not format: <first line>"
     end
@@ -281,7 +281,10 @@ Key decisions, all forced by **read-only**:
 - Comparison/format happen on **LF**. A model built from CRLF keeps CRLF and
   re-normalizes on push, so a raw compare vs Prettier's LF output falsely
   reports "changed" for a byte-identical document.
-- Options mirror `.prettierrc`, so output matches `pnpm format`.
+- Options start from `.prettierrc` and add more (`PRETTIER_OPTIONS` in
+  `prettier.ts`: `singleAttributePerLine`, `jsxSingleQuote`, `proseWrap:
+  'always'`, `objectWrap: 'collapse'`, `quoteProps: 'consistent'`), so the output
+  can differ from `pnpm format`.
 
 `prettier.ts` maps each Monaco language id to a parser + the plugin chunks it
 needs, all dynamic-imported *inside* the call: the module is ~2KB statically,
@@ -335,7 +338,7 @@ flowchart TD
 
 ### Token colors
 
-The whole template is the string-hue by default, so every SQL token is **reset**
+The whole template is the string grey by default, so every SQL token is **reset**
 from that baseline. CSS classes are scoped under `.view-lines` (specificity
 0,3,0) so they win over Monaco's generated `.mtkN` token colors (0,2,0).
 
@@ -369,8 +372,11 @@ flowchart LR
 ```
 
 Syntax is **duotone**: greys from the tokens plus one dusty indigo hue
-(`#5e6ad2` light / `#96a0e8` dark) reserved for strings and — in embedded SQL —
-keywords/functions. A monochrome system has no hues to inherit, and Monaco's
+(`#5e6ad2` light / `#96a0e8` dark). The hue marks identifiers (bold), regular
+expressions, string escapes and JSON string values, plus keywords, functions and
+strings in embedded SQL. Ordinary strings, keywords and punctuation are
+`--muted-foreground`, and comments have a slate tone of their own (`inkRules` in
+`monaco.ts`). A monochrome system has no hues to inherit, and Monaco's
 default rainbow would fight the Ink shell. Bracket-pair colorization and
 diagnostic squiggles are neutralized into the same palette (errors borrow the
 hue rather than screaming red — it's a read-only viewer).
@@ -547,5 +553,5 @@ caps at 250 entries and drops the rest silently.
   generics degrade to no highlight (never a mismatch).
 - **SQL interpolation scanner** — a `}` inside a string literal *within* `${…}`
   could end the hole early (rare in query params).
-- **`Toaster` not mounted** — the app never mounts sonner's `Toaster`, which is
+- **`Toaster` not mounted** — the app has no toasts, which is
   why format outcomes surface as an in-viewer notice pill rather than a toast.

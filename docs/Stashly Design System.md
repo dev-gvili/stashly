@@ -13,7 +13,7 @@ Core principles:
 - **Neutral first.** Surfaces, text and charts are achromatic greys. Colour is used only for the primary action and for status.
 - **One typeface.** `font-stashly` (Share Tech Mono) is applied to every element by the base layer.
 - **Squarish.** Nothing becomes a pill. Only things the design itself draws round are round.
-- **Two surfaces.** Chrome (headers, toolbars) sits on `bg-sidebar`, and content sits on `bg-background`.
+- **Two surfaces.** Chrome (the sidebar, panels, dialog bars) sits on `bg-sidebar`, and content sits on `bg-background`. The app header and the page toolbar are drawn on `bg-background` too.
 - **Real data only.** A value that isn't available is left out or labelled unavailable, never faked.
 
 ## Color
@@ -28,7 +28,7 @@ All colours are OKLCH values in `globals.css`. Each token has a light and a dark
 | `foreground` | oklch(0.16 0 0) | oklch(0.97 0 0) | Body text |
 | `card` | oklch(1 0 0) | oklch(0.18 0 0) | Cards, outline buttons |
 | `popover` | oklch(1 0 0) | oklch(0.21 0 0) | Menus, popovers |
-| `sidebar` | oklch(0.955 0 0) | oklch(0.11 0 0) | Chrome: headers, toolbars, dialog top and bottom bars |
+| `sidebar` | oklch(0.955 0 0) | oklch(0.11 0 0) | Chrome: the sidebar, the item panel, dialog top and bottom bars |
 | `secondary` | oklch(0.93 0 0) | oklch(0.26 0 0) | Badges, secondary buttons |
 | `muted` | oklch(0.945 0 0) | oklch(0.23 0 0) | Recessed tracks, hover fills |
 | `muted-foreground` | oklch(0.44 0 0) | oklch(0.68 0 0) | Descriptions, counts, icons in badges |
@@ -60,8 +60,8 @@ One typeface, `font-stashly`, runs everywhere. The base layer puts it on every e
 | Family token | Stack | Use |
 | --- | --- | --- |
 | `font-stashly` | Share Tech Mono, IBM Plex Sans Hebrew | Everything: UI, data, headings |
-| `font-sans` | Geist | Not used in components |
-| `font-mono` | JetBrains Mono, Geist Mono | Not used in components |
+| `font-sans` | Geist | Not for components; a few still carry the class (`ui/kbd.tsx`) |
+| `font-mono` | JetBrains Mono, Geist Mono | Code only: the Monaco viewer and code in the Markdown reader |
 
 Rules:
 
@@ -77,8 +77,8 @@ Corners are squarish, and nothing is ever a pill. This is the owner's mandatory 
 
 | Class | Radius | Typical use |
 | --- | --- | --- |
-| `rounded-[4px]` | 4px | Chips, `Kbd` keys, counts 20px tall or less; the checkbox corner |
-| `rounded-sm` | 8px | `Badge` (24px tall) |
+| `rounded-[4px]` | 4px | Chips, `Kbd` keys, counts 20px tall or less |
+| `rounded-sm` | 8px | `Badge` and `Checkbox` (both 24px tall) |
 | `rounded-md` | 10px | Buttons, inputs, panel cards |
 | `rounded-lg` | 12px | Large surfaces only: a pill on anything 24px tall |
 | `rounded-xl` | 16px | Large surfaces |
@@ -99,7 +99,7 @@ Spacing uses Tailwind's 4px step (`--spacing: 0.25rem`). Depth comes from two su
 
 | Region | Pattern |
 | --- | --- |
-| App header (`app-header.tsx`) | `h-14`, `bg-sidebar`, sticky top, outline buttons with `bg-card!` |
+| App header (`app-header.tsx`) | `h-14`, `bg-background`, sticky top, outline buttons with `bg-card!` |
 | Page toolbar (`PageToolbarPathRail`, drawn by `StashPageToolbar`) | Back, path, stats badges and the bulk-action group when a selection exists. It replaced the bottom bar `app-toolbar.tsx`, deleted on 15 Nov 2026 |
 | Content canvas | `bg-background` |
 | Separators between regions | `border-b` or `border-t` with `border-input`, never the default `border` token |
@@ -127,9 +127,10 @@ Shadows are soft greys: `shadow-xs`, `shadow-sm`, `shadow-md` and `shadow-stashl
 | App header | `z-40`, the one exception, so it stays above item-page overlays |
 | Item-page controls (`image-stage`, `video-stage`) | `z-20` |
 | Sticky toolbars | `z-10` at most |
-| Dialogs and dropdowns | Radix Portal defaults |
+| Sibling navigation on the item page (`sibling-nav`) | `z-30` |
+| Dialogs and dropdowns | `z-50`, set in the `ui/` components |
 
-Layout widths are container-query tokens: the header compacts below 60rem, narrows below 48rem and switches to a phone layout below 36rem.
+Header widths are container-query tokens. `gallery-header` (60rem) hides the Gallery page's view controls on a narrower header. `header-compact` (60rem), `header-narrow` (48rem) and `header-phone` (36rem) are read only by the old `HeaderFilters` controls, which no page renders since `SearchRefine` replaced them.
 
 ## Components and icons
 
@@ -137,10 +138,10 @@ Build new UI from the primitives in `app/components/ui/` (imported as `@/ui/*`) 
 
 | Layer | Location | Contents |
 | --- | --- | --- |
-| Primitives | `app/components/ui/` | 54 shadcn/Radix parts: Button, Badge, Card, Dialog, DropdownMenu, InputGroup, Kbd, SegmentedControl, LayoutMenu, Switch, Table, Tooltip, … |
+| Primitives | `app/components/ui/` | 56 components, most of them shadcn/Radix parts: Button, Badge, Card, Dialog, DropdownMenu, InputGroup, Kbd, SegmentedControl, LayoutMenu, Switch, Table, Tooltip, … |
 | Shared components | `app/components/core-components/` | DataTable, dialogs (rename, move, share, new folder), collection cards, selection bar, search input |
 | Route views | `app/components/views/` | Page-level compositions |
-| Icons | `app/components/icons.tsx` | 172 exports; the only icon source |
+| Icons | `app/components/icons.tsx` | 177 exports; the only icon source |
 
 **Button**: `rounded-md text-sm font-medium`, with icons at `size-5`.
 
@@ -152,11 +153,11 @@ Build new UI from the primitives in `app/components/ui/` (imported as `@/ui/*`) 
 
 **Patterns to reuse**
 
-- Search fields use `InputGroup`, `InputGroupAddon` and `InputGroupInput`, as in `filters.tsx`.
+- Search fields use `InputGroup`, `InputGroupAddon` and `InputGroupInput`, as in `core-components/search-input.tsx`.
 - Single-choice controls use `LayoutMenu` in the header bar and `SegmentedControl` (a recessed `bg-muted` track with a raised `bg-card` segment) in a page body.
 - Destructive confirms use `useConfirm`. Never use `window.confirm` or an inline alert dialog.
 - Item grids use `ItemCard`, its compound `ItemCard.Actions` menu, and `SelectionProvider` for multi-select.
-- Don't use toasts: sonner has been removed, and the app has no ThemeProvider.
+- Don't use toasts: nothing mounts a `Toaster` (sonner is still listed in `package.json`, but no code imports it), and the app has no ThemeProvider.
 
 ## Rules of thumb
 
@@ -179,4 +180,4 @@ Verification:
 2. Check the page in the browser through chrome-devtools in light mode, then in dark mode.
 3. To prove a class resolves without signing in, open `/auth/sign-in`, add a test `div` and read `getComputedStyle`.
 
-Open question: `globals.css` defines a `text-2xs` size (11px), but the rule says `text-xs` is the smallest. Should `text-2xs` be removed, or does it have an allowed use?
+Open question: `globals.css` defines a `text-2xs` size (11px), but the rule says `text-xs` is the smallest. Home's components and `file-card-detail.tsx` use it. Should `text-2xs` be removed, or does it have an allowed use?

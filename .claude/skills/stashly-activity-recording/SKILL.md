@@ -7,11 +7,11 @@ description: Stashly activity recording — the fire-and-forget createActivity p
 
 **Fire-and-forget pattern**: Use `Promise.resolve().then(() => createActivity({...})).catch(() => {})` — not just `createActivity({...}).catch(() => {})`. Arguments to `createActivity` may throw synchronously (e.g. `toObjectId` when a prefix is missing), which `.catch()` on the returned promise cannot intercept.
 
-**Per-file `record*Activity` helpers**: each `*-actions.ts` defines its own private helper at the top of the file (see `pin-actions.ts`, `collection-actions.ts`, `item-actions.ts`'s `recordFavoriteActivity`, `storage-actions.ts`'s `recordBucketEmptied`). Keeps fire-and-forget boilerplate out of business logic; mirror this pattern in new action files.
+**Per-file `record*Activity` helpers**: each `*-actions.ts` defines its own private helper at the top of the file (see `pin-actions.ts`, `collection-actions.ts`, `item-actions.ts`'s `recordFavoriteActivity`, `storage-actions.ts`'s `recordBucketEmptied`). Keeps fire-and-forget boilerplate out of business logic; mirror this pattern in new action files. For trash, restore and upload, `item-actions.ts` has `recordItemActivities(kind, items)`: one statement for the whole batch, called only after the items' transaction has committed, and it logs a failure instead of swallowing it.
 
-**`DeleteAction.itemType`**: the `ObjectType` enum only has `file | folder` — collections map to `'folder'` (closest semantic match, mirrors `trashItems` behaviour).
+**`DeleteAction.itemType`**: the `ObjectType` enum only has `file | folder` — collections map to `'folder'` (closest semantic match) in `recordCollectionDelete`. `recordItemActivities`, which `trashItems` uses, writes `'folder'` only for a folder and `'file'` for anything else, a collection included.
 
-**Hard-delete activity is best-effort**: `Activity.itemId` has `onDelete: Cascade`. Recording an activity after a permanent delete (`permanentlyDeleteItem`, `deleteCollection`) will FK-fail silently because the parent item is already gone. Pattern is intentional — soft-delete (trash) is the durable record.
+**Hard-delete activity is best-effort**: `Activity.itemId` has `onDelete: Cascade`. Recording an activity after a permanent delete (`deleteCollection` does) will FK-fail silently because the parent item is already gone; `deleteItem` / `deleteItems` record none. Pattern is intentional — soft-delete (trash) is the durable record.
 
 **`searchFactory` does not auto-apply `defaultInclude`**: Pass `include` explicitly on every `searchActivities` / `searchItems` call or relations will be omitted from results.
 
@@ -31,12 +31,12 @@ description: Stashly activity recording — the fire-and-forget createActivity p
 
 `ItemAction` has a 1:1 relation to one of: `CreateAction`, `RenameAction`, `MoveAction`, `CopyAction`, `DeleteAction { name, itemType }`, `RestoreAction`, `ShareAction`, `VersionAction`, `CommentAction`, `PermissionAction`, `UploadAction`, `EditAction`, `PinAction { kind: pinned|unpinned|reordered }`, `FavoriteAction { kind: favorited|unfavorited }`, `CollectionAction { kind: item_added|item_removed|emptied, collectionId, itemId, count }`, `BucketAction { kind: emptied }`.
 
-When adding a new kind: add the model + enum, add a prefix to `StashlyPrefixMap`, extend `defaultInclude` and `OverviewActivityKind` in `activity-actions.ts`, extend `formatActivity` in `app/utils/activity.ts`, and add a verb to `ACTIVITY_VERB` in `overview-view.tsx`.
+When adding a new kind: add the model + enum, add a prefix to `StashlyPrefixMap`, extend `defaultInclude` and `OverviewActivityKind` in `activity-actions.ts`, extend `formatActivity` in `app/utils/activity.ts`, and add a verb to `ACTIVITY_VERB` in `app/components/views/overview-components/activity-timeline.tsx`. `getRecentActivityForUser` (same actions file) maps each `…ActionId` to its kind in a raw SQL `CASE`, so add the new column there too.
 
 ## Where activity surfaces
 
-`ActivityFeed` (`app/components/core-components/activity-feed.tsx`, rows rendered by `activity-entry.tsx`) is the single render surface. Two callers: `item-activity-drawer.tsx` and the item page's side panel (`app/components/views/item-page/item-panel.tsx`). The old gallery-image sidebar is gone — the item page replaced it.
+`ActivityFeed` (`app/components/core-components/activity-feed.tsx`, rows rendered by `activity-entry.tsx`) is the render surface for one item's activity. Two callers: `item-activity-drawer.tsx` and the item page's side panel (`app/components/views/item-page/item-panel.tsx`). The overview page has its own list, `ActivityTimeline` (`app/components/views/overview-components/activity-timeline.tsx`), fed by `getRecentActivityForUser`.
 
 ## `openedAt` tracking
 
-Any route loader that opens a file, folder, collection, or image must call `touchOpenedAt(itemId)` from `@/services/item-actions` fire-and-forget — `Promise.resolve().then(() => touchOpenedAt(id)).catch(() => {})`. This keeps `openedAt` current for recency/suggested-items features. Current callers: `routes/stash/folder.tsx`, `routes/stash/file.tsx`, `routes/stash/collection.tsx`. There is no longer a `gallery-image.tsx` route — images open through the shared item page at `stash/folders/:folderId/files/:fileId` (`file.tsx`), so its `touchOpenedAt` call covers them too.
+Opening a file, folder or collection must stamp `openedAt`; it feeds the recency/suggested-items features. The action does it, not the route: `getFolder` and `getFileItem` (`item-actions.ts`) and `getCollectionForUser` (`collection-actions.ts`) await `updateItemOpenedAt(itemId)` after their access check, so a loader that calls one of them adds nothing. This is the one accepted write inside a loader (`CLAUDE.md` → Key Conventions). Images open through the shared item page at `stash/folders/:folderId/files/:fileId` (`file.tsx`), so `getFileItem` covers them too.

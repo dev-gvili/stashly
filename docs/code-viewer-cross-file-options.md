@@ -6,7 +6,9 @@ viewed `.ts` file hovers with real types instead of `any`, the same way
 npm-package imports now do via ATA.
 
 **Status: decided and shipped — Option 1.** This doc is kept as the record of
-the decision; Option 2 below is history, not a pending alternative.
+the decision; Option 2 below is history, not a pending alternative. One thing
+changed after it was written: a wrong alias guess is now corrected with a
+declaration-file shim (`555de50`), not by pinning the specifier in `paths`.
 
 | | |
 |---|---|
@@ -23,7 +25,7 @@ What landed lives in `app/.client/cross-file-types.ts`
 `app/.server/source-resolution-actions.ts` + `app/routes/api/source-types.ts`.
 See [`code-viewer.md`](code-viewer.md) for how it behaves now.
 
-Two things the shipped version does that neither option below anticipated:
+Three things the shipped version does that neither option below anticipated:
 
 - The viewed model is **mounted at its real project path**
   (`file:///app/.server/x.ts`), so a file's own `./relative` imports resolve

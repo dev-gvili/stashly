@@ -1,19 +1,19 @@
 ## Data Profile: Stashly Prisma Schema
 
 ### Overview
-- **Models:** 58
+- **Models:** 64
 - **Enums:** 24
-- **Indexes:** 60+ (including Gin, SpGist, composite)
+- **Indexes:** 84 `@@index` and 17 `@@unique` in the schema (including Gin, SpGist, HNSW, composite), plus the field-level `@unique`s
 - **PostgreSQL Extensions:** `vector` (pgvector), `pg_trgm` (trigram search)
-- **Custom DB logic:** 12 PL/pgSQL functions + 11 triggers (size/count rollups, the upload size and quota logs, collection size sync, user-wipe bypass, `Notification` → `pg_notify`)
-- **Generator:** `prisma-client` (ESM, `.ts` output → `app/prisma/`), preview features `nativeDistinct`, `relationJoins`, `postgresqlExtensions`
+- **Custom DB logic:** 13 functions + 10 triggers (size/count rollups, the upload size and quota logs, collection size sync, user-wipe bypass, `Notification` → `pg_notify`)
+- **Generator:** `prisma-client` (ESM, `.ts` output → `app/prisma/`), preview features `nativeDistinct`, `relationJoins`, `postgresqlExtensions`, `partialIndexes`
 - **Datasource:** PostgreSQL; schema split across `prisma/models/*.prisma`, merged via `prisma.config.ts`
 
-### Model Inventory (58 models)
+### Model Inventory (64 models)
 
 | Domain | Models |
 |--------|--------|
-| **Identity / auth** | `User`, `Account`, `Session`, `Verification` |
+| **Identity / auth** | `User`, `Account`, `Session`, `Verification`, `UserPreference` (the Settings switches; a missing row means every default) |
 | **Storage core** | `Item`, `LockedItem`, `Drive`, `Quota`, `QuotaDelta` (upload quota log), `Trash`, `TrashItem`, `ItemSizeDelta` (upload size log, see *Upload size log*) |
 | **Facets** | `File`, `Folder`, `Image`, `Video`, `Audio`, `Pdf`, `Markdown` |
 | **Collections** | `CollectionMember` (collection = `Item` with `type='collection'`) |
@@ -23,34 +23,40 @@
 | **Engagement** | `Favorite`, `PinItem`, `Notification` |
 | **Billing** | `Subscription`, `StoragePlan` |
 | **Search** | `Search`, `SearchChunk` |
+| **AI results** | `DerivedArtifact` (one row per item and feature: which feature ran, with which models), `SensitiveScan` + `SensitiveFinding` (Tripwire), `AudioMoment` (Earmark sound embeddings), `OcrLine` (a line's text and box on its page) |
 | **Activity / audit** | `Activity`, `ActivityTime`, `AuditLog`, `ItemAction` + 16 action models it links (`Create`, `Upload`, `Delete`, `Edit`, `Move`, `Copy`, `Rename`, `Restore`, `Share`, `Version`, `Comment`, `Permission`, `Pin`, `Collection`, `Favorite`, `Bucket`) + `AccessAction` (hangs off `Activity` directly, not `ItemAction`) |
 
 ### Column Classification
 
+Scalar and enum fields, counted from the schema on 2026-12-25.
+
 | Type | Count | Examples |
 |------|-------|---------|
-| **Identifiers** | ~55 | `id`, `userId`, `itemId`, `driveId`, `workspaceId`, `collectionId`, `recipientId` |
-| **Dimensions** | ~28 | `type`, `status`, `role`, `category`, `scope`, `kind` (Pin/Collection/Favorite/Bucket actions) |
-| **Metrics** | ~12 | `size`, `inclusiveSize`, `childCount`, `inclusiveChildCount`, `used`, `total`, `deleted`, `priceCents`, `position` |
-| **Temporal** | ~40 | `createdAt`, `updatedAt`, `expiresAt`, `openedAt`, `deletedAt`, `restoredAt`, `takenDateTime`, `docCreatedAt` |
-| **Text** | ~18 | `name`, `description`, `content`, `message`, `email`, EXIF/ID3/PDF metadata strings |
-| **Boolean** | ~10 | `emailVerified`, `downloadable`, `default`, `hasDrm`, `isVariableBitrate`, `isEncrypted`, `hasFormFields`, `hasAnnotations`, `hasSignatures`, `hasFrontmatter` |
-| **Structural** | ~6 | `metadata (Json/JsonB)`, `vector (vector(768))` (Search + SearchChunk), `content (ByteA)` (Thumbnail + ItemVersion), `tags (String[])`, `features/participants/recipients (String[])` |
+| **Identifiers** | 162 | `id`, `userId`, `itemId`, `driveId`, `workspaceId`, `collectionId`, `recipientId` |
+| **Dimensions** (enum fields) | 25 | `type`, `status`, `role`, `category`, `scope`, `kind` (`Notification` and the Pin/Collection/Favorite/Bucket actions) |
+| **Metrics** (numbers) | 81 | `size`, `inclusiveSize`, `childCount`, `inclusiveChildCount`, `used`, `total`, `deleted`, `priceCents`, `position`, media dimensions, text offsets |
+| **Temporal** | 73 | `createdAt`, `updatedAt`, `expiresAt`, `openedAt`, `deletedAt`, `trashedAt`, `scannedAt`, `takenDateTime`, `docCreatedAt` |
+| **Text** | 95 | `name`, `description`, `content`, `message`, `email`, EXIF/ID3/PDF metadata strings |
+| **Boolean** | 21 | `emailVerified`, `downloadable`, `default`, `hasDrm`, `isVariableBitrate`, `isEncrypted`, `hasFormFields`, `hasAnnotations`, `hasSignatures`, `hasFrontmatter`, the ten `UserPreference` switches |
+| **Structural** | 13 | `metadata (Json/JsonB)`, `models (Json)` (DerivedArtifact), `vector (vector(768))` (Search + SearchChunk), `vector (vector(512))` (AudioMoment), `content (ByteA)` (Thumbnail + ItemVersion), `tags (String[])`, `features/participants/recipients/s3Keys (String[])` |
 
 ### Core Entity Relationships
 
 ```
 User (central node)
- ├── Drive (1:1) ──── Quota (1:1) ──── StoragePlan (via composite limits FK)
- ├── Subscription[] ──── StoragePlan
+ ├── Drive (1:1) ──── StoragePlan (via composite limits FK)
+ │    ├── Quota (1:1) / QuotaDelta[]
+ │    └── Trash (1:1) ──── TrashItem[]
+ ├── Subscription (at most one, `ownerId` is unique) ──── StoragePlan
+ ├── UserPreference (1:1)
  ├── Account[] (OAuth providers)
  ├── Session[]
  ├── Item[] (owned files / folders / collections)
  │    ├── Item[] (self-relation "ParentChild": parent/child tree)
  │    ├── File / Folder / Image / Video / Audio / Pdf / Markdown (1:1 optional facets)
- │    ├── CollectionMember[] (self M:N: "CollectionHost" + "ItemMember")
+ │    ├── CollectionMember[] (self M:N: "CollectionMembers" + "ItemMemberships")
  │    │      └── a collection IS an Item with type='collection'
- │    ├── Folder (1:1) ──── View (1:1, per viewType)
+ │    ├── Folder (1:1) ──── View (1:1)
  │    ├── Permission[]
  │    ├── Thumbnail[]
  │    ├── ItemVersion[]
@@ -62,6 +68,8 @@ User (central node)
  │    ├── Activity[] ──── ItemAction (1:1 to one of 16 action models) / AccessAction
  │    ├── AuditLog[]
  │    ├── Search (1:1, document vector) ──── SearchChunk[] (per-passage vectors)
+ │    ├── DerivedArtifact[] / AudioMoment[] / OcrLine[]
+ │    ├── SensitiveScan (1:1) ──── SensitiveFinding[]
  │    └── Invitation[]
  ├── WorkspaceMember[] ──── Workspace
  │    ├── Item[] (workspace-scoped)
@@ -82,24 +90,24 @@ ShareLink ──── Permission[] (link-based access)
 
 | Pattern | Implementation |
 |---------|---------------|
-| **Faceted items** | Item has 1:1 optional relations to File, Folder, Image, Video, Audio, **Pdf**, **Markdown** — polymorphic by `type` / `category` enums; only one facet present per item |
+| **Faceted items** | Item has 1:1 optional relations to File, Folder, Image, Video, Audio, **Pdf**, **Markdown** — polymorphic by `type` / `category` enums. A folder has `Folder`; a file has `File` plus at most one media facet (`Image`, `Video`, `Audio`, `Pdf` or `Markdown`), written once its metadata is read |
 | **Self-referencing tree** | `Item.parentId → Item` (relation `"ParentChild"`, `onDelete: Cascade`) for the folder hierarchy |
-| **Collections as items** | A collection is an `Item` with `type='collection'`; membership is a self M:N via `CollectionMember` (`"CollectionHost"` ↔ `"ItemMember"`). The old `Collection` facet + `CollectionItem` join were removed |
+| **Collections as items** | A collection is an `Item` with `type='collection'`; membership is a self M:N via `CollectionMember` (`"CollectionMembers"` ↔ `"ItemMemberships"`). Only files can be added. The old `Collection` facet + `CollectionItem` join were removed |
 | **Denormalized rollups** | `Item.size`/`inclusiveSize` and `Folder.childCount`/`inclusiveChildCount` maintained by DB triggers (see Functions & Triggers); collection size synced via `CollectionMember` triggers |
-| **Soft delete** | TrashItem joins Item to Trash with `deletedAt`/`restoredAt` timestamps |
-| **Optimistic locking** | LockedItem with `expiresAt` for edit locks |
+| **Soft delete** | `Item.status = 'trashed'` on the item and everything beneath it. Only the item trashed directly gets a `TrashItem` (`trashedAt`, `trashedById`) in its drive's `Trash`; a restore deletes that row |
+| **Item locks** | `LockedItem`, at most one per item, with an optional `expiresAt` |
 | **Action log (event sourcing)** | Activity → ItemAction → one of 16 specific action models (Create, Upload, Delete, Edit, Move, Copy, Rename, Restore, Share, Version, Comment, Permission, Pin, Collection, Favorite, Bucket) + AccessAction for views |
 | **Per-user item state** | `Favorite` and `PinItem` (`@@unique([pinnedById, itemId])`) are per-user join rows; `PinItem.position` gives manual ordering. `Favorite` deliberately has **no** unique constraint (dropped in `20260812030000_sync_favorite_indexes` in favour of four plain lookup indexes) — de-duplication is the app's job |
 | **Multi-recipient invites** | `Invitation` (1 sender) → `InvitationRecipient[]` (per-recipient email/status/role); item invites link a `Permission` per recipient |
 | **Storage quotas** | Quota tracks `used`/`total`/`deleted` as BigInt bytes with status enum; `StoragePlan` defines limits, linked to Drive via a composite `(memberLimit, workspaceLimit, storageLimit)` FK |
-| **Vector search** | `Search` (document-level) + `SearchChunk` (per-passage) each hold a `vector(768)` column indexed for cosine similarity |
-| **Trigram search** | `Item.name` and `Item.tags` indexed with `gin_trgm_ops` (Gin); `Notification.message` indexed with SpGist trigram |
+| **Vector search** | `Search` (document-level) + `SearchChunk` (per-passage) each hold a `vector(768)` column indexed for cosine similarity; `AudioMoment` holds a `vector(512)` one for sound search |
+| **Trigram search** | `Item.name` and `Search.content` indexed with `gin_trgm_ops` (Gin). `Item.tags` has a plain Gin array index, and `Notification.message` a plain SpGist text index: the model's `raw: "gin_trgm_ops"` never reached the database |
 
 ### Data Quality Observations
 
 | Severity | Issue | Detail | Status |
 |----------|-------|--------|--------|
-| **Info** | Heavy optionality on facets | Image (~14 optional), Audio (ID3 tags), Pdf (~17 optional), Markdown (~15 optional), Video — metadata is sparse by nature (EXIF/ID3/PDF/frontmatter info often absent) | By design |
+| **Info** | Heavy optionality on facets | Image (~14 optional), Audio (ID3 tags), Pdf (~17 optional), Markdown (~14 optional), Video — metadata is sparse by nature (EXIF/ID3/PDF/frontmatter info often absent) | By design |
 | **Info** | BigInt for sizes | `size`, `inclusiveSize`, `used`, `total`, `deleted` use BigInt — supports files >2GB correctly | By design |
 | **Info** | `ItemStatus` has no `'active'` | Values are normal / archived / trashed / locked / shared — `'normal'` is the default/active state | By design |
 | **Info** | Multiple facet booleans default `NULL` | Pdf/Audio flags (`isEncrypted`, `hasDrm`, …) are nullable tri-state, not `false` | By design |
@@ -114,28 +122,30 @@ ShareLink ──── Permission[] (link-based access)
 ### Index Analysis
 
 **Well-indexed models:**
-- **Item** — 16 indexes: 2 Gin (`item_name_trgm_idx` on name, `tags_gin_idx` on tags) + 14 btree cursor indexes covering parent-based, workspace, and drive queries (e.g. `parent_cursor`, `parent_status_type_name_cursor`, `drive_parent_created_at`)
+- **Item** — 17 indexes: 2 Gin (`item_name_trgm_idx` on name, `tags_gin_idx` on tags) + 15 btree indexes covering parent-based, workspace, drive and owner queries (e.g. `parent_cursor`, `parent_status_type_name_cursor`, `drive_parent_created_at`, `owner_items`)
 - **Permission** — 6 indexes on temporal (`createdAt`/`updatedAt`), `roles`, and FK columns (`recipientId`/`linkId`/`itemId`)
-- **Notification** — 5 indexes: `createdAt`, `type`, `kind`, `status`, plus SpGist on `message` trigram
+- **Notification** — 5 indexes: `createdAt`, `type`, `kind`, `status`, plus a plain SpGist text index on `message`
 - **Subscription** — 4 `@@index` + unique constraints on Stripe IDs and `(ownerId, storagePlanId)` / `(ownerId, stripeSubscriptionId)`
 - **CollectionMember** — `@@unique([collectionId, itemId])` + indexes on `collectionId`, `itemId`, `createdAt`
 - **InvitationRecipient** — indexes on `invitationId`, `email`, `status`
 - **PinItem** — `@@unique([pinnedById, itemId])` + `[pinnedById, position]`
 - **Favorite** — 4 plain indexes (`[favoritedById, id]`, `[itemId, id]`, `[favoritedById, itemId]`, `createdAt`) and **no** unique constraint
-- **Search / SearchChunk** — `Search_vector_idx` and `SearchChunk_vector_idx` are both HNSW with `vector_cosine_ops` (the chunk index was rebuilt as HNSW in `20260815000000_search_query_indexes`; Prisma can't express it, so the model keeps only the name); plus temporal / `itemId` indexes and `@@unique([itemId, ord])` on chunks
+- **Search / SearchChunk** — `Search_vector_idx` and `SearchChunk_vector_idx` are both HNSW with `vector_cosine_ops` (the chunk index was rebuilt as HNSW in `20260815000000_search_query_indexes`; Prisma can't express it, so the model keeps only the name); plus `search_content_trgm_idx` (trigram Gin on `Search.content`), temporal / `itemId` indexes and `@@unique([itemId, ord])` on chunks
+- **AudioMoment** — `AudioMoment_vector_idx` (HNSW, `vector_cosine_ops`, created by hand in the migration) + `@@unique([itemId, tStart])`
+- **OcrLine** — `@@unique([itemId, pageNum, ord])` + `itemId`; **DerivedArtifact** — `@@unique([itemId, featureId])`; **SensitiveFinding** — `scanId`; **TrashItem** — `[trashId, trashedAt]`
+- **File** — `file_bucket_key` on `[bucket, key]`, plus `@unique` on `itemId`
 
 **Under-indexed models:**
 - **Account** — no indexes beyond PK (queries by `userId` or `providerId` would benefit)
 - **Thumbnail** — only `@@unique([itemId, view, size])`; `itemId` is nullable. Stored thumbnails are located by `bucket` + `stage`; `url` is deprecated
 - **ItemVersion** — no indexes (queries by `itemId` would benefit)
-- **File** — no indexes beyond `@unique` on `itemId`
 - **Pdf / Markdown / Audio / Image / Video** — facet tables, no indexes beyond `@unique` on `itemId`
 
 ### Enum Summary
 
 | Enum | Values | Used By |
 |------|--------|---------|
-| `ItemType` | file, folder, collection | Item.type |
+| `ItemType` | folder, file, collection (declared in this order, which is how Postgres sorts it) | Item.type |
 | `ItemCategory` | video, audio, image, document, spreadsheet, presentation, text, pdf, archive, code, script, binaries, graphic, unknown (14) | Item.category |
 | `ItemStatus` | normal, archived, trashed, locked, shared | Item.status |
 | `WorkspaceMemberRole` | viewer, member, admin, owner | WorkspaceMember.role |
@@ -164,20 +174,20 @@ ShareLink ──── Permission[] (link-based access)
 
 ### Custom PostgreSQL Functions & Triggers
 
-Thirteen PL/pgSQL functions back ten triggers and the upload size log. Most maintain denormalized rollups (size, child count) on parent items and on collections, all server-side so application code never recomputes these values; `notify_notification_change()` bridges `Notification` writes to the live SSE feed via `pg_notify`. Every function is `CREATE OR REPLACE`; the table below lists each at its **current** definition.
+Thirteen functions (PL/pgSQL, except `stashly_quota_status()`, plain SQL) back ten triggers and the upload size log. Most maintain denormalized rollups (size, child count) on parent items and on collections, all server-side so application code never recomputes these values; `notify_notification_change()` bridges `Notification` writes to the live SSE feed via `pg_notify`. Every function is `CREATE OR REPLACE`; the table below lists each at its **current** definition. A database also still holds `update_parent_folder_size_on_update()` from `20250714054805_test`: no trigger calls it and no migration dropped it.
 
 #### Function inventory
 
 | Function | Current migration | Purpose |
 |----------|-------------------|---------|
-| `update_size()` | `20261030160000_upload_size_inline_when_idle` | Maintains `Item.size` / `Item.inclusiveSize` on the **parent** item; logs an uploaded row instead while the database is busy (see *Upload size log*) |
+| `update_size()` | `20261106210000_status_change_rollup` | Maintains `Item.size` / `Item.inclusiveSize` on the **parent** item; logs an uploaded row instead while the database is busy (see *Upload size log*) |
 | `stashly_charge_upload(drive_id, amount)` | `20261106120000_upload_quota_log` | Charges an upload to a drive inside its statement: charges at once while idle, logs in `QuotaDelta` while busy and far from the limit, and charges strictly, one at a time, near it. Answers whether the file may be filed |
 | `stashly_quota_status(used, total)` | `20261106120000_upload_quota_log` | The `QuotaStatus` for a `used` and `total`; mirrors `toQuotaStatus()` |
-| `update_child_count()` | `20261106120000_upload_quota_log` | Maintains `Folder.childCount` / `Folder.inclusiveChildCount` on the **parent** folder |
+| `update_child_count()` | `20261106210000_status_change_rollup` | Maintains `Folder.childCount` / `Folder.inclusiveChildCount` on the **parent** folder |
 | `update_collection_size()` | `20260526000000_user_wipe_trigger_bypass` | Maintains a collection `Item.size` when members are added/removed |
 | `sync_item_size_to_collections()` | `20260526000000_user_wipe_trigger_bypass` | Propagates a member item's size change to every parent collection |
-| `stashly_is_wiping_user(target_user_id TEXT)` | `20260526000000_user_wipe_trigger_bypass` | `STABLE` helper — true when the session is doing a full user wipe (used as a `WHERE` guard inside the three size functions) |
-| `stashly_apply_folder_deltas(ids, active, inclusive, children, inclusive_children)` | `20261106210000_status_change_rollup` | The walk and writes shared by the rollup and the status trigger: per-parent deltas in, each affected folder written once (rows locked in id order, `FOR NO KEY UPDATE`, `Folder` before `Item`) |
+| `stashly_is_wiping_user(target_user_id TEXT)` | `20260526000000_user_wipe_trigger_bypass` | `STABLE` helper — true when the session is doing a full user wipe (used as a `WHERE` guard inside the three size functions and on the `Item` write of `stashly_apply_folder_deltas()`) |
+| `stashly_apply_folder_deltas(ids, active, inclusive, children, inclusive_children)` | `20261112140000_folder_deltas_deepest_first` | The walk and writes shared by the rollup, the status and delete triggers and a copy: per-parent deltas in, each affected folder written once (`FOR NO KEY UPDATE`; `Folder` rows in id order, then `Item` rows deepest first, the cascade's order) |
 | `stashly_status_change()` | `20261106210000_status_change_rollup` | Statement-level trigger function: sums what a status change did per parent (`new_active - old_active`, folders included) and calls `stashly_apply_folder_deltas()` once |
 | `stashly_delete_rollup()` | `20261123170000_delete_rollup` | Statement-level trigger function: sums what a permanent delete took from each **surviving** parent (a row whose parent went in the same delete is dropped with `GROUP BY` + `bool_or`) and calls `stashly_apply_folder_deltas()` once |
 | `apply_item_size_deltas(max_deltas, wait_for_lock)` | `20261106210000_status_change_rollup` | Applies pending `ItemSizeDelta` and `QuotaDelta` rows: each affected folder written once per run, one run at a time database-wide |
@@ -217,7 +227,7 @@ A child contributes to its parent:
 | **INSERT** | Adds the new row's contributions to its parent |
 | **DELETE** | Reached by no trigger since `20261123170000_delete_rollup`: `item_delete_rollup` subtracts a delete's contributions from each surviving parent once. The branch is still in the function |
 | **UPDATE (move)** | Subtracts the old contributions from the old parent, adds the new ones to the new parent |
-| **UPDATE (size, status or `inclusiveSize` change)** | Applies the change in both contributions to the parent. The parent's update fires the trigger again, so the change travels up to the root |
+| **UPDATE (size or `inclusiveSize` change)** | Applies the change in both contributions to the parent. A status change alone returns at once and is left to `item_status_change`. The parent's update fires the trigger again, so the change travels up to the root |
 
 Before `20261002090000_fix_inclusive_size_rollup` the function passed a folder's `size` change up as an `inclusiveSize` change and ignored `inclusiveSize` changes. As a result, an ancestor more than one level above a trashed item lost that item's bytes from its `inclusiveSize` while the item sat in trash, and a moved folder's trashed contents were never counted under its new parent. That migration also recounts every folder once.
 
@@ -248,13 +258,13 @@ Keeps `Folder.childCount` (active items only) and `Folder.inclusiveChildCount` (
 | **INSERT** | +1 `inclusiveChildCount`; +1 `childCount` if status ≠ `trashed`. An uploaded row while the database is busy appends its +1 to `ItemSizeDelta.children` instead, for the rollup |
 | **DELETE** | Reached by no trigger since `20261123170000_delete_rollup`: `item_delete_rollup` takes −1 `inclusiveChildCount` and −1 `childCount` (if status ≠ `trashed`) per deleted row from each surviving parent, once. The branch is still in the function |
 | **UPDATE (move)** | Decrements old parent, increments new parent (both counters) |
-| **UPDATE (trash/restore)** | `inclusiveChildCount` unchanged; `childCount` ±1 based on status transition |
+| **UPDATE (trash/restore)** | Nothing here since `20261106210000_status_change_rollup`: `item_status_change` applies the ±1 to `childCount`; `inclusiveChildCount` doesn't change |
 
-> Note: `update_child_count()` does **not** carry the user-wipe bypass guard — only the three size functions were patched in `20260526000000`.
+> Note: `update_child_count()` does **not** carry the user-wipe bypass guard — only the three size functions were patched in `20260526000000`. `stashly_apply_folder_deltas()` guards its `Item` write but not its `Folder` write.
 
 > **⚠️ `Folder_itemId_fkey` is `DEFERRABLE INITIALLY DEFERRED` and Prisma cannot express that.** The flag lives *only* in `20260826000000_defer_folder_item_fk`. **Reshaping the `Folder.item` relation — renaming the field or model, changing `onDelete`, or running `prisma db push` — makes Prisma `DROP` and re-`ADD` the constraint as an immediate check, silently deleting this fix.** If you touch that relation, re-apply the `ALTER CONSTRAINT` in the same migration.
 >
-> **Why it's deferred:** deleting a set of items containing both a folder and something nested inside it raised `23503` / Prisma `P2003` — *"insert or update on table `Folder` violates foreign key constraint"*. The "insert or update" is this trigger: its DELETE branch runs `UPDATE "Folder" … WHERE "itemId" = OLD."parentId"`, which queues an immediate FK check on the parent's facet row, while `ON DELETE CASCADE` has queued the removal of that same row because the parent `Item` is in the delete set. Row order inside one statement is Postgres's choice, so the check could run first and find the `Item` already gone. Deferring to `COMMIT` lets the cascade land first; a check on a row that no longer exists is skipped. The constraint is not weakened — a real orphan still fails, at `COMMIT` instead of at the statement. Same family as the `27000` user-wipe problem below: rollup triggers writing to rows the same outer command is deleting. Revert with `down.sql` in that migration's directory. Since `20261123170000_delete_rollup` that DELETE branch is reached by no trigger; the constraint is still deferred.
+> **Why it's deferred:** deleting a set of items containing both a folder and something nested inside it raised `23503` / Prisma `P2003` — *"insert or update on table `Folder` violates foreign key constraint"*. The "insert or update" was this trigger: its DELETE branch ran `UPDATE "Folder" … WHERE "itemId" = OLD."parentId"`, which queues an immediate FK check on the parent's facet row, while `ON DELETE CASCADE` has queued the removal of that same row because the parent `Item` is in the delete set. Row order inside one statement is Postgres's choice, so the check could run first and find the `Item` already gone. Deferring to `COMMIT` lets the cascade land first; a check on a row that no longer exists is skipped. The constraint is not weakened — a real orphan still fails, at `COMMIT` instead of at the statement. Same family as the `27000` user-wipe problem below: rollup triggers writing to rows the same outer command is deleting. Revert with `down.sql` in that migration's directory. Since `20261123170000_delete_rollup` that DELETE branch is reached by no trigger; the constraint is still deferred.
 
 #### `update_collection_size()` — Collection membership size sync
 
@@ -280,14 +290,14 @@ Both cross-row UPDATEs are guarded by `AND NOT stashly_is_wiping_user(c."ownerId
 
 #### User-wipe bypass (`stashly_is_wiping_user`)
 
-`emptyUserBucket()` deletes an entire user's `Item` tree in a single statement. The size/collection triggers then try to UPDATE parent/collection rows that the same outer command is also DELETEing, raising Postgres error **27000** ("tuple to be updated was already modified…"). The bypass is a session-flag escape hatch: when the caller sets both
+`emptyUserBucket()` deletes all of a user's `Item` rows except the root folder in a single statement. A row trigger that then tries to UPDATE parent/collection rows that the same outer command is also DELETEing raises Postgres error **27000** ("tuple to be updated was already modified…"). When the bypass was added, the per-row size triggers did this; since `20261123170000_delete_rollup` the row trigger left on a delete is `item_delete_collection_sync_trigger`. The bypass is a session-flag escape hatch: when the caller sets both
 
 ```sql
 SET stashly.delete_all_data_for_user          = '<userId>';
 SET stashly.delete_all_data_for_user_consent  = '<non-empty, e.g. consent timestamp>';
 ```
 
-the guarded UPDATEs skip any row owned by that user. Rows owned by **other** users (e.g. another user's collection containing a wipe-user's item) are still maintained correctly. Both flags are required — the consent flag is a safety belt against a stale/accidental `delete_all_data_for_user`.
+(`emptyUserBucket()` sets them with `set_config(…, true)`, so they end with its transaction), the guarded UPDATEs skip any row owned by that user, and it zeroes the root's own totals itself. Rows owned by **other** users (e.g. another user's collection containing a wipe-user's item) are still maintained correctly. Both flags are required — the consent flag is a safety belt against a stale/accidental `delete_all_data_for_user`.
 
 #### `notify_notification_change()` — Notification → live SSE feed
 
@@ -299,7 +309,7 @@ The only trigger that isn't a rollup. On every `Notification` write it builds a 
 | **UPDATE** | `{ op: 'updated', userId, notification: row_to_json(NEW) }` |
 | **DELETE** | `{ op: 'deleted', userId, id }` |
 
-Firing at the DB level means *every* writer pushes live — `createNotification()`, the seed script's `createMany`, raw SQL, and other server instances alike. `pg_notify` payloads are capped at 8000 bytes; notification messages are short enough that a serialized row stays well under it.
+Firing at the DB level means *every* writer pushes live — `createNotification()`, raw SQL, and other server instances alike. `pg_notify` payloads are capped at 8000 bytes; notification messages are short enough that a serialized row stays well under it.
 
 #### Version History
 
@@ -319,6 +329,7 @@ Firing at the DB level means *every* writer pushes live — `createNotification(
 | `20261030160000_upload_size_inline_when_idle` | `update_size()` cascades an upload at once while the database is idle and logs it while busy (deltas pending checked first, then the rollup lock tried); `log_upload_size()` and `item_size_log_upload` dropped |
 | `20261106120000_upload_quota_log` | `QuotaDelta`, `stashly_charge_upload()` and `stashly_quota_status()`: an upload is charged to the folder's drive inside its own statement, logged while busy and far from the limit; `update_child_count()` and `apply_item_size_deltas()` take the child count and quota through the same log |
 | `20261106210000_status_change_rollup` | `update_size()` / `update_child_count()` leave a pure status change to the statement-level `item_status_change` trigger, which writes each folder once; `stashly_apply_folder_deltas()` is shared with `apply_item_size_deltas()` (tech-debt item 51) |
+| `20261112140000_folder_deltas_deepest_first` | `stashly_apply_folder_deltas()` locks the `Item` rows deepest first instead of in id order, so a trash and a copy on one chain can't deadlock (tech-debt item 93) |
 | `20261123170000_delete_rollup` | **Current** — `stashly_delete_rollup()` + the statement-level `item_delete_rollup` trigger replace `item_size_decrement` and `item_child_count_delete`: a permanent delete writes each surviving folder once through `stashly_apply_folder_deltas()`. The DELETE branches of `update_size()` / `update_child_count()` stay, reached by no trigger |
 
 ### Recommended Explorations

@@ -31,8 +31,8 @@ than guessing.
 
 ### 1. Establish the pattern
 
-Locate the stage directory (conventionally `src/components/stages/`) and list its
-contents. Read the reference stage in full, plus one other stage, so the shared
+The stages are `app/components/views/item-page/*-stage.tsx` (audio, image,
+markdown, pdf, text, video). Read the reference stage in full, plus one other stage, so the shared
 contract is inferred from more than a single example.
 
 Record the following before proceeding:
@@ -47,8 +47,10 @@ Record the following before proceeding:
 
 ### 2. Locate the registration point
 
-Find the stage resolver — the map or switch that associates a file type with its
-stage component. Note its exact shape and key format. Do not modify it yet.
+The stage resolver is in `app/routes/stash/file.tsx`: `detectMediaKind` turns an
+item into a `MediaKind`, and the switch in `Stage` renders the component for that
+kind. A new kind is one entry in each (the `MediaKind` type, `detectMediaKind`,
+the switch). Note their exact shape. Do not modify them yet.
 
 ### 3. Implement the stage
 
@@ -77,6 +79,9 @@ Run the project's type check and report the result verbatim:
 ```
 pnpm typecheck
 ```
+
+It has known errors that predate your change (`.claude/tsc-baseline.json`).
+`node .claude/hooks/check-staged-types.mjs --all` fails only on new ones.
 
 If the project also exposes a lint or test script covering this area, run it. Do
 not modify unrelated files to make an unrelated pre-existing failure disappear;

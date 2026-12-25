@@ -6,15 +6,17 @@
 
 **At the audit (24 Sep):** Stashly already had good habits: subsystem docs and skills, bugs root-caused in TASKS.md, and a type baseline. Most of the debt sat around the code rather than in it. Nothing ran automatically (no CI, lint or error tracking), the deploy path didn't build, and thumbnails of private files were publicly readable.
 
-**Now (13 Dec):** the safety net is in place, and what's open waits on the owner.
-- **CI:** every push to `main` applies the migrations to a real Postgres and runs the typecheck, ESLint, every unit test with none excluded (1479 in 120 files), and the build. Green on `6c79562` (22 Nov). A second job runs the 11 Playwright specs (97 tests) against the dev server, a throwaway Postgres and real Tigris storage (item 20). It also migrates and boots the production image against that database, and checks that it answers `/api/health` 200 with a database and 503 without one. The type baseline is down from 249 errors to 10, and CI won't let it loosen.
+**Now (25 Dec):** the safety net is in place, and what's open waits on the owner.
+- **CI:** every push to `main` applies the migrations to a real Postgres and runs the typecheck, ESLint, every unit test with none excluded (1479 in 120 files on 22 Nov, green on `6c79562`), and the build. A second job runs the Playwright specs (11 with 97 tests on 22 Nov, 25 spec files on 25 Dec) against the production build, a throwaway Postgres and real Tigris storage (item 20). A third job migrates and boots the production image against a Postgres of its own, and checks that it answers `/api/health` 200 with a database and 503 without one. The type baseline is down from 249 errors to 10, and CI won't let it loosen.
 - **Linter:** ESLint with `typescript-eslint` since 12 Nov, `as any` banned everywhere (item 12, resolved). `react-hooks`, `jsx-a11y` and `prettier --check` each need the owner's OK on a package.
-- **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` is still to happen (item 2).
+- **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` of the main app is still unconfirmed (item 2). Pull requests deploy to a separate preview app since 25 Dec (`fly.preview.toml`).
 - **Thumbnails:** reads are signed and uploads are private.
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
-- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109 on the owner's word; items 10, 13 and 16 open and unblocked.
+- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109 on the owner's word; items 10, 13, 16 and 112 open and unblocked.
 
-**Status at 13 Dec 2026 (latest, items 104, 110, 111):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 from the audit and unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Each of the five select-all phase 1 fixes now has its own item: 105–107 from 8 Dec, and 110 (rename checked no permission, `62e5c6a`) and 111 (a refused move or rename answered 200, `85417f5`, `60efb6f`), both resolved 23 Nov. Item 104 and items 105–109 were both added on 8 Dec and covered the same ground, so 104 is closed as split into 105–111.
+**Status at 25 Dec 2026 (latest: item 112, and the items checked against the code, except 109):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 6 new and open: 13 and 112 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Item 112 was added 19 Dec to the details only; it now has its rows in both tables, still unscored.
+
+**Status at 13 Dec 2026 (items 104, 110, 111):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 from the audit and unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Each of the five select-all phase 1 fixes now has its own item: 105–107 from 8 Dec, and 110 (rename checked no permission, `62e5c6a`) and 111 (a refused move or rename answered 200, `85417f5`, `60efb6f`), both resolved 23 Nov. Item 104 and items 105–109 were both added on 8 Dec and covered the same ground, so 104 is closed as split into 105–111.
 
 **Status at 8 Dec 2026 (items 103–109):** 95 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 open from the audit (13) · 5 new and open: 19 and 57 deferred by the owner, 104 and 108 waiting on a design proposal, 109 waiting on the owner's word. Item 103 closed 3 Dec: no measured replacement beat PaddleOCR with the 0.89 Tesseract fallback. Items 105–109 come from select-all (TASKS.md "Select-all, phase 3 onward"): its phase 1 on 23 Nov fixed three bugs the register missed, all measured on the throwaway database `stashly_p51` with 20,000 files: a permanent delete rewrote each folder once per deleted row, 45–57 s → 10.9 s (105, `4aad7c4`); trash wrote its Trash entries through the client, a first trash 6.9–8.6 → 4.4–4.5 s (106, `1dff641`); and more than 21,845 ids overflowed Postgres's parameter limit, so a 25,000-id restore or delete failed (107, `9a0f34f`). Phase 2 was reverted (`d85856d`); what comes next is item 108, and the throwaway database is item 109.
 
@@ -34,7 +36,7 @@
 
 **Re-audit (8 Oct):** 109 commits since the audit. Item 14 is now resolved: `935a923` deleted the legacy thumbnail hooks (1,389 lines). Item 10 has its first fix: the Filter toggles are no longer nested inside the trigger (`eaf71e4`). The re-scan also found **7 new items (18–24)**. The most urgent is item 18: `/api/quota` lets any signed-in user set their own storage limit. Item 19 is next: the Stripe webhook acknowledges every event and saves nothing.
 
-**111 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov; 1 added 2 Dec: 103 from the owner; 6 added 8 Dec: 104 from TASKS.md and the select-all phase 1 evidence, 105–109 from select-all phase 1 and TASKS.md; 2 added 13 Dec: 110 and 111, the last two select-all phase 1 fixes) · categories: Code 69, Architecture 28, Infrastructure 5, Test 6, Documentation 2, Dependency 1
+**112 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov; 1 added 2 Dec: 103 from the owner; 6 added 8 Dec: 104 from TASKS.md and the select-all phase 1 evidence, 105–109 from select-all phase 1 and TASKS.md; 2 added 13 Dec: 110 and 111, the last two select-all phase 1 fixes; 1 added 19 Dec: 112 from the AI follow-ups) · categories: Code 70, Architecture 28, Infrastructure 5, Test 6, Documentation 2, Dependency 1
 
 **Status at 12 Nov 2026 (item 68):** 79 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 2 declined (15, 44) · 2 open from the audit (12, 13) · 6 new and open (19, 46, 57, 59, 84, 93; 19, 46 and 57 deferred by the owner). Item 68 resolved (`b2d3375`): a copy runs in 26 statements whatever its size, and the destination's ancestors are written once, in id order. 1,000 files 5.09 s → 0.35 s, 5,000 files 37.5 s → 1.8 s; the largest copy inside the 5 s timeout went from about 950 files to about 10,000.
 
@@ -152,7 +154,7 @@
 
 ### What's left, in priority order
 
-*Updated 13 Dec (items 31–44 added 25 Oct, 45–57 on 30–31 Oct, 58–63 on 31 Oct–1 Nov, 64–77 on 1–8 Nov, 78–81 on 9 Nov, 82–93 on 12 Nov, 94–102 on 22 Nov, 103 on 2 Dec, 104–109 on 8 Dec, 110–111 on 13 Dec). Listed in the order items were added; new items are marked **new**.*
+*Updated 25 Dec (items 31–44 added 25 Oct, 45–57 on 30–31 Oct, 58–63 on 31 Oct–1 Nov, 64–77 on 1–8 Nov, 78–81 on 9 Nov, 82–93 on 12 Nov, 94–102 on 22 Nov, 103 on 2 Dec, 104–109 on 8 Dec, 110–111 on 13 Dec, 112 on 19 Dec). Listed in the order items were added; new items are marked **new**.*
 
 | # | Item | Score | What remains | Blocked on |
 |---|------|-------|--------------|------------|
@@ -168,7 +170,7 @@
 | 28 | ~~Form and search decoders mangle typed text~~ | 25 | Resolved 2026-10-23: values decoded once, typed text kept as text, bad input is a 400 | — |
 | 19 | **new** Stripe webhook is a stub | 24 | All four event handlers. Deferred 2026-11-01: private development, no public service yet | Deferred by the owner until paid plans go live |
 | 20 | ~~Playwright specs don't run in CI~~ | 24 | Resolved 2026-11-01 (`85f85b9`, `461f7e8`): an `e2e` job runs all 8 specs on every push against a throwaway Postgres and real Tigris (65 passed, 4–6 min); teardown deletes the E2E bucket; the navigation flake fixed | — |
-| 10 | Accessibility and responsive UI | 21 | Keyboard on cards and rows, phone navigation and the seek bar done 1 Nov; icon buttons named and the header made responsive 12 Nov (`3c34084`, `ee6d1d8`..`842682d`). Left: the item panel covering the file | — |
+| 10 | Accessibility and responsive UI | 21 | Keyboard on cards and rows, phone navigation and the seek bar done 1 Nov; icon buttons named and the header made responsive 12 Nov (`3c34084`, `ee6d1d8`..`842682d`). Left: a browser check that the item panel no longer covers the file (docked from 768px in the code, 25 Dec) | — |
 | 22 | ~~Open decisions in upload and onboarding~~ | 20 | Resolved 2026-11-01 (`7e2e9c1`, `36eff9f`): a failed onboarding runs again on the next session read, every step reusing what the failed run made (red 4 of 18 → green 20 of 20); workspace uploads moved to item 17 | — |
 | 30 | ~~Signed cookies fall back to the secret `'secret'`~~ | 20 | Resolved 2026-10-26 (`074c06e`): production refuses to boot without `SESSION_SECRET`; set the Fly secret before the next deploy | — |
 | 33 | ~~Cancelled uploads leave parts in S3~~ | 20 | Resolved 2026-10-25 (`8a79e89`, `e4aeb0e`): cancel, retry exhaustion and a failed complete all abort the multipart upload | — |
@@ -182,7 +184,7 @@
 | 36 | ~~Folder path resolved again for every file~~ | 15 | Resolved 2026-10-26: tree resolved once per batch, each file row one statement; 639-file upload 11,600 → 1,284 statements, 1,824 → 1 locks, measured | — |
 | 37 | ~~The `.ts` sniff's result is thrown away~~ | 15 | Resolved 2026-11-01: the S3 read dropped; the client's sniff before upload stays | — |
 | 38 | ~~Which upload concurrency limit applies is unknown~~ | 15 | Resolved 2026-10-26 (`78a63f3`): 100, measured; the code now says 100 too | — |
-| 16 | Overlapping UI primitives | 12 | 5 `@radix-ui/*` importers, 3 global stylesheets | — |
+| 16 | Overlapping UI primitives | 12 | 5 `@radix-ui/*` importers; one global stylesheet left (25 Dec) | — |
 | 17 | Unfinished migrations | 12 | Workspace stubs, unregistered `workspaces/create.tsx`, duplicate flat/nested API routes; which workspace and owner an upload into a workspace folder gets (from item 22) | Deferred to after personal-first (TASKS.md, 4 Oct) |
 | 39 | ~~One presign request per part~~ | 12 | Resolved 2026-10-26 (`3ddbf90`): part URLs signed 100 at a time, the first 100 in the create answer; 100 MB upload 30 → 10 requests to our server, measured | — |
 | 40 | ~~Media-metadata writes do extra work~~ | 10 | Resolved 2026-10-26 (`51ca00d`): a file with nothing to save sends no POST; one upsert per facet; 2 → 1 statements per save, 7 of 8 racing first saves refused → 0, measured | — |
@@ -199,7 +201,7 @@
 | 51 | ~~One held row lock stalls the size rollup for every user~~ | 12 | Resolved 2026-11-07 (`d3a241f`): trash and restore write each folder once and restore can't go quadratic; restore of 20,000 files 122 → about 3 s, trash of 50,000 failed → 6.6–6.9 s, rollup timeouts 395–850 → 0, measured | — |
 | 52 | ~~The main thread is saturated for the whole upload~~ | 24 | Resolved 2026-10-31 (`ec4b521`, `999b5a1`): no layout animation, only visible upload rows mounted, no per-file watchers; 650-file upload 698 → 90 s, main-thread blocking 70% → 0%, measured | — |
 | 53 | ~~An upload's metadata waits behind its embeddings and is lost on reload~~ | 24 | Resolved 2026-10-31: metadata split from embeddings and OCR (all 655 saves by 256 s instead of 273 by 399 s), and the trailing lag was Chrome's six HTTP/1.1 sockets, not the server; upload calls at `priority: 'low'` took saves landed by the last row from 49 to 630 of 660 | — |
-| 54 | ~~OCR is slow, and its models haven't been re-surveyed~~ | 15 | Resolved 2026-10-31: PaddleOCR PP-OCRv6 (31 MB, in a worker) by default, GLM-OCR only for pages below 0.89 confidence; 12-page scan about 28 min → 12.4 s, measured | — |
+| 54 | ~~OCR is slow, and its models haven't been re-surveyed~~ | 15 | Resolved 2026-10-31: PaddleOCR PP-OCRv6 (31 MB, in a worker) by default, GLM-OCR only for pages below 0.89 confidence (Tesseract since 2 Dec, item 103); 12-page scan about 28 min → 12.4 s, measured | — |
 | 55 | ~~A `/stash` reload reads millions of rows~~ | 28 | Resolved 2026-10-31 (`92e06a7`, `c3e0833`, `158b98b`): feed and favorites filter before they join, `Item(ownerId)` index; one reload 3,353,317 → 134,249 rows, 905 → 408 ms, measured | — |
 | 56 | ~~Test cleanup deadlocks with a parallel size rollup~~ | 20 | Resolved 2026-10-31 (`ed9349b`): the wipe drops the user's pending size deltas first, under the rollup lock; full runs failing 3 of 8 → 0 of 12, measured | — |
 | 57 | **new** A large user's activity feed sorts its whole history | 8 | 16.7 ms and 46,207 rows for 8,798 activities; owner, workspace and time copied onto `Activity`, indexed for both the personal and the workspace feed, would read only `limit` rows (schema change, owner's approval). Deferred 2026-11-01: the largest feed in the dev database now is 1,355 activities at 13.4 ms, measured | Deferred by the owner until a feed grows |
@@ -257,6 +259,7 @@
 | 109 | **new** The throwaway database `stashly_p51` is still on the dev server | 10 | Drop it | The owner's word (a DB mutation) |
 | 110 | ~~Rename checked no permission~~ | 30 | Resolved 2026-11-23 (`62e5c6a`): rename asserts write on the item first; no access or read only answers 403 | — |
 | 111 | ~~A refused move or rename answered 200~~ | 15 | Resolved 2026-11-23 (`85417f5`, `60efb6f`): refusals answer their real 4xx status | — |
+| 112 | **new** A move from several folders records one origin for every item | — | Record the origin per item in `moveItems` | — |
 
 Items marked *TASKS.md* are already root-caused in your backlog; this register scores them alongside new findings so they can be sequenced together.
 
@@ -375,6 +378,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 109 | The throwaway database `stashly_p51` is still on the dev server | Infrastructure | 1 | 1 | 1 | **10** (Low) | 5 min | New 24 Nov |
 | 110 | ~~Rename checked no permission~~ | Code | 3 | 3 | 1 | **30** (High) | 1 h | Resolved 23 Nov |
 | 111 | ~~A refused move or rename answered 200~~ | Code | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 23 Nov |
+| 112 | A move from several folders records one origin for every item | Code | — | — | — | Not scored | — | New 19 Dec |
 
 ## Details
 
@@ -422,6 +426,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
   - **Not verified:** a real `fly deploy`, and whether the release command works against prod.
   - **Not done:** pinning Node with `engines` and pnpm with `packageManager` in `package.json`.
 - **Status 2026-10-10: database side prepared** (`1419e08`, `b237941`). The stock `flyio/postgres-flex` image has no pgvector, so the migrations' `CREATE EXTENSION vector` would fail on a fresh cluster. `deploy/postgres/Dockerfile` installs `postgresql-<major>-pgvector`, taking the major from `PG_FLEX_TAG`, and `deploy/postgres/README.md` swaps the image in with `fly machine update`. The second commit fixed steps that failed when run against the real cluster, so a Fly Postgres cluster exists. **Still unconfirmed (25 Oct):** git records no app `fly deploy` and no run of the release migration against it. `engines` and `packageManager` are still not set.
+- **Re-checked 2026-12-25:** `fly.toml` still runs the migrations as its release command and now deploys blue-green (`96d8046`). `engines` and `packageManager` are still not set. A preview app for pull requests has its own config and workflow (`fly.preview.toml`, `.github/workflows/preview.yml`); an app `fly deploy` of `fly.toml` is still not recorded in git.
 
 ### 3. Two known 500s on ordinary requests
 
@@ -610,6 +615,10 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
   - **After**, measured: 0px overlap and nothing off screen at header widths 1212, 1024, 932, 832, 744, 644 and 375px. `scrollWidth` equals the viewport at 375 (7 controls, all visible), 700, 768, 900, 1000 and 1280px. Checked by eye in Chrome in light and dark: compact, narrow and phone layouts, the Flags row, and the nested Filter panel inside "View options".
   - **Not the header:** stash home's search hero (`home-search-hero.tsx`, a `nowrap` truncate span inside Radix ScrollArea's `display: table`) gives that page a ~643px minimum width. With the sidebar expanded and a content area narrower than that (a viewport under ~900px), the page grows past the window by up to 11px and pushes the header's last control off screen. Not fixed here.
   - **Left:** the item panel covering the file.
+- **Re-checked 2026-12-25, from the code, not in a browser:**
+  - **The search hero is fixed:** its text span is `w-0 min-w-0 flex-1`, so the line no longer sets the page's minimum width.
+  - **Item panel:** from 768px it is docked: `file.tsx` lays the page out as `minmax(0,1fr) auto`, and the sidebar's gap takes the panel's width in the second column. Below that it is a sheet, which since 24 Dec (`ba36639`) starts closed and opens only when asked.
+  - **Left:** see both in a browser, then close the item.
 
 ### 11. Generated and personal files in git
 
@@ -664,6 +673,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
   - **Mutation check:** dropping the Image facet copy and copying a folder's size instead of starting at 0 failed 4 copy tests; dropping move's per-item write check and its "already there" check failed 2 move tests.
   - **Found:** item 84. Also noted, not a defect claim: a grant covers its own item only (`hasItemPermission`), so write on a folder doesn't let a collaborator read or copy a file inside it.
   - **Still missing:** the rest of `quota-actions`, routes and components.
+- **Re-checked 2026-12-25: open.** 189 unit test files, 8 of them for API routes. `quota-actions` still has no test file of its own, and components can't be rendered in a test (Vitest runs in `node` and collects `.test.ts` only).
 
 ### 14. Two thumbnail orchestrators
 
@@ -699,6 +709,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
   - **Done:** `lucide-react`, `@remixicon/react` and `@formkit/auto-animate` are removed, with their icons moved to `icons.tsx` and 0 imports left. 31 files import the `radix-ui` umbrella.
   - **Left:** 5 files still import `@radix-ui/*`: `item-card.tsx` and four under `components/ui/`. There are still three global stylesheets (`global.css`, `globals.css` and `theme.css`), and `framer-motion` is imported in 15 files.
   - **Re-checked 2026-10-25:** still 5 `@radix-ui/*` importers and the same three stylesheets.
+  - **Re-checked 2026-12-25:** one global stylesheet is left, `app/styles/globals.css`. The same 5 files import `@radix-ui/*` (all `react-slot`), and `framer-motion` is imported in 11.
 
 ### 17. Unfinished migrations left in place
 
@@ -714,6 +725,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
   - **Still open:** the seven workspace stubs, the unregistered `workspaces/create.tsx` (also one of the 11 baseline type errors), and five resources registered under both the flat and the nested item API routes.
 - **Status 2026-10-08: unchanged, now deferred.** The 4 Oct TASKS.md triage moved the workspace repointing to *Someday* ("workspace-only, so it waits per personal-first"). The stubs and `create.tsx` are still there, and `create.tsx` is still unregistered.
 - **Status 2026-11-01: one more decision moved here from item 22.** `createUploadedItem` never sets `workspaceId`, so a file uploaded into a workspace folder is the uploader's personal item (checked on `main`: its `INSERT` has no `workspaceId` column). The owner deferred deciding what it should be (inherit the folder's workspace, its owner, or both) until workspaces are built.
+- **Re-checked 2026-12-25: unchanged.** The workspace stubs, the unregistered `create.tsx`, the five resources registered twice and the missing `workspaceId` in `insertUploadedItem` are all still there.
 
 ### 18. `/api/quota` lets a signed-in user change their own quota
 
@@ -744,6 +756,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 - **Fix:** implement the four handlers against the `Subscription` model, keyed by `stripeSubscriptionId` and safe to run twice (Stripe redelivers). Call `updateTotalQuota` from here on a plan change, server-side, which is the legitimate caller item 18 should keep. Test with the Stripe CLI (`stripe trigger`). Correct `project-overview.md`.
 - **Why it matters:** a renewal, cancellation or failed payment in Stripe never reaches the database. Users keep paid storage after cancelling, or never get it after paying.
 - **Status 2026-11-01: open, deferred by the owner.** Stashly is in private development and the service isn't public, so no real payment reaches the webhook yet. Do it before paid plans go live.
+- **Re-checked 2026-12-25: open.** The webhook now sends a `subscription_started` event, and still saves nothing.
 
 ### 20. The Playwright specs don't run in CI
 
@@ -1323,6 +1336,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
   - **Hebrew.** PP-OCR has no Hebrew recognizer. A page whose `pageConfidence` is below 0.89 is re-read by GLM-OCR: 27 real English pages scored 0.92–0.997; synthetic Hebrew 0.649 and 0, Hebrew mixed with Latin 0.868. Empty, picture-shaped regions are left out: counting them sent an English cover (0.848) to GLM.
   - **GPU resets.** GLM-OCR hung this NVIDIA Turing twice (`DXGI_ERROR_DEVICE_HUNG`). Every cached model now drops itself on a lost device (`isDeviceLostError`), and the PaddleOCR worker restarts after any error. Before that, one reset failed every later OCR page and embedding in the tab.
   - **Left open:** the 0.89 threshold has not met a real Hebrew scan; a page that does fall back can still reset the GPU; the recognizer copies 120–370 MB a page back from the GPU, which an argmax inside the model would remove (needs our own converted model); the server build carries two unused 26 MB copies of the ONNX Runtime WASM.
+- **Changed 2026-12-02:** Tesseract (Hebrew and English, on the CPU) replaced GLM-OCR as the engine for pages below 0.89, so a page that falls back can no longer reset the GPU (`app/workers/tesseract-ocr.ai.ts`; item 103).
 
 ### 55. A `/stash` reload reads millions of rows
 
@@ -1356,6 +1370,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Fix:** copy `ownerId`, `workspaceId`, `observedAt` and the time id (the feed's tiebreak) onto `Activity`, and keep them in step on every activity write and on an item's change of owner or workspace. One index per feed scope: `(ownerId, workspaceId, observedAt DESC)` for the personal feed (`workspaceId IS NULL`) and a workspace member's own items, and `(workspaceId, observedAt DESC)` for a workspace admin or owner, whose scope (`activityScopeFor`) has no owner. With both, every feed reads only `limit` rows; with an owner-only index the workspace admin's feed would still sort the whole workspace's history.
 - **Status 2026-10-31: open.** Needs the owner's approval for the schema change; small users already read 5–29 rows.
 - **Status 2026-11-01: open, deferred by the owner.** Re-measured on the dev database (the feed's `newest` query, 7 runs, median): 1,548 activities in all, none on a workspace item; the largest feed is 1,355 activities at 13.4 ms and 1,189 buffers, the next (155) at 1.5 ms. The 8,798-activity user behind the evidence is no longer in this database, and the workspace-admin index has nothing to measure. The payoff doesn't cover a schema change, a backfill and copies kept in step; revisit when a real feed grows past this.
+- **Re-checked 2026-12-25: open.** `observedAt` is still only on `ActivityTime`.
 
 ### 58. An upload is charged the size the client claims
 
@@ -1831,6 +1846,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Evidence:** phase 1 (23 Nov) made the server paths safe at select-all sizes (items 105–107). Phase 2, a server-side selection layer (`selection-actions.ts`, selection schemas, `count_selection`; `61429e2`), was reverted the same day (`d85856d`) as over-built: it wrapped code the folder, All files and Trash loaders already wrote inline, behind a scope object, and `resolveSelection` and `count_selection` had no production caller. The fixes in their own commits stayed: items 105–107, 110 and 111.
 - **Fix:** a simple design with no scope layer and no wrappers over existing loader or action code, proposed to the owner before any code. Open questions for the proposal: the caps (10,000 / 200), add-to-collection for a select-all, the chevron icon.
 - **Status 2026-12-08: open**, waiting on that proposal. TASKS.md names a handoff, `handoff-stashly-select-all.md` (untracked); it isn't at the repo root or in `docs/` on 8 Dec.
+- **Re-checked 2026-12-25: open.** No `selection-actions.ts` in the code, and TASKS.md still lists the proposal.
 
 ### 109. The throwaway database `stashly_p51` is still on the dev server
 
@@ -1862,6 +1878,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 
 - **Evidence:** `moveItems` (`app/.server/item-actions.ts:452`) sets `sourceId = currentParentId || items[0]?.parentId`, then names that one folder as the origin (`fromParentId`, `fromParentName`) in the activity it writes and in the `from_folder_id` event, for every id in the move. When the items come from more than one folder (a search result, a selection across a collection), the folder the caller sent, or the first item's folder, is recorded for all of them. Anything built on the recorded origin is wrong for the rest, for example the Librarian's undo record (`docs/local-ai-features.md`). Read from the code only; not reproduced against the dev database.
 - **Fix:** read each item's own `parentId` in the transaction before the update (the items are already loaded there) and record the origin per item, or one activity per source folder.
+- **Status 2026-12-25: open.** `moveItems` still records one origin for the whole move.
 
 ## Changes since the audit
 
@@ -2038,11 +2055,11 @@ Build the safety net: CI, a deploy that works, error tracking and a linter. Ever
 
 - ~~No CI: nothing runs typecheck, tests or build automatically (0.5–1 day)~~: resolved 2026-09-30
 - ~~Deploy path is broken and runs an end-of-life Node (1–2 days)~~: resolved in code 2026-09-30
-- No error tracking or structured logging (1 day)
-- No linter (1 day + fixes)
+- ~~No error tracking or structured logging (1 day)~~: resolved 2026-10-31
+- ~~No linter (1 day + fixes)~~: resolved 2026-11-12
 - ~~The type baseline is stale, and escape hatches are growing (1–2 days)~~: resolved 2026-10-01
 
-*Status 2026-10-01:* CI, the deploy path and the type baseline are done, though the first `fly deploy` is still to confirm. Error tracking and the linter aren't started.
+*Status 2026-10-01:* CI, the deploy path and the type baseline are done, though the first `fly deploy` is still to confirm. Error tracking and the linter aren't started. *Status 2026-12-25:* both are done; only the first `fly deploy` is still to confirm.
 
 ### Phase 2 · this month
 
@@ -2076,10 +2093,10 @@ Pay down on each touch: add tests for any loader or action you change, and fix a
 New items from the 8 Oct re-scan, in the order to do them:
 
 1. ~~**`/api/quota` trusts the client (item 18, 0.5–1.5 days).**~~ **Done 8 Oct** (`2fc9d4d`, e2e in `9081555`). Still open within it: the charged size comes from the client form, not from S3.
-2. **Playwright in CI (item 20, 0.5–1 day).** This puts the upload and thumbnail flows under the safety net that Phase 1 built. Now the next item: the upload spec checks quota from the browser, and the job must run with one worker or a user per worker.
+2. ~~**Playwright in CI (item 20, 0.5–1 day).**~~ **Done 1 Nov** (`85f85b9`, `461f7e8`). This puts the upload and thumbnail flows under the safety net that Phase 1 built. Now the next item: the upload spec checks quota from the browser, and the job must run with one worker or a user per worker.
 3. **Stripe webhook (item 19, 1–2 days).** Needed before anyone pays. It's also the right server-side home for `updateTotalQuota`.
 4. ~~**Prisma out of routes (item 23, 0.5–1 day).**~~ **Done 8 Oct for every personal route**; `workspace.tsx` deferred. A test stands in for the linter rule. It turned up items 25 (fixed) and 26.
-5. **The three open decisions (item 22).** These are decisions rather than code. Item 18's server-side charge settles one of them.
+5. ~~**The three open decisions (item 22).**~~ **Done 1 Nov** (`7e2e9c1`, `36eff9f`); the workspace one moved to item 17. These are decisions rather than code. Item 18's server-side charge settles one of them.
 6. ~~**Embedding backfill in a worker, one tab (item 21, 1–2 days)**~~ **done 9 Oct, measured: 1,279 → 0 ms of main-thread blocking** and ~~**cold first load (item 24, 1–3 days)**~~ **done 9 Oct: first page 4–15 s → ~1 s, by bundling the server dependencies.**
 7. ~~**`hasItemPermission` and revoked grants (item 26, 0.5 day).**~~ **Done 8 Oct**: confirmed, then every access check filtered to live grants.
 8. ~~**Favorites access and the text decoders (items 27, 28).**~~ **Found and done 23 Oct** in the post-pull E2E pass. Item 20 is still next: the suite is now green locally on one worker, so the CI job is the only step left, plus deciding how the E2E bucket should outlive a run.
@@ -2091,9 +2108,9 @@ New items from the 8 Oct re-scan, in the order to do them:
 *items 31–44, from the upload call audit; the first step is under a day*
 
 1. **Now:** ~~merge PR #26 (item 31)~~ done 25 Oct (`059d0aa`); ~~add the ownership checks to the three search-index writes (item 32)~~ done 25 Oct (`41f2efe`); ~~stop retrying 4xx answers (item 34)~~ done 25 Oct (`8ac03d9`). Two security gaps and a slow failure, each a small diff with a test.
-2. **On the next upload task (about 1.5 days):** ~~abort cancelled and failed multipart uploads (33~~ done 25 Oct, `8a79e89`; Tigris offers no lifecycle rule to fall back on); settle the `.ts` sniff (37), ~~the metadata writes (40)~~ done 26 Oct (`51ca00d`) and ~~the dead branches (41)~~ done 26 Oct (`12e3f74`); ~~measure the concurrency limit and correct the skill (38)~~ done 26 Oct (`78a63f3`).
+2. **On the next upload task (about 1.5 days):** ~~abort cancelled and failed multipart uploads (33~~ done 25 Oct, `8a79e89`; Tigris offers no lifecycle rule to fall back on); ~~settle the `.ts` sniff (37)~~ done 1 Nov, ~~the metadata writes (40)~~ done 26 Oct (`51ca00d`) and ~~the dead branches (41)~~ done 26 Oct (`12e3f74`); ~~measure the concurrency limit and correct the skill (38)~~ done 26 Oct (`78a63f3`).
 3. **A measured performance pass (3–5 days):** ~~the session cookie cache (35)~~ done 25 Oct, measured; ~~part URLs in bulk (39)~~ done 26 Oct (`3ddbf90`), signed 100 at a time, measured; ~~the folder tree once per batch (36)~~ done 26 Oct (`265c9d6`), measured; ~~the revalidation and thumbnail overhead (43)~~ done 30 Oct (`5155d96`, `0828f99`, `d7592ff`), measured. Repeat the audit's measured upload before and after; the CLAUDE.md debugging rules require the numbers.
-4. **Only if contention is measured:** ~~the rollup redesign (42)~~ declined 30 Oct (since `265c9d6` its locks last one statement) and ~~merging the requests (44)~~ declined 30 Oct (measured: about 3 ms per check, one request and 0.16–0.39 s per file). High effort for an unproven payoff.
+4. **Only if contention is measured:** ~~the rollup redesign (42)~~ declined 30 Oct (since `265c9d6` its locks last one statement), then measured and resolved the same day and ~~merging the requests (44)~~ declined 30 Oct (measured: about 3 ms per check, one request and 0.16–0.39 s per file). High effort for an unproven payoff.
 
 ---
 

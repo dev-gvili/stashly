@@ -38,9 +38,9 @@ If no token fits, stop and tell the owner with a one-line rationale. Don't inven
 | Spacing | `--spacing` 0.25rem, letter-spacing 0.01em | |
 | Surface utilities | `surface-glass`, `surface-elevated`, `surface-inset` | pick by depth role |
 | Pattern utilities | `bg-dots`, `bg-grid`, `bg-crosshatch`, `bg-noise`, `bg-glow`, `bg-preview-glow`, `bg-dots-sm`, `mask-fade-b` | driven by `--dot-*`, `--grid-*`, `--surface-noise` |
-| Layout utilities | `gallery-grid/-columns/-river`, `content-auto`, `grid-cards-lg/md/sm`, `grid-mosaic`, `h-dialog-lg`, `scrollbar-none`, `clip-diagonal` | gallery vars: `--gallery-gap`, `--gallery-col`, `--row-h` |
+| Layout utilities | `gallery-grid/-columns/-river`, `content-auto`, `grid-cards-lg/md/sm`, `grid-mosaic`, `h-dialog-lg`, `scrollbar-none`, `clip-diagonal`, `clip-ridge-back/-front` | gallery vars: `--gallery-gap`, `--gallery-col`, `--row-h` |
 | Motion | `animate-stashly-*` (use `motion-safe:`), `ease-gallery` | reduced motion must switch it off |
-| Container widths | `gallery-label`, `gallery-header`, `header-compact`, `header-narrow`, `header-phone` | responsive thresholds for the headers |
+| Container widths | `gallery-label`, `gallery-header`, `header-compact`, `header-narrow`, `header-phone` | responsive thresholds for the headers; the `header-*` ones are read only by the unrendered `HeaderFilters` |
 | Fixed, sign-in only | `dusk-1..3`, `ridge-back`, `ridge-front` | same in every theme; don't reuse elsewhere |
 
 ## Rules
@@ -50,7 +50,7 @@ If no token fits, stop and tell the owner with a one-line rationale. Don't inven
    Chips, keys and counts of 20px or less use `rounded-[4px]`.
 2. **Type:** `font-stashly` and the Stashly type scale only; `text-xs` is the smallest.
    No arbitrary sizes (`text-[10px]`). `globals.css` also defines `--text-2xs`; it is
-   not part of the allowed scale (open question for the owner).
+   not part of the allowed scale (open question for the owner; Home's components use it).
 3. **Contrast:** text on a fixed-colour background (e.g. `from-black/90`) uses literal
    `text-white` / `text-white/80`; theme tokens invert and break contrast there.
 4. **Blur:** never `backdrop-blur` / `backdrop-filter` on an element with a

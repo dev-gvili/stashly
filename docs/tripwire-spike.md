@@ -1,5 +1,7 @@
 # Tripwire spike: GLiNER-PII in the browser (2 Dec 2026)
 
+> **Record of 2 Dec 2026; the decision below was taken and Tripwire shipped.** It runs the edge model in fp32 on WebGPU, with quint8 on WASM as the fallback. It scans only when a file is shared: the idle backfill mentioned below was removed on 19 Dec 2026. Current behaviour: feature 1 in [local-ai-features.md](local-ai-features.md).
+
 Phase 1 of the Tripwire build (feature 1 in `docs/local-ai-features.md`). Questions: are the models licensed for us, how big are they, and how do we run them.
 
 ## Models (checked on the Hub, 2 Dec 2026)

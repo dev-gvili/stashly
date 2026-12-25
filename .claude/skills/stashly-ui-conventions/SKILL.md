@@ -74,9 +74,9 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 ## Layout, surface & z-index
 
-**Surface layering**: chrome (headers, toolbars, dialog top/bottom) uses `bg-sidebar`; canvas (content, item grids) uses `bg-background`. App-header pattern: `h-14`, outline buttons with `bg-card!`. App-toolbar pattern: `h-12 p-2` sticky bottom.
+**Surface layering**: chrome (headers, toolbars, dialog top/bottom) uses `bg-sidebar`; canvas (content, item grids) uses `bg-background`. App-header pattern: `h-14`, outline buttons with `bg-card!`. Page-toolbar pattern (`PageToolbarPathRail`): `h-14` sticky top.
 
-**z-index layering**: Tooltips use `z-9999` (highest). Sticky toolbars use `z-10` max — never `z-40` or higher, or they cover tooltip portals. **The one exception is `app-header.tsx` (`z-40`):** it shares the root stacking context with the item-page overlays (`image-stage` and `video-stage` controls at `z-20`, `sibling-nav` at `z-30`), measured on a file page 2026-11-03, so lowering it to `z-10` would let those draw over it as content scrolls. Lower the overlays first if you want the header lower. Dialogs/dropdowns inherit from Radix Portal defaults.
+**z-index layering**: Tooltips use `z-9999` (highest). Sticky toolbars use `z-10` max — never `z-40` or higher, or they cover tooltip portals. **The one exception is `app-header.tsx` (`z-40`):** it shares the root stacking context with the item-page overlays (`image-stage` and `video-stage` controls at `z-20`, `sibling-nav` at `z-30`), measured on a file page 2026-11-03, so lowering it to `z-10` would let those draw over it as content scrolls. Lower the overlays first if you want the header lower. Dialogs/dropdowns use `z-50`, set in the `ui/` components.
 
 **Border color**: structural separators (`border-b`/`border-t` between regions) always use `border-input` — never the default `border` token.
 
@@ -90,7 +90,7 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 **`font-stashly`**: Apply to all data-display components (cards, tables, lists, KPI strips). It is the app's monospaced/display font — use it consistently, not just on headings.
 
-**Search inputs use `InputGroup`**: import `InputGroup` + `InputGroupAddon` + `InputGroupInput` from `@/ui/input-group`. Don't roll your own input with an absolutely-positioned search icon — mirror the `filters.tsx` pattern.
+**Search inputs use `InputGroup`**: import `InputGroup` + `InputGroupAddon` + `InputGroupInput` from `@/ui/input-group`. Don't roll your own input with an absolutely-positioned search icon — mirror `core-components/search-input.tsx`.
 
 **`ButtonGroup` is for related secondary actions only**: never fuse a primary submit button with a secondary action in a `ButtonGroup` — primary actions stand alone.
 
@@ -104,7 +104,7 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 ## Filter system layout
 
-`app/components/filters/` contains `filter.types.ts` (all types), `filter.data.ts` (CATEGORIES/STATUSES/TYPES/FLAGS + URL constants), `filter-primitives.tsx` (Chip/Kbd/DashedDiv), `sort-pill.tsx` (SortPill), and `filters.tsx` (Filters + HeaderFilters). `useFilters` hook lives in `app/hooks/useFilters.ts`.
+The header's search, filter and sort are one control, `SearchRefine` (`app/components/core-components/search-refine/`), over the `useFilters` hook (`app/hooks/useFilters.ts`). Types are in `app/types/filter.types.ts`; CATEGORIES/STATUSES/TYPES/FLAGS and the URL constants are in `app/utils/filter-data.ts`. `app/components/filters/` holds the controls it replaced: `filter-primitives.tsx` (Chip/DashedDiv), `sort-pill.tsx` (SortPill) and `filters.tsx` (Filters, HeaderFilters, HeaderSearch). No page renders those now; only `hasHeaderFilters` from `filters.tsx` is still used.
 
 ## Styling conventions
 
@@ -114,7 +114,7 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 **Design exploration files**: `option-*.css` and `options/` directories in `app/styles/` are design experiments — never import them in production code and never commit them.
 
-Use the `/shadcn-ui` skill when building new UI components.
+Use the `shadcn-ui-component-builder` skill when building new UI components.
 
 ## Implementing a design or mockup
 

@@ -464,9 +464,13 @@ Behaviour:
 
 ## Two axes: type vs kind
 
-Two orthogonal fields drive the row's appearance. Stashly's palette is
-greyscale ("the signal is contrast, not hue"), so **`error` is the single
-chromatic exception**.
+Two orthogonal fields drive the row's appearance. Only two tiles have a hue:
+`success` takes the indigo `primary` token and `error` takes `destructive`.
+
+In the app today only invitations create notifications
+(`invitation-actions.ts`), so rows are of kind `invitation` or `member`. The
+other kinds are ready in the UI but only the seed script or a direct
+`create_notification` call makes them.
 
 ```mermaid
 flowchart LR
@@ -474,7 +478,7 @@ flowchart LR
         t1["info → muted"]
         t2["success → primary"]
         t3["warning → secondary + ring"]
-        t4["error → destructive (only hue)"]
+        t4["error → destructive"]
     end
     subgraph kind["kind → subject/event → GLYPH"]
         k1["share → ShareFillIcon"]
@@ -528,7 +532,7 @@ writes themselves are a non-event. Two operational pieces address the first two.
 
 Dependency-free Prometheus text exposition (`app/.server/metrics.ts`),
 scrapeable by Fly.io's managed Prometheus. Guarded by `METRICS_TOKEN` when set;
-otherwise served only outside production.
+otherwise served only outside production (404 there).
 
 | Metric | Type | Why it matters |
 | --- | --- | --- |
@@ -543,11 +547,12 @@ otherwise served only outside production.
 | `stashly_size_rollup_*` | counter / gauge | The upload size log (`app/.server/size-rollup.ts`): runs, deltas applied, lock timeouts, slowest run and oldest pending delta. |
 | `stashly_client_degraded_total{stage,reason}` | counter | Browser reports of an optional stage falling back (`POST /api/metrics`, session-gated, fixed label lists). |
 
-To scrape via Fly's managed Prometheus, add to the app's `fly.toml`:
+To scrape via Fly's managed Prometheus, add to the app's
+`fly.toml` (it has no `[metrics]` section yet):
 
 ```toml
 [metrics]
-  port = 80
+  port = 8080
   path = "/api/metrics"
 ```
 

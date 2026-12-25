@@ -1,5 +1,7 @@
 # Stashly main toolbar — control spec (for a redesign)
 
+> **Record, not the current design (note of 25 Dec 2026).** This is the header as it was in mid-November 2026, before the redesign it was written for. Since then a **New** button replaced the upload group, and one search field (`SearchRefine`, ⌘K) replaced the search, Filter and Sort controls and the phone's "View options". File pages got their own actions in the header, the Images page is now **Gallery**, and the folder toolbar lost its search button. The screenshots in section 6 show the old header, and the `file:line` pointers are from that time. Current sources: `app/components/app-header.tsx`, `app/components/core-components/search-refine/`, `app/components/core-components/page-toolbar/` and the [design system](../Stashly%20Design%20System.md).
+
 This describes every control in the two toolbars of the Stashly web app as they exist today, so they can be redesigned. Nothing here is a proposal; everything was read from the code. Each control has a `file:line` pointer (paths relative to the repo root) in case a detail needs checking.
 
 **Stashly** is a file-management app (a personal drive plus shared workspaces): folders, files, collections, a trash bin, search. Pages show items as cards in a grid, or as a list.
