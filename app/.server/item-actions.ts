@@ -4168,13 +4168,18 @@ export async function addFavorites(
   const toAdd = itemIds.filter((id) => !already.has(id))
   if (toAdd.length === 0) return 0
 
-  await client.favorite.createMany({
-    data: toAdd.map((itemId) => ({
-      id: toObjectId(getPrefixForModel('Favorite')),
-      itemId,
-      favoritedById,
-    })),
-  })
+  // SQL, not createMany: the foreign key locks each item in row order, and only
+  // the database can sort them as lockSubtreeFolders does. In the order they
+  // were picked, this and a trash of the same folders deadlocked.
+  await client.$executeRaw`
+    INSERT INTO "Favorite" ("id", "itemId", "favoritedById", "createdAt", "updatedAt")
+    SELECT f."id", f."itemId", ${favoritedById}, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
+    FROM unnest(
+      ${toAdd.map(() => toObjectId(getPrefixForModel('Favorite')))}::text[],
+      ${toAdd}::text[]
+    ) AS f("id", "itemId")
+    ORDER BY f."itemId"
+  `
 
   for (const itemId of toAdd) recordFavoriteActivity(itemId, 'favorited')
   track(

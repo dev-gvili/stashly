@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import pg from 'pg'
 import { prisma } from '@/services/db'
 import {
+  addFavorites,
   copyItem,
   createFolder,
   createUploadedItem,
@@ -740,6 +741,34 @@ describe('an upload racing a trash of its folder', () => {
 
     expect(await trash).toBe('trashed')
     await expect.poll(recorded, { timeout: 3000 }).toBe(2)
+  })
+
+  /** The same rule for favorites: they were inserted in the order they were picked. */
+  it('favoriting several folders and a trash take them in one order', async () => {
+    const withLead = (lead: string) => uid('Item').replace('_', `_${lead}`) as ReturnType<typeof uid>
+    const root = await makeFolder('favorite-order', rootId)
+    const last = await makeFolder('x', root, 'normal', withLead('z'))
+    const first = await makeFolder('y', root, 'normal', withLead('0'))
+    // Something else holds the last folder, so the trash takes the first and waits there.
+    await blocker.query('BEGIN')
+    await blocker.query(`SELECT 1 FROM "Item" WHERE "id" = $1 FOR KEY SHARE`, [last])
+    let trash: Promise<unknown> | undefined
+    let favoriting: Promise<unknown> | undefined
+    try {
+      trash = trashItems([root], ownerId).then(
+        () => 'trashed',
+        (error) => error
+      )
+      await untilBlocked('%"Held"%FOR UPDATE%')
+      favoriting = addFavorites([last, first], ownerId).catch((error) => error)
+      await sleep(300)
+    } finally {
+      await blocker.query('COMMIT')
+    }
+
+    expect({ trash: await trash, favoriting: await favoriting }).toEqual({ trash: 'trashed', favoriting: 2 })
+    const saved = await prisma.favorite.findMany({ where: { itemId: { in: [last, first] } } })
+    expect(saved.map((f) => [f.itemId, f.favoritedById]).sort()).toEqual([[first, ownerId], [last, ownerId]])
   })
 
   async function makeFile(name: string, parentId: string) {
