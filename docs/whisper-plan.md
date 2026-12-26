@@ -82,17 +82,48 @@ No correction step. In the benchmark, the Hebrew mistakes on record came from th
 
 ### Three things the demo code doesn't solve
 
-- **The language detector can't ship in a paid product.** transformers.js 4.3.2 can't detect the language itself (`TODO: Implement language detection`) and falls back to **English**, so detecting it first is required, not only faster. The demo does this with `mms-lid-126`, on the first 8 s, then 15 s if unsure. But that model is **CC BY-NC 4.0, non-commercial**, and its smallest version adds 572 MB. Proposed: keep the order and swap the detector. Whisper reads the first window once, one decoder step scores its language tokens, and that language is passed on. No second download, MIT licence. Phase 1 compares it with `mms-lid-126` on the same recordings.
+- **The language detector can't ship in a paid product.** transformers.js 4.3.2 can't detect the language itself (`TODO: Implement language detection`) and falls back to **English**, so detecting it first is required, not only faster. The demo does this with `mms-lid-126`, on the first 8 s, then 15 s if unsure. But that model is **CC BY-NC 4.0, non-commercial**, and its smallest version adds 572 MB. Proposed: keep the order and swap the detector for SpeechBrain's **ECAPA VoxLingua107** (Apache-2.0, 107 languages, 22.6 MB as int8 ONNX, runs on the CPU), measured in the next section. Whisper's own detection isn't used: the owner tried it before and it was unreliable.
 - **The model isn't pinned.** The demo uses `pipeline()`, which reads `config.json` from `main`, and it bypasses the shared queue and the checked model cache. The feature loads through `withVerifiedFiles`, pinned to commit `360ebcde2559d60bb474678be3c1de9ef347d01a`.
 - **A running job can't be interrupted.** The demo sends 60 s at a time, which Whisper splits into 30 s windows with a 5 s overlap. At the benchmark's rate one such group holds the GPU for about 28 s, and a search typed meanwhile waits. Proposed: the same windows, but each one its own job, about 9 s by the same estimate.
 
 Three details of the demo to fix on the way:
 
 - The overlap exists only **inside** each 60 s group. The groups themselves don't overlap, so a word on the minute mark can be cut. One continuous run of windows fixes that.
-- The detector returns three-letter codes and the demo keeps the first two letters. That works for `heb` and `eng`, but turns `spa`, `por`, `pol`, `jpn` and `cmn` into codes the demo rejects, so Spanish, Portuguese, Polish, Japanese and Chinese are transcribed as English.
+- The detector returns three-letter codes and the demo keeps the first two letters. That works for `heb` and `eng`, but turns `spa`, `por`, `pol`, `jpn` and `cmn` into codes the demo rejects, so Spanish, Portuguese, Polish, Japanese and Chinese are transcribed as English. The new detector needs its own small conversion (next section).
 - The detector looks only at the start of the file, where there may be music or silence. Detection should use the first window that has speech.
 
 The owner's settings (30 s, 5 s overlap) gave good results in Hebrew and English, so they are the baseline in phase 1. The one alternative to measure against them is cutting at pauses with no overlap, which transcribes less audio twice.
+
+### The language detector
+
+`jiangzhuo9357/lang-id-voxlingua107-ecapa-onnx-int8`, commit `5088cde9e2fe60759b69ab506a83e78e0f0dacf3`, one 22.6 MB file. It is a third party's conversion of `speechbrain/lang-id-voxlingua107-ecapa`; we can convert the original ourselves if we prefer. NVIDIA's AmberNet (117 MB) was passed over: it is under NVIDIA's own terms, not an open licence.
+
+**Codes.** Its labels are already Whisper's codes, with one difference that matters. Compared with the `lang_to_id` list of the pinned Whisper model (100 languages):
+
+| Detector says | Whisper wants | What we do |
+|---|---|---|
+| `iw` | `he` | Convert, or Hebrew is never recognised |
+| `ab` `ceb` `eo` `gn` `gv` `ia` `sco` `war` | Nothing, Whisper doesn't have them | Take the detector's next best language that Whisper has |
+| The other 98 | The same code | Pass on as is |
+
+Whisper also has `yue` (Cantonese), which the detector doesn't know. A unit test checks every detector label against Whisper's list. `labels.txt` has Windows line endings, so split it on `\r?\n`.
+
+**Measured 26 Dec 2026** on real FLEURS recordings (people reading sentences, CC BY 4.0), on this cloud machine's CPU, one thread, about 0.25 s for 8 s of speech:
+
+| Language | Right after 3 s | 5 s | 8 s |
+|---|---|---|---|
+| Hebrew | 15/19 | 18/19 | 18/19 |
+| English | 23/24 | 23/24 | 24/24 |
+| Spanish | 29/30 | 29/30 | 30/30 |
+| Arabic | 28/28 | 28/28 | 28/28 |
+| Portuguese | 31/33 | 33/33 | 33/33 |
+| Russian | 20/28 | 18/28 | 21/28 |
+
+So it listens to **8 s**, not 3 to 5. Every Russian miss at 8 s was called Belarusian. Lowering Belarusian's log-probability by 2 before choosing gives Russian 27/28, Ukrainian 22/22 (unchanged) and Belarusian 27/32 (was 30/32). The 2 was chosen on these same clips, so it needs a check on others.
+
+On the same 12 Hebrew and English clips, `mms-lid-126` (q4), this detector and Whisper's own detection (q4) were all right 12 times. Clean read speech is easy, so that doesn't contradict the owner's experience. Not measured yet: noisy recordings, phone calls, music, and Hebrew mixed with English.
+
+When unsure, it listens to more windows before deciding, and the person can choose the language on the button.
 
 ### Model files (Hugging Face, 26 Dec 2026)
 
@@ -151,7 +182,7 @@ Each is one commit and stops for a check.
 
 | # | Phase | Done when |
 |---|---|---|
-| 1 | **Measure on the GTX 1650.** q4f16, q4 and fp16; memory, speed, language detection against `mms-lid-126`, 30 s windows with a 5 s overlap against cuts at pauses, invented text on music and silence. Real recordings: Hebrew, English, mixed | A page in `docs/measurements/` and one version chosen |
+| 1 | **Measure on weak devices first:** a computer with only Intel graphics, and the owner's phone. Whether large-v3-turbo loads at all, its memory and time, 30 s windows with a 5 s overlap against cuts at pauses, the language detector on everyday recordings, invented text on music and silence. A smaller Whisper is measured beside it, in case turbo doesn't fit. Real recordings: Hebrew, English, mixed | A page in `docs/measurements/` and one version chosen per kind of device |
 | 2 | **Database and saving.** Schema, migration, `transcript-actions.ts`, the save intent | Tests pass on a real Postgres |
 | 3 | **The feature, button only.** `app/ai/features/whisper/`, worker, "Transcribe" button with progress | A real video transcribed, closed halfway, and continued |
 | 4 | **Search and jump.** Transcript passages in results, opening at `?t=` | A phrase said in a video opens at that second |
@@ -162,7 +193,7 @@ Each is one commit and stops for a check.
 
 Phase 6 doesn't depend on Whisper and can move earlier or later. Server checks for the features already finished are separate work, for when paid plans go live.
 
-Phase 1 needs the owner's computer, since this cloud machine has no GPU. Phases 3, 4, 6, 7 and 8 add UI, so each gets its component list before editing, as `CLAUDE.md` asks.
+Phase 1 runs on the owner's devices, since this cloud machine has no GPU. The GTX 1650 computer is dead, so its older numbers can't be repeated. Weak devices are the baseline because they stand for the widest group of users (owner, 26 Dec 2026). Phases 3, 4, 6, 7 and 8 add UI, so each gets its component list before editing, as `CLAUDE.md` asks.
 
 **Tests** use real recordings with a licence that allows them in the repo, as Earmark's clips do. Vitest can't run WebGPU, so transcription itself is checked in a real browser with a GPU, and reported as such.
 
