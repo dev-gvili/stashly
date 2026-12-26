@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>Whisper speed test</title><script type="module">
+const T='/lib/transformers.min.js', O='/lib/ort.wasm.bundle.min.mjs'
+const now=()=>performance.now(), sec=ms=>Math.round(ms/10)/100
+async function clip(k){const c=new OfflineAudioContext(1,16000,16000);const b=await c.decodeAudioData(await(await fetch(`/clips/${k}.ogg`)).arrayBuffer());return b.getChannelData(0)}
+// starts at the first 100 ms that reaches 10% of the loudest 100 ms
+function speech(f,s){const N=1600,r=[];for(let i=0;i+N<=f.length;i+=N){let e=0;for(let j=0;j<N;j++)e+=f[i+j]**2;r.push(Math.sqrt(e/N))}const m=Math.max(...r),a=Math.max(0,r.findIndex(x=>x>m*.1)*N-800);return f.slice(a,a+s*16000)}
+window.device=async()=>{const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});return a?{vendor:a.info.vendor,architecture:a.info.architecture,fallback:a.info.isFallbackAdapter,f16:a.features.has('shader-f16'),maxBufferMB:a.limits.maxBufferSize/1048576,deviceMemoryGB:navigator.deviceMemory,threads:navigator.hardwareConcurrency}:null}
+window.ecapa=async()=>{const ort=await import(O);ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths='/lib/';let t=now();const s=await ort.InferenceSession.create('/ecapa/model.onnx',{executionProviders:['wasm']});const load=sec(now()-t);const L=(await(await fetch('/ecapa/labels.txt')).text()).trim().split(/\r?\n/);const out={loadS:load};for(const k of['he','en']){const x=speech(await clip(k),8);const ms=[];let top;for(let i=0;i<3;i++){t=now();const r=(await s.run({wav:new ort.Tensor('float32',x,[1,x.length])})).logp.data;ms.push(Math.round(now()-t));let b=0;for(let j=1;j<r.length;j++)if(r[j]>r[b])b=j;top=[L[b]==='iw'?'he':L[b],+Math.exp(r[b]).toFixed(3)]}out[k]={top,ms}}return out}
+window.whisper=async({repo,rev,enc,dec,device})=>{
+  const t=await import(T);t.env.allowLocalModels=false;t.env.useBrowserCache=false;t.env.remoteHost=location.origin+'/hf/';t.env.backends.onnx.wasm.wasmPaths='/lib/'
+  const out={};let a=now();const p=await t.pipeline('automatic-speech-recognition',repo,{revision:rev,device,dtype:{encoder_model:enc,decoder_model_merged:dec}});out.loadS=sec(now()-a)
+  const g=p.model.generation_config.lang_to_id,sot=p.model.generation_config.decoder_start_token_id
+  for(const k of['he','en']){const x=await clip(k),o=out[k]={}
+    a=now();const f=await p.processor(speech(x,8));const r=await p.model({...f,decoder_input_ids:new t.Tensor('int64',[BigInt(sot)],[1,1])});const d=r.logits.data,off=d.length-r.logits.dims.at(-1);let b;for(const[n,i]of Object.entries(g))if(!b||d[off+i]>d[off+b[1]])b=[n,i];o.ownDetection={language:b[0].slice(2,-2),s:sec(now()-a)}
+    a=now();const w=await p(x.slice(0,480000),{language:k,task:'transcribe'});o.firstWindowS=sec(now()-a);o.firstText=w.text
+    a=now();const z=await p(x,{language:k,task:'transcribe',chunk_length_s:30,stride_length_s:5});o.audioS=sec(x.length/16);o.fullS=sec(now()-a);o.text=z.text}
+  return out}
+window.ready=true
+</script>
