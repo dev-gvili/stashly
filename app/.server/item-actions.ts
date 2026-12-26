@@ -127,12 +127,13 @@ const ACTIVITY_KINDS = {
  * it, the insert reads the items on another connection, before they exist.
  * Fire-and-forget like `recordFavoriteActivity`, but a failure is logged
  * rather than swallowed — a silent catch hid lost upload activities.
+ * Exported for its lock-order test; only this file calls it.
  *
  * @example
  * recordItemActivities('delete', [{ id: 'item_1', name: 'a.pdf', type: 'file' }])
  * recordItemActivities('upload', [{ id: 'item_1', uploadId: 'up_1' }])
  */
-function recordItemActivities<K extends keyof ActivityItems>(
+export function recordItemActivities<K extends keyof ActivityItems>(
   kind: K,
   items: ActivityItems[K]
 ) {
@@ -168,6 +169,9 @@ function recordItemActivities<K extends keyof ActivityItems>(
         ), "Activities" AS (
           INSERT INTO "Activity" ("id", "timeId", "itemId")
           SELECT "activityId", "timeId", "itemId" FROM "Input"
+          -- The foreign key locks each item in this order. In id order, as
+          -- lockSubtreeFolders takes them, or this and a trash can deadlock.
+          ORDER BY "itemId"
         ), "Kinds" AS (
           ${insert}
         )
@@ -4164,13 +4168,18 @@ export async function addFavorites(
   const toAdd = itemIds.filter((id) => !already.has(id))
   if (toAdd.length === 0) return 0
 
-  await client.favorite.createMany({
-    data: toAdd.map((itemId) => ({
-      id: toObjectId(getPrefixForModel('Favorite')),
-      itemId,
-      favoritedById,
-    })),
-  })
+  // SQL, not createMany: the foreign key locks each item in row order, and only
+  // the database can sort them as lockSubtreeFolders does. In the order they
+  // were picked, this and a trash of the same folders deadlocked.
+  await client.$executeRaw`
+    INSERT INTO "Favorite" ("id", "itemId", "favoritedById", "createdAt", "updatedAt")
+    SELECT f."id", f."itemId", ${favoritedById}, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC')
+    FROM unnest(
+      ${toAdd.map(() => toObjectId(getPrefixForModel('Favorite')))}::text[],
+      ${toAdd}::text[]
+    ) AS f("id", "itemId")
+    ORDER BY f."itemId"
+  `
 
   for (const itemId of toAdd) recordFavoriteActivity(itemId, 'favorited')
   track(
