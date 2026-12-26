@@ -85,6 +85,8 @@ export interface MoveToFolderDialogProps {
   driveId: string
   /** Optional thumbnail URL for the header */
   thumbnailUrl?: string | null
+  /** Told why a move was refused; the dialog has closed by then. */
+  onError?: (message: string) => void
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -99,6 +101,7 @@ export function MoveToFolderDialog({
   driveId,
   thumbnailUrl,
   sourceParentName,
+  onError,
 }: MoveToFolderDialogProps) {
   const [path, setPath] = useState<PathNode[]>([])
   const [childrenMap, setChildrenMap] = useState<Record<string, FolderNode[]>>(
@@ -110,9 +113,13 @@ export function MoveToFolderDialog({
 
   const folderFetcher = useFetcher<FolderLoaderData>()
   const createFetcher = useFetcher<CreateFolderData>()
-  const { move, isPending: isMovePending } = useMoveToFolder(
+  const { move, item: moveReply, isPending: isMovePending } = useMoveToFolder(
     sourceParentId ?? ''
   )
+
+  useEffect(() => {
+    if (moveReply?.success === false) onError?.(moveReply.error ?? 'Move failed')
+  }, [moveReply])
 
   const newFolderInputRef = useRef<HTMLInputElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
