@@ -44,7 +44,7 @@ Three separate questions, asked in this order. A feature runs only when all thre
 | Can this browser run it? | The device | Every trigger |
 | Should it run by itself? | The person, in Settings | After an upload and idle only |
 
-**What exists:** four plans in the seed data (free, basic, standard, premium), and `getPlanSummary(userId)`, which returns the plan someone is on. `StoragePlan.features` is text shown on the billing page, so it can't decide access. Nothing limits an AI feature by plan today.
+**What exists:** four plans in the seed data (free, basic, standard, premium), and `getPlanSummary(userId)`, which returns the plan someone is on. `StoragePlan.features` is text shown on the billing page, so it can't decide access. Subscriptions know nothing about AI: a plan holds storage, workspace and member limits, and only the storage limit is enforced.
 
 **Proposed:**
 
