@@ -238,7 +238,7 @@ const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-
 
 ### 5. One Space: a single semantic index for text, images, PDF pages, audio and video
 
-> **Model test, 26 Dec 2026.** EmbeddingGemma 2 found the right Hebrew passage first for 77.4% of questions (MPNet, today's search model: 6.2%) and the right photo for 78.3% of Hebrew captions. WeMM-Omni 0.9B was about equal once the query was also translated, and far better at sounds (13 of 14 against 8), but has no browser build with sound. CPU only, public data; no model is picked yet. [Results](measurements/one-space-model-test-2026-12-26.md).
+> **Model test, 26 Dec 2026.** EmbeddingGemma 2 found the right Hebrew passage first for 77.4% of questions (MPNet, today's search model: 6.2%) and the right photo for 78.3% of Hebrew captions. WeMM-Omni 0.9B was about equal once the query was also translated, and far better at sounds (13 of 14 against 8). A browser build of WeMM with sound now exists and keeps most of that quality; its speed on a graphics card is not measured. CPU only, public data; no model is picked yet. [Results](measurements/one-space-model-test-2026-12-26.md).
 
 **Category / effort:** Advanced · 2–3 weeks. **Unlocks 9, 11 and 12.**
 

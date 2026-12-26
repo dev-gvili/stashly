@@ -2,7 +2,7 @@
 
 Which model finds the right document or photo from a Hebrew or English query. This is feature 5 in [local-ai-features.md](../local-ai-features.md). Nothing is built, and the owner has not picked a model yet.
 
-**Result:** today's search model, MPNet, does not read Hebrew. EmbeddingGemma 2 and WeMM-Omni 0.9B both do for documents. When each search is made twice, as typed and translated to English, the two are about equal on documents and photos, and only WeMM is also good at sounds. WeMM has no browser build that covers sound yet.
+**Result:** today's search model, MPNet, does not read Hebrew. EmbeddingGemma 2 and WeMM-Omni 0.9B both do for documents. When each search is made twice, as typed and translated to English, the two are about equal on documents and photos, and only WeMM is also good at sounds. A browser build of WeMM now exists and keeps most of that quality ([below](#wemm-in-the-browser)); its speed and memory on a real graphics card are not measured yet.
 
 ## Method
 
@@ -62,17 +62,39 @@ The 16 real clips in `tests/e2e/earmark/clips`, cut into 10 s windows every 5 s,
 3. **EmbeddingGemma 2 is better at Hebrew as typed**, and needs no translator for documents and photos. It is weak at sounds in every language, as on 11 Dec ([record](earmark-model-test-2026-12-11.md)).
 4. **The translator is already in the app** (Earmark's, a 365 MB download, about 0.3 s a query here). A search made both ways works for Hebrew and English files.
 
-## WeMM's open problem: running in the browser
+## WeMM in the browser
 
-- The one ONNX build found (`Rihong/WeMM-Embedding-Omni-0.9B-ONNX-INT8`, unofficial, 867 MB) covers text and images only, and transformers.js can't load it.
-- Here on CPU it took 72 s for 8 Hebrew passages and 8.4 s a photo. EmbeddingGemma 2 took 256 s for all 488 passages. WeMM's attention is exported as a step-by-step loop, which its author calls "not throughput optimized".
-- Using it needs our own browser build with sound and a faster form of that attention. Nobody has shown one working, and its GPU speed and memory are unknown.
-- WeMM gives 1,024 or 512 numbers, not 768, so the vector column would change too.
+The one ONNX build found (`Rihong/WeMM-Embedding-Omni-0.9B-ONNX-INT8`, unofficial, 867 MB) has no sound, and exports WeMM's attention as a step-by-step loop: 72 s here for 8 Hebrew passages. So we made our own the same day, outside the app.
+
+- **How:** Tencent's weights placed in the graph of `onnx-community/Qwen3.5-0.8B-ONNX-OPT` (`9a4c21d8`, Apache-2.0), the same architecture with that loop as one fused operation. The sound part is exported from Tencent's code.
+- **Size:** 762 MB in half precision, 804 MB in full, against 1,921 MB. Weights are 4-bit, and 8-bit where 4 bits hurt (the text layers' output matrices, photos, sounds). The 163 MB word table stays in ordinary memory.
+- **No new dependency:** `onnxruntime-web` 1.30.0, already in the app, has WebGPU code for the fused operations.
+- **WeMM stores its normalisation weights as an offset from 1.** Copied as they are, the graph runs and gives wrong vectors (0.36 cosine to the original).
+
+Right item first, all on CPU with the full-precision files:
+
+| | Original | Browser build |
+|---|---|---|
+| Hebrew → Hebrew | 74.7% | 73.1% |
+| Hebrew → English | 48.7% | 42.2% |
+| English → Hebrew | 75.5% | 71.8% |
+| English → English | 95.2% | 95.2% |
+| Translated → Hebrew / English | 70.4% / 91.1% | 68.3% / 91.7% |
+| Both → Hebrew / English | 84.9% / 89.8% | 80.9% / 89.2% |
+| Photos: Hebrew / English | 46.2% / 86.2% | 42.9% / 85.0% |
+| Photos: translated / both | 92.9% / 93.3% | 92.9% / 93.3% |
+| Sounds: English / Hebrew / translated | 13 / 6 / 12 of 14 | 13 / 6 / 13 of 14 |
+
+Mean cosine to the original's vectors: 0.985 English and 0.968 Hebrew passages, 0.990 photos, 0.985 sounds.
+
+Checked in headless Chromium: text, one photo and one sound on the CPU, and searches, a passage and a sound through WebGPU on a software driver, which shows the answers are right and says nothing about speed. **Not checked:** the half-precision files (that driver has no `shader-f16`), and speed and memory on the GTX 1650.
+
+WeMM gives 1,024 or 512 numbers, not 768, so the vector column would change too.
 
 Not run: Jina v5 omni nano, because CC BY-NC does not allow commercial use.
 
 ## Before either can replace MPNet
 
-- **GPU check** on the owner's GTX 1650: speed, peak memory, and that the browser build gives the same results as here.
+- **GPU check** on the owner's GTX 1650: speed, peak memory, and that the graphics card gives the same results as here.
 - **The owner's own files:** a set of real Hebrew and English searches with known answers.
 - **Every stored vector is made again.** Vectors from two models can't be compared. Search needs to know which model made each vector during the move, which is a schema decision.
