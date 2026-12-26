@@ -674,6 +674,10 @@ export async function removeItemFromCollection({
 
   const removed = await prisma.collectionMember.delete({
     where: { collectionId_itemId: { collectionId, itemId } },
+  }).catch((e: unknown) => {
+    if ((e as { code?: string })?.code === 'P2025')
+      throw toRouteError(StashlyErrorCode.ITEM_NOT_FOUND, 'This item is not in the collection.')
+    throw e
   })
   recordCollectionActivity(collectionId, {
     kind: 'item_removed',

@@ -99,6 +99,19 @@ export enum StashlyErrorCode {
   ITEM_LOCKED = 'ITEM_LOCKED',
   ITEM_NOT_LOCKED = 'ITEM_NOT_LOCKED',
 
+  // Pin-related errors
+  PIN_NOT_FOUND = 'PIN_NOT_FOUND',
+
+  // Comment-related errors
+  COMMENT_ALREADY_EXISTS = 'COMMENT_ALREADY_EXISTS',
+
+  // Workspace-related errors
+  WORKSPACE_NOT_FOUND = 'WORKSPACE_NOT_FOUND',
+  WORKSPACE_SLUG_TAKEN = 'WORKSPACE_SLUG_TAKEN',
+  WORKSPACE_HAS_MEMBERS = 'WORKSPACE_HAS_MEMBERS',
+  MEMBER_NOT_FOUND = 'MEMBER_NOT_FOUND',
+  MEMBER_ALREADY_EXISTS = 'MEMBER_ALREADY_EXISTS',
+
   // User-related errors
   INSUFFICIENT_FUNDS = 'INSUFFICIENT_FUNDS',
   USER_NOT_FOUND = 'USER_NOT_FOUND',
@@ -213,6 +226,40 @@ const ERROR_DETAILS: Record<
   },
   [StashlyErrorCode.ITEM_NOT_LOCKED]: {
     message: 'The item is not currently locked.',
+    status: 409,
+  },
+
+  // Pin errors
+  [StashlyErrorCode.PIN_NOT_FOUND]: {
+    message: 'The specified pin could not be found.',
+    status: 404,
+  },
+
+  // Comment errors
+  [StashlyErrorCode.COMMENT_ALREADY_EXISTS]: {
+    message: 'You already commented on this item.',
+    status: 409,
+  },
+
+  // Workspace errors
+  [StashlyErrorCode.WORKSPACE_NOT_FOUND]: {
+    message: 'The specified workspace could not be found.',
+    status: 404,
+  },
+  [StashlyErrorCode.WORKSPACE_SLUG_TAKEN]: {
+    message: 'This URL slug is already taken. Try another one.',
+    status: 409,
+  },
+  [StashlyErrorCode.WORKSPACE_HAS_MEMBERS]: {
+    message: 'This workspace still has members, so it can’t be deleted.',
+    status: 409,
+  },
+  [StashlyErrorCode.MEMBER_NOT_FOUND]: {
+    message: 'This person is not a member of the workspace.',
+    status: 404,
+  },
+  [StashlyErrorCode.MEMBER_ALREADY_EXISTS]: {
+    message: 'This person is already a member of the workspace.',
     status: 409,
   },
 

@@ -2659,7 +2659,10 @@ export async function getFolderContent(params: GetFolderContentParams) {
   // --- 1. Input Validation ---
 
   if (typeof limit !== 'number' || limit <= 0 || limit > 1000) {
-    throw new Error('Invalid limit: must be between 1 and 1000.')
+    throw toRouteError(
+      StashlyErrorCode.INVALID_INPUT,
+      'Invalid limit: must be between 1 and 1000.'
+    )
   }
 
   // Ensure required `parentId` exists in where clause
@@ -2926,7 +2929,10 @@ export async function paginateItems<
   // --- 1. Input Validation ---
 
   if (typeof limit !== 'number' || limit <= 0 || limit > 1000) {
-    throw new Error('Invalid limit: must be between 1 and 1000.')
+    throw toRouteError(
+      StashlyErrorCode.INVALID_INPUT,
+      'Invalid limit: must be between 1 and 1000.'
+    )
   }
 
   // --- 2. Build Order By Clause ---
