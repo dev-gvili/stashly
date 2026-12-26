@@ -1,3 +1,4 @@
+import { attachment } from '@/utils/content-disposition'
 import { HeadObjectCommand } from '@aws-sdk/client-s3'
 import { isNotFound } from '@/services/depth-map-actions'
 import { log } from '@/services/log'
@@ -46,16 +47,6 @@ export async function presignNarrationUpload(
     getPresignedUrl(bucket, 'put', narrationMetaKey(itemId), NARRATION_PUT_EXPIRES_IN_S),
   ])
   return { audioUploadUrl, metaUploadUrl }
-}
-
-/**
- * Makes the browser save the response as `name`: a plain ASCII name, then the
- * real one percent-encoded (RFC 6266), since a header can't carry Hebrew.
- */
-function attachment(name: string): string {
-  const ascii = name.replace(/[^ -~]|["\\]/g, '_')
-  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`
 }
 
 /**

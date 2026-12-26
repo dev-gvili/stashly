@@ -13,6 +13,7 @@ import {
 } from '@/utils/filters/shareLink.filters'
 import { searchFactory } from '@/utils/search'
 import { track } from '@/services/vinktar'
+import { hashSharePassword } from '@/services/share-password'
 import { signThumbnails } from '@/services/thumbnail-actions'
 import type {
   ShareLink,
@@ -339,7 +340,7 @@ export async function assertCanManageShareLink(
  */
 export async function listShareLinksForItem(userId: string, itemId: string) {
   await assertCanManageItemShares(userId, itemId)
-  return prisma.shareLink.findMany({
+  const links = await prisma.shareLink.findMany({
     where: { permission: { some: { itemId } } },
     include: {
       permission: {
@@ -352,6 +353,7 @@ export async function listShareLinksForItem(userId: string, itemId: string) {
     },
     orderBy: { createdAt: 'desc' },
   })
+  return links.map(withoutPassword)
 }
 
 /**
@@ -503,7 +505,7 @@ export async function getItemsSharedWithUser(
  *   { roles: 'read' }
  * )
  */
-export function createShareLinkForItem(
+export async function createShareLinkForItem(
   itemId: string,
   linkData: Omit<Prisma.ShareLinkCreateInput, 'permission'>,
   permissionData: Omit<
@@ -511,8 +513,9 @@ export function createShareLinkForItem(
     'itemId' | 'linkId' | 'id'
   >
 ): Promise<ShareLink> {
+  const data = await toLinkData(linkData)
   return prisma.$transaction(async (tx) => {
-    const newLink = await createShareLink(linkData, tx)
+    const newLink = await createShareLink(data, tx)
     await createPermission(
       {
         id: toObjectId(getPrefixForModel('Permission')),
@@ -605,7 +608,7 @@ export async function expireShareLink(
   actorId: string,
   id: string,
   expiresAt: Date
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageShareLink(actorId, id)
   const link = await updateShareLink({ where: { id }, data: { expiresAt } })
   return trackShareLink('share_link_expired', actorId, link)
@@ -613,7 +616,7 @@ export async function expireShareLink(
 
 /**
  * Change a link's expiry, downloadability or password. Only the fields given
- * are written; `expiresAt: null` removes the expiry.
+ * are written; `null` removes the expiry or the password.
  *
  * @param actorId - The signed-in user; must be able to manage the link's item.
  * @param id - The ID of the share link.
@@ -631,9 +634,9 @@ export async function updateShareLinkSettings(
     downloadable?: boolean
     password?: string | null
   }
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageShareLink(actorId, id)
-  const link = await updateShareLink({ where: { id }, data: settings })
+  const link = await updateShareLink({ where: { id }, data: await toLinkData(settings) })
   return trackShareLink('share_link_updated', actorId, link, {
     changed_keys: Object.keys(settings).sort().join(','),
   })
@@ -714,7 +717,7 @@ export async function removeUserFromShareLink(
   )
   track(
     'share_link_user_removed',
-    { link_id: linkId, target_user_id: userId },
+    { target_user_id: userId },
     { userId: actorId }
   )
   return permission
@@ -724,7 +727,31 @@ export async function removeUserFromShareLink(
 // Typed creators
 // ---------------------------------------------------------------------------
 
-/** Sends a share-link event with the link's shape, never its URL or password. */
+/** A link as its managers get it: the stored password stays on the server. */
+export type ManagedShareLink = Omit<ShareLink, 'password'> & { hasPassword: boolean }
+
+function withoutPassword<T extends ShareLink>({ password, ...link }: T) {
+  return { ...link, hasPassword: password !== null }
+}
+
+/**
+ * The link's fields as they are stored: a password is hashed. An empty one is
+ * refused, because the link would be open while its owner thinks it is locked.
+ *
+ * @throws `INVALID_INPUT` (400) for an empty password.
+ */
+async function toLinkData<T extends { password?: string | null }>(data: T): Promise<T> {
+  if (data.password == null) return data
+  if (data.password === '') {
+    throw toRouteError(StashlyErrorCode.INVALID_INPUT, 'The password is empty')
+  }
+  return { ...data, password: await hashSharePassword(data.password) }
+}
+
+/**
+ * Sends a share-link event with the link's shape, never its id, URL or
+ * password: the id is all it takes to open the link.
+ */
 function trackShareLink(
   name: string,
   actorId: string,
@@ -734,7 +761,6 @@ function trackShareLink(
   track(
     name,
     {
-      link_id: link.id,
       link_type: link.type,
       scope: link.scope,
       downloadable: link.downloadable ?? null,
@@ -744,7 +770,7 @@ function trackShareLink(
     },
     { userId: actorId }
   )
-  return link
+  return withoutPassword(link)
 }
 
 type ShareLinkOptions = {
@@ -774,7 +800,7 @@ export async function createViewLink(
   itemId: string,
   scope: ShareScope,
   options: ShareLinkOptions = {}
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageItemShares(actorId, itemId)
   const link = await createShareLinkForItem(
     itemId,
@@ -808,7 +834,7 @@ export async function createEditLink(
   itemId: string,
   scope: ShareScope,
   options: ShareLinkOptions = {}
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageItemShares(actorId, itemId)
   const link = await createShareLinkForItem(
     itemId,
@@ -841,7 +867,7 @@ export async function createEmbedLink(
   actorId: string,
   itemId: string,
   options: Omit<ShareLinkOptions, 'downloadable'> = {}
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageItemShares(actorId, itemId)
   const link = await createShareLinkForItem(
     itemId,
@@ -876,7 +902,7 @@ export async function createUploadLink(
   itemId: string,
   scope: ShareScope,
   options: ShareLinkOptions = {}
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageItemShares(actorId, itemId)
   const link = await createShareLinkForItem(
     itemId,
@@ -1005,7 +1031,7 @@ export async function updateShareLinkScope(
   actorId: string,
   id: string,
   scope: ShareScope
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageShareLink(actorId, id)
   const link = await updateShareLink({ where: { id }, data: { scope } })
   return trackShareLink('share_link_updated', actorId, link, {
@@ -1037,7 +1063,7 @@ export async function updateShareLinkType(
   actorId: string,
   id: string,
   type: ShareLinkType
-): Promise<ShareLink> {
+): Promise<ManagedShareLink> {
   await assertCanManageShareLink(actorId, id)
   const role = type === 'edit' || type === 'upload' ? 'write' : 'read'
   const [link] = await prisma.$transaction([

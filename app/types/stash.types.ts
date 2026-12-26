@@ -735,7 +735,7 @@ export interface ShareLinkWithPermissions {
   scope: ShareScope
   url: string | null
   downloadable: boolean | null
-  password: string | null
+  hasPassword: boolean
   expiresAt: Date | string | null
   createdAt: Date | string
   permission: {

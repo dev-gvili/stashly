@@ -312,12 +312,16 @@ export async function decodeImage(page: Page, url: string) {
  * `e2e-thumb-*` files, so a new card there can land below the fold and
  * legitimately never get one.
  */
-export async function createEmptyFolder(page: Page, name: string): Promise<string> {
+export async function createEmptyFolder(
+  page: Page,
+  name: string,
+  parentId = E2E_ROOT_FOLDER_ID
+): Promise<string> {
   const res = await page.request.post('/api/items', {
     form: {
       intent: 'create_folder_inline',
       name,
-      parentId: E2E_ROOT_FOLDER_ID,
+      parentId,
       driveId: E2E_DRIVE_ID,
     },
   })

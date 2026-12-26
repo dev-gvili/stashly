@@ -43,6 +43,7 @@ import { ScrollArea } from '@/ui/scroll-area'
 import { Switch } from '@/ui/switch'
 import { toUserInitial } from '@/utils'
 import { getContextIcon } from '@/utils/invitations'
+import { savedLinkSettings, shareSettingsChange, type LinkSettings } from '@/utils/share-settings'
 import { cn } from '@/utils/styles'
 import { getAiGates } from '@/machines/indexing/ai-gates'
 import { TripwirePanel } from './tripwire-panel'
@@ -293,23 +294,24 @@ function InviteStatusRow({
 // LinkSettingsDropdown — icon gear button → settings panel
 // ---------------------------------------------------------------------------
 
-interface LinkSettings {
-  download: boolean
-  expiry: boolean
-  expiresAt: string
-  password: boolean
-  passwordValue: string
-}
-
 function LinkSettingsDropdown({
   settings,
   onChange,
   onApply,
+  hasPassword,
+  change,
+  error,
   downloadDisabled,
 }: {
   settings: LinkSettings
   onChange: (patch: Partial<LinkSettings>) => void
   onApply: () => void
+  /** The link has a saved password, which the browser never receives. */
+  hasPassword: boolean
+  /** What Apply would save (`shareSettingsChange`). */
+  change: ReturnType<typeof shareSettingsChange>
+  /** Why the last change wasn't saved. */
+  error?: string
   downloadDisabled?: boolean
 }) {
   return (
@@ -408,7 +410,7 @@ function LinkSettingsDropdown({
                 >
                   <Input
                     type="string"
-                    placeholder="Set a password"
+                    placeholder={hasPassword ? 'Saved. Type to change it' : 'Set a password'}
                     className="h-7 text-xs font-stashly mt-1.5"
                     value={settings.passwordValue}
                     onChange={(e) =>
@@ -426,12 +428,18 @@ function LinkSettingsDropdown({
           />
         </div>
 
-        {(settings.expiry || settings.password) && (
+        {change && (
           <>
             <DropdownMenuSeparator className="my-0" />
-            <div className="px-3 py-2">
+            <div className="flex flex-col gap-2 px-3 py-2">
+              {('missing' in change || error) && (
+                <p role="status" className="text-xs text-muted-foreground font-stashly">
+                  {'missing' in change ? change.missing : error}
+                </p>
+              )}
               <Button
                 size="sm"
+                disabled={'missing' in change}
                 className="w-full font-stashly h-7 text-xs rounded-md"
                 onClick={onApply}
               >
@@ -492,7 +500,7 @@ export function ShareDialog({
   const sharesFetcher = useFetcher<{ links?: ShareLinkWithPermissions[] }>()
   const permsFetcher = useFetcher<{ permissions?: PermissionWithUsers[] }>()
   const invitesFetcher = useFetcher<{ invitations?: StashInvitation[] }>()
-  const actionFetcher = useFetcher<{ success?: boolean; error?: string }>()
+  const actionFetcher = useFetcher<{ success?: boolean; error?: string; settingsSaved?: boolean }>()
   const invitesFetcher2 = useFetcher<{ success?: boolean; error?: string }>()
   const permActionFetcher = useFetcher<{
     success?: boolean
@@ -543,16 +551,22 @@ export function ShareDialog({
     if (generalLink) {
       setScope(generalLink.scope)
       setGeneralRole(generalLink.type)
-      setLinkSettings((s) => ({
-        ...s,
-        download: generalLink.downloadable ?? true,
-      }))
     }
   }, [generalLink?.id])
+
+  // The panel shows what is saved, again after each save. Not on every reload:
+  // changing the audience reloads too, and would drop a password being typed.
+  const savedKey =
+    generalLink &&
+    [generalLink.id, generalLink.expiresAt, generalLink.downloadable, generalLink.hasPassword].join()
+  useEffect(() => {
+    if (generalLink) setLinkSettings(savedLinkSettings(generalLink))
+  }, [savedKey])
 
   // Reload data after mutations
   useEffect(() => {
     if (actionFetcher.state === 'idle' && actionFetcher.data?.success) {
+      if (actionFetcher.data.settingsSaved) setLinkSettings((s) => ({ ...s, passwordValue: '' }))
       sharesFetcher.load(`/api/shares?itemId=${itemId}`)
     }
   }, [actionFetcher.state, actionFetcher.data])
@@ -692,33 +706,15 @@ export function ShareDialog({
     [generalLink, submitLinkMutation, scope]
   )
 
-  const handleApplyLinkSettings = useCallback(() => {
-    if (!generalLink) return
-    if (linkSettings.expiry && linkSettings.expiresAt) {
-      submitLinkMutation('expire_link', {
-        linkId: generalLink.id,
-        expiresAt: new Date(linkSettings.expiresAt).toISOString(),
-      })
-      return
-    }
+  const settingsChange = generalLink ? shareSettingsChange(linkSettings, generalLink) : null
 
-    if (linkSettings.password) {
-      console.log('Setting password', linkSettings)
-      submitLinkMutation('update_link_password', {
-        linkId: generalLink.id,
-        password: linkSettings.passwordValue,
-      })
-      return
-    }
-
-    // Embed links can never be downloadable (docs Flow H).
-    if (!isEmbed) {
-      submitLinkMutation('update_link_downloadable', {
-        linkId: generalLink.id,
-        downloadable: String(linkSettings.download),
-      })
-    }
-  }, [generalLink, linkSettings, submitLinkMutation, isEmbed])
+  const handleApplyLinkSettings = () => {
+    if (!generalLink || !settingsChange || !('change' in settingsChange)) return
+    submitLinkMutation('update_link_settings', {
+      linkId: generalLink.id,
+      ...settingsChange.change,
+    })
+  }
 
   const isLoading =
     sharesFetcher.state === 'loading' || permsFetcher.state === 'loading'
@@ -1006,6 +1002,9 @@ export function ShareDialog({
             settings={linkSettings}
             onChange={(patch) => setLinkSettings((s) => ({ ...s, ...patch }))}
             onApply={handleApplyLinkSettings}
+            hasPassword={generalLink?.hasPassword ?? false}
+            change={settingsChange}
+            error={actionFetcher.state === 'idle' ? actionFetcher.data?.error : undefined}
             downloadDisabled={isEmbed}
           />
         </div>

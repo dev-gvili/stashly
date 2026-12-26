@@ -13,6 +13,7 @@ import {
   updateShareLinkSettings,
   updateShareLinkType,
 } from '@/services/share-actions'
+import { listItemPermissionsForUser } from '@/services/permission-actions'
 import { listItemInvitations } from '@/services/invitation-actions'
 import { toErrorInfo } from '@/utils/api.errors'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
@@ -167,6 +168,14 @@ describe('the owner and a live write grantee can manage links', () => {
     createdLinks.push(extra.id)
     await revokeShareLink(writerId, extra.id)
     expect(await prisma.shareLink.findUnique({ where: { id: extra.id } })).toBeNull()
+  })
+})
+
+describe('a link id, which is all it takes to open the link', () => {
+  it('is not in the permission list a reader gets, only that one is a link', async () => {
+    const permissions = await listItemPermissionsForUser(readerId, itemId)
+    expect(permissions.filter((p) => p.linkId).map((p) => p.linkId)).toEqual(['link'])
+    expect(JSON.stringify(permissions)).not.toContain(linkId)
   })
 })
 

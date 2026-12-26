@@ -5,6 +5,7 @@ import type { Route } from './+types/sign-in'
 import { authClient } from '@/.client/auth'
 import { SignInPage } from '@/components/views/sign-in'
 import { toUserInitial } from '@/utils/converters'
+import { safeNextPath } from '@/utils/share-paths'
 
 export const meta: Route.MetaFunction = (props) => [
   { title: 'Stashly | sign-in' },
@@ -18,14 +19,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     headers: request.headers,
   })
 
+  // Someone who came from a share link goes back to it.
+  const next = safeNextPath(new URL(request.url).searchParams.get('next'))
   if (session) {
-    return redirect(`/${session.user.id}/stash`)
+    return redirect(next ?? `/${session.user.id}/stash`)
   }
-  return { account: await getRememberedAccount(request) }
+  return { next, account: await getRememberedAccount(request) }
 }
 
 export default function SignIn({ loaderData }: Route.ComponentProps) {
-  const { account } = loaderData
+  const { account, next } = loaderData
+  const callbackURL = next ?? undefined
   return (
     <SignInPage
         user={
@@ -46,12 +50,13 @@ export default function SignIn({ loaderData }: Route.ComponentProps) {
                 await authClient.signIn.social({
                   provider: account.provider,
                   loginHint: account.email,
+                  callbackURL,
                 })
               }
             : undefined
         }
         onProviderSignIn={async (provider) => {
-          await authClient.signIn.social({ provider })
+          await authClient.signIn.social({ provider, callbackURL })
         }}
       />
   )

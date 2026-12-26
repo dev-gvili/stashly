@@ -1,6 +1,7 @@
 import './env'
 import { getClient, init } from '@vinktarhq/node'
 import { withoutValuesInReport } from './error-privacy'
+import { withoutShareIds } from '../utils/share-paths'
 
 /**
  * Vinktar (product analytics and error tracking) for the server.
@@ -20,7 +21,9 @@ if (!getClient()) {
   init({
     enabled: process.env.NODE_ENV !== 'test',
     captureErrors: true,
-    beforeSend: withoutValuesInReport,
+    // A request's address can hold a share link's id, which opens the link.
+    beforeSend: (report) => withoutShareIds(withoutValuesInReport(report)),
+    beforeTrack: withoutShareIds,
   })
 }
 

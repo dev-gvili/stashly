@@ -146,6 +146,15 @@ export default [
     ]),
   ]),
 
+  // Share links, outside the app layout: they also open for people with no
+  // account. `routes/share/layout.tsx` looks the visitor up; every check is in
+  // `share-visit-actions.ts`.
+  route('s/:linkId', 'routes/share/layout.tsx', [
+    index('routes/share/link.tsx'),
+    route('items/:itemId', 'routes/share/item.tsx'),
+    route('items/:itemId/download', 'routes/share/download.ts'),
+  ]),
+
   // App main layout, shared between stash ( user ui ), workspaces ( collaboration ui ), and settings,
   layout('routes/layout.tsx', { id: 'layout' }, [
     // Index route, for redirect after signin
