@@ -47,7 +47,7 @@ export function HomeFeed({ recent, collections, me, moreHref }: HomeFeedProps) {
         <Tabs value={feed.tab} onValueChange={feed.setTab}>
           <TabsList className="h-auto flex-wrap border border-border/50">
             {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} className="h-7 gap-1.5 px-3">
+              <TabsTrigger key={t.value} value={t.value} className="h-7 gap-1.5 px-3 max-sm:gap-1 max-sm:px-1.5">
                 <span className="font-stashly text-xs font-medium">{t.label}</span>
                 <span className="font-stashly text-2xs text-muted-foreground tabular-nums">{feed.counts[t.value]}</span>
               </TabsTrigger>

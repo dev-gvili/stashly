@@ -47,6 +47,7 @@ import {
   toErrorInfo,
   toRouteError,
 } from '@/utils/api.errors'
+import { toMovedRedirectUrl } from '@/utils/move-urls'
 import { toTrashRedirectUrl } from '@/utils/trash-urls'
 import { clampPendingLimit } from '@/utils/embedding-backfill'
 import { parseFormData, parseSearchParams } from '@/utils/parsers'
@@ -315,8 +316,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           user.id,
           parsedData.currentParentId
         )
-        searchParams = removeQueryParam(searchParams, 'selectedItem')
-        return redirect(`${url.pathname}?${searchParams.toString()}`)
+        url.search = removeQueryParam(searchParams, 'selectedItem').toString()
+        // From the file's own page this goes to the file in its new folder:
+        // the old address would 404.
+        return redirect(
+          toMovedRedirectUrl(url, {
+            itemId: parsedData.selectedItem,
+            fromFolderId: parsedData.currentParentId,
+            toFolderId: parsedData.targetFolderId,
+          })
+        )
       } catch (e) {
         const err = toErrorInfo(e)
         const status = err.status ?? 500
