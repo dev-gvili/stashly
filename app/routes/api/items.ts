@@ -40,7 +40,13 @@ import {
   getSensitiveScanText,
   saveSensitiveScan,
 } from '@/services/sensitivity-actions'
-import { parseOrRespond, rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
+import {
+  parseOrRespond,
+  rethrowAsResponse,
+  StashlyErrorCode,
+  toErrorInfo,
+  toRouteError,
+} from '@/utils/api.errors'
 import { toTrashRedirectUrl } from '@/utils/trash-urls'
 import { clampPendingLimit } from '@/utils/embedding-backfill'
 import { parseFormData, parseSearchParams } from '@/utils/parsers'
@@ -328,7 +334,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         return redirect(`${url.pathname}?${searchParams.toString()}`)
       } catch (e) {
         const err = toErrorInfo(e)
-        return { success: false, error: err.message }
+        return data({ success: false, error: err.message }, { status: err.status ?? 500 })
       }
     }
     case 'create_folder_inline': {
@@ -580,9 +586,12 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     }
     case 'save_search_chunk_embeddings': {
       try {
-        const parsed: { chunkId: string; vector: number[] }[] = JSON.parse(
-          parsedData.embeddings
-        )
+        let parsed: { chunkId: string; vector: number[] }[]
+        try {
+          parsed = JSON.parse(parsedData.embeddings)
+        } catch {
+          throw toRouteError(StashlyErrorCode.INVALID_INPUT, 'Malformed search embeddings')
+        }
         if (!Array.isArray(parsed) || parsed.length === 0) {
           return data({ success: true, written: 0 })
         }
@@ -604,8 +613,8 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         const result = await reindexTextItems(user.id, parsedData.limit)
         return data({ success: true, ...result })
       } catch (e) {
-        const err = e as { message?: string }
-        return { success: false, error: err.message }
+        const err = toErrorInfo(e)
+        return data({ success: false, error: err.message }, { status: err.status ?? 500 })
       }
     }
     default:

@@ -20,6 +20,7 @@ import {
   upsertPdfFacet,
   upsertVideoFacet,
 } from './item-actions'
+import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
 import {
   assertItemAccess,
   assertItemsAccess,
@@ -1176,7 +1177,8 @@ export async function setSearchChunkVectors(
   const literals: string[] = []
   for (const { chunkId, vector } of entries) {
     if (vector.length !== SEARCH_VECTOR_DIM) {
-      throw new Error(
+      throw new StashlyError(
+        StashlyErrorCode.INVALID_INPUT,
         `Expected ${SEARCH_VECTOR_DIM}-dim vector, got ${vector.length}`,
       )
     }

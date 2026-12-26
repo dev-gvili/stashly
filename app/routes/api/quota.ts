@@ -23,7 +23,7 @@ export async function action({ request, context }: Route.ActionArgs) {
   // Read-only. An unknown action — including the write actions this route used
   // to accept — or a bad size is the client's mistake: answer 400, not the 500
   // a thrown ZodError would become.
-  const parsed = quotaApiRouteInput.safeParse(await request.json())
+  const parsed = quotaApiRouteInput.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     throw data({ error: 'Invalid quota request' }, { status: 400 })
   }

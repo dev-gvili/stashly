@@ -151,7 +151,7 @@ export async function action({ request, context }: Route.ActionArgs) {
     }
     console.error('[invitations action]', e)
     return data(
-      { success: false, error: `An unexpected error occurred: ${e}` },
+      { success: false, error: 'An unexpected error occurred' },
       { status: 500 }
     )
   }

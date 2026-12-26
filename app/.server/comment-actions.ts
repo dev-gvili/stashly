@@ -38,6 +38,10 @@ export async function listComments(userId: string, itemId: string) {
 
 /**
  * Create a new comment on an item. Needs read access to it.
+ *
+ * @throws `ITEM_NOT_FOUND` (404) when the item goes away after the access check, and
+ *   `COMMENT_ALREADY_EXISTS` (409) for a second comment: the table holds one
+ *   per person per item.
  */
 export async function createComment({
   content,
@@ -56,6 +60,11 @@ export async function createComment({
       item: { connect: { id: itemId } },
       owner: { connect: { id: ownerId } },
     },
+  }).catch((e: unknown) => {
+    const code = (e as { code?: string })?.code
+    if (code === 'P2025') throw toRouteError(StashlyErrorCode.ITEM_NOT_FOUND)
+    if (code === 'P2002') throw toRouteError(StashlyErrorCode.COMMENT_ALREADY_EXISTS)
+    throw e
   })
   createActivity({
     item: { connect: { id: itemId } },
