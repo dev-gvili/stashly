@@ -161,6 +161,15 @@ test.describe('on a phone', () => {
       )
     expect(first).toBeGreaterThanOrEqual(8)
   })
+
+  test("Home's filters stay on one line on a 375px screen", async ({ phone }) => {
+    await phone.setViewportSize({ width: 375, height: 667 })
+    await phone.goto(`/${TEST_USER_ID}/stash`)
+    const tabs = phone.getByRole('main').getByRole('tab')
+    await expect(tabs).toHaveCount(4)
+    const tops = await tabs.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top))
+    expect(new Set(tops).size).toBe(1)
+  })
 })
 
 test.describe('the file page', () => {
