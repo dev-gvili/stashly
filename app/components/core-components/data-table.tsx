@@ -21,6 +21,8 @@ export interface DataTableColumn<T> {
    */
   width?: string
   align?: 'left' | 'right' | 'center'
+  /** Classes for the header and every cell, e.g. `max-sm:hidden` to drop the column on a phone. */
+  className?: string
   /** Render the cell content for a given row. */
   cell: (row: T) => React.ReactNode
   /** Show sort indicators and call onSort when the header is clicked. */
@@ -35,11 +37,11 @@ export interface DataTableProps<T> {
   /** Names the row's checkbox for assistive tech: "Select {label}". */
   getRowLabel?: (row: T) => string
   onRowClick?: (row: T) => void
-  /** Show a hover-reveal checkbox column. Requires selectedIds + onSelectChange. */
+  /** Show a hover-reveal checkbox column (always shown on touch). Requires selectedIds + onSelectChange. */
   selectable?: boolean
   selectedIds?: Set<string>
   onSelectChange?: (id: string, checked: boolean) => void
-  /** Trailing slot rendered per row, hidden until hover. */
+  /** Trailing slot rendered per row, hidden until hover (always shown on touch). */
   actions?: (row: T) => React.ReactNode
   emptyState?: React.ReactNode
   className?: string
@@ -116,6 +118,7 @@ export function DataTable<T extends object>({
                   col.align === 'center' && 'text-center',
                   col.sortable && 'cursor-pointer select-none',
                   col.sortable && 'hover:text-foreground transition-colors',
+                  col.className,
                 )}
                 onClick={
                  col.key && col.sortable && onSort ? () => onSort(col.key) : undefined
@@ -176,7 +179,7 @@ export function DataTable<T extends object>({
                       onCheckedChange={(checked) =>
                         onSelectChange?.(id, !!checked)
                       }
-                      className="opacity-0 group-hover:opacity-100 data-[state=checked]:opacity-100 transition-opacity"
+                      className="opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 data-[state=checked]:opacity-100 transition-opacity"
                     />
                   </TableCell>
                 )}
@@ -192,6 +195,7 @@ export function DataTable<T extends object>({
                       col.align === 'center' && 'text-center',
                       // Primary (grow) column — enable truncation
                       !col.width && 'overflow-hidden',
+                      col.className,
                     )}
                   >
                     {col.cell(row)}
@@ -205,7 +209,7 @@ export function DataTable<T extends object>({
                     className="py-0 px-2 h-14 align-middle"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity">
                       {actions(row)}
                     </div>
                   </TableCell>

@@ -3,6 +3,7 @@ import { LoadMoreItems } from '@/components/core-components/buttons'
 import { FileCardDetail } from '@/components/core-components/file-card-variants'
 import { FolderCardTab } from '@/components/views/folder-card-components/folder-card-tab'
 import { GridLayout } from '@/components/views/grid-view'
+import { ListLayout } from '@/components/views/list-view'
 import { itemVariants } from '@/components/views/variants'
 import { usePagination } from '@/hooks/usePagination'
 import { getPinnedItems } from '@/services/pin-actions'
@@ -33,6 +34,7 @@ export default function Pinned() {
       <SelectionProvider items={items.map((i) => i.id)}>
         {/* No empty grid: it appears after hydration (`?layout=` is written
             then) and would push the empty state down. */}
+        {items.length > 0 && <ListLayout items={items} />}
         {items.length > 0 && (
           <GridLayout>
             {items.map((item) => (

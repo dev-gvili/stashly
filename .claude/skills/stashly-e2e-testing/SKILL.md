@@ -72,6 +72,7 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 | `tripwire.spec.ts`, `tripwire-rescan.spec.ts` | The sensitive-data check in the share dialog, and when it scans again |
 | `lost-connection.spec.ts` | A request that gets no reply keeps the page and offers "Try again" (the connection is really cut) |
 | `empty-state-shift.spec.ts` | An empty page's title doesn't move on hydration |
+| `ui-debt.spec.ts` | Controls that looked finished and weren't: list view in a folder, Favorites and Pinned; card and row controls and the side margins on a touch phone; Move and Add to collection on the file page; a PDF thumbnail showing the top of its page |
 | `ai-roadmap.spec.ts` | The `/stash/ai/roadmap` page |
 
 ## Prerequisites

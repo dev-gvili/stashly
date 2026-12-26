@@ -63,13 +63,19 @@ export const ListLayout = <T extends StashItem>({ items }: ListViewProps<T>) => 
             {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" />}
             {/* The row's click is mouse-only; this link is how a keyboard
                 (and a middle-click) opens the item. */}
-            <Link
-              to={hrefFor(item)}
-              className="truncate text-sm rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {item.name}
-            </Link>
+            <div className="min-w-0">
+              <Link
+                to={hrefFor(item)}
+                className="block truncate text-sm rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {item.name}
+              </Link>
+              {/* A phone has room for the name or the columns, not both. */}
+              <span className="text-xs text-muted-foreground sm:hidden">
+                {formatSize('byte', 'unit', item.size)}
+              </span>
+            </div>
           </div>
         )
       },
@@ -78,6 +84,7 @@ export const ListLayout = <T extends StashItem>({ items }: ListViewProps<T>) => 
       key: 'size',
       header: 'Size',
       width: '110px',
+      className: 'max-sm:hidden',
       align: 'right',
       cell: (item) => (
         <span className="text-sm text-muted-foreground">
@@ -89,6 +96,7 @@ export const ListLayout = <T extends StashItem>({ items }: ListViewProps<T>) => 
       key: 'count',
       header: 'Items',
       width: '80px',
+      className: 'max-sm:hidden',
       align: 'right',
       cell: (item) =>
         item.type === 'folder' ? (
