@@ -43,7 +43,7 @@ at 399 s, and the markdown and image files all have their facets.
 | `indexing-item.machine.ts` | One file's metadata: read, save, retry |
 | `embed.machine.ts` | One set of chunks' vectors: embed, save, retry |
 | `ocr.machine.ts` | One scanned PDF, page by page; hands each page's chunks out |
-| `caption.machine.ts` | One image: caption it in the browser, save it as the description if that is empty; hands the caption's chunks out |
+| `caption.machine.ts` | Legacy, only behind the `stashly:ai-registry` dev switch: captions one image. Uploads use the registry's `caption` feature (`app/ai/features/caption/`) |
 | `indexing-queue.machine.ts` | Two lanes, 2 at a time each; collects metadata saves for the page reload |
 | `client.ts` | The tab's queue instance, `enqueueIndexing`, `pauseDeferredIndexing`, `resumeDeferredIndexing`, `markIndexingRevalidated` |
 | `hooks.ts` | `useIndexingRevalidation`: one page reload per batch |
@@ -60,7 +60,7 @@ indexingQueue (module scope, parallel)
 │    ├── spawn(embedMachine, { itemId, chunks })
 │    │     embeddingChunks → savingVectors ⇄ retry ──→ embedded | withoutVectors
 │    ├── spawn(ocrMachine, { itemId, file })
-│    └── spawn(captionMachine, { itemId, file })   images, Caption switch on
+│    └── spawn(featureMachine, { feature, itemId, file })   captions: images, Caption switch on
 │          transcribing ──→ transcribed | failed
 │            └─ each saved page: pageChunks ──→ a new embed job
 ```
@@ -81,7 +81,7 @@ pauses thumbnail downloads. A pause starts nothing new; a running job finishes.
   emits its chunks; the queue turns each page into an `embed.machine` job. A
   scanned PDF still waiting for OCR when the tab reloads gets no OCR text: OCR
   has no backfill.
-- **Captions never overwrite a description.** `caption.machine` runs Florence-2
+- **Captions never overwrite a description.** The registry's `caption` feature runs Florence-2
   (`app/workers/caption.ai.ts`, in its own worker) on an uploaded JPEG, PNG,
   WebP, GIF, AVIF or BMP while Settings > AI & privacy > Caption is on, and
   posts `save_image_caption`. The server writes it into `Item.description` only

@@ -86,7 +86,7 @@ by name — the same exclusion has to appear in the re-index candidate SQL, or a
 refused candidate sits at the head of the queue forever.
 
 Images get a body from a fourth producer, outside `extractMediaMetadata`: the
-browser caption model (`caption.machine.ts`, or the registry's `caption` feature; `save_image_caption`). Its text is
+browser caption model (the registry's `caption` feature; `save_image_caption`). Its text is
 generated, so its passages carry the "AI description" section and never pass as
 text quoted from the file.
 

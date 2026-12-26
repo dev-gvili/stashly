@@ -17,27 +17,28 @@ describe('parseRegistryFlag', () => {
 describe('isRegistryFeatureEnabled', () => {
   const on = (id: string, raw: string | null) => isRegistryFeatureEnabled(id, () => raw)
 
-  it('runs OCR and Earmark through the registry by default and leaves caption on its legacy machine', () => {
-    expect(DEFAULT_REGISTRY_FEATURES).toEqual(new Set(['ocr', 'earmark']))
+  it('runs OCR, captions and Earmark through the registry by default', () => {
+    expect(DEFAULT_REGISTRY_FEATURES).toEqual(new Set(['ocr', 'caption', 'earmark']))
     expect(on('ocr', null)).toBe(true)
+    expect(on('caption', null)).toBe(true)
     expect(on('earmark', null)).toBe(true)
-    expect(on('caption', null)).toBe(false)
   })
   it('never runs Tripwire on upload by default: it scans only at share time', () => {
     expect(on('tripwire', null)).toBe(false)
   })
   it('keeps the defaults for a blank value', () => {
     expect(on('ocr', '')).toBe(true)
-    expect(on('caption', '  ')).toBe(false)
+    expect(on('caption', '  ')).toBe(true)
   })
   it('adds a listed feature on top of the defaults', () => {
-    expect(on('caption', 'caption')).toBe(true)
-    expect(on('ocr', 'caption')).toBe(true)
+    expect(on('tripwire', 'tripwire')).toBe(true)
+    expect(on('ocr', 'tripwire')).toBe(true)
   })
   it('turns one feature off with -id, leaving the others alone', () => {
     expect(on('ocr', '-ocr')).toBe(false)
-    expect(on('caption', '-ocr')).toBe(false)
-    expect(on('caption', 'caption,-ocr')).toBe(true)
+    expect(on('caption', '-ocr')).toBe(true)
+    expect(on('caption', '-caption')).toBe(false)
+    expect(on('ocr', '-caption')).toBe(true)
   })
   it('puts every feature back on its legacy machine with none', () => {
     expect(on('ocr', 'none')).toBe(false)
@@ -49,6 +50,7 @@ describe('isRegistryFeatureEnabled', () => {
   })
   it('falls back to the defaults when storage is unavailable (no localStorage in Node)', () => {
     expect(isRegistryFeatureEnabled('ocr')).toBe(true)
-    expect(isRegistryFeatureEnabled('caption')).toBe(false)
+    expect(isRegistryFeatureEnabled('caption')).toBe(true)
+    expect(isRegistryFeatureEnabled('tripwire')).toBe(false)
   })
 })
