@@ -7,14 +7,16 @@
  * the search text, and labels, storage addresses and console lines name files.
  */
 import type { Breadcrumb } from '@vinktarhq/browser'
+import { withoutShareIds } from '@/utils/share-paths'
 
 const withoutQuery = (url: unknown) =>
   typeof url === 'string' ? url.split(/[?#]/)[0] : url
 
-/** An event or error report without the page title and any referrer's query. */
+/** An event or error report without the page title, any referrer's query and any share link's id. */
 export function withoutPrivateText(
-  report: Record<string, unknown>
+  raw: Record<string, unknown>
 ): Record<string, unknown> {
+  const report = withoutShareIds(raw)
   const { page_title: _title, ...context } = (report.context ?? {}) as Record<
     string,
     unknown
@@ -45,13 +47,15 @@ const LABEL = /\[aria-label="[\s\S]*?"\](?= > |$)/g
 /**
  * One step of the trail without the user content in it, or null to drop it.
  *
+ * @param raw - The step as the SDK recorded it.
  * @param origin - Our own origin. Its addresses hold ids; any other host is
  *   storage, whose path is the person's file.
  */
 export function withoutPrivateCrumb(
-  crumb: Breadcrumb,
+  raw: Breadcrumb,
   origin: string
 ): Breadcrumb | null {
+  const crumb = withoutShareIds(raw)
   if (crumb.category === 'console') return null
   if (crumb.category === 'ui.click')
     return { ...crumb, message: crumb.message.replace(LABEL, '') }

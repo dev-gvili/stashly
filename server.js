@@ -57,6 +57,8 @@ if (DEVELOPMENT) {
     '/assets',
     express.static('build/client/assets', { immutable: true, maxAge: '1y' })
   )
+  // A share link's id opens the link, so it stays out of the log.
+  morgan.token('url', (req) => String('originalUrl' in req ? req.originalUrl : req.url).replace(/sl_[\w-]{8,}/g, 'sl_…'))
   app.use(morgan('tiny'))
   app.use(express.static('build/client', { maxAge: '1h' }))
   app.use(await import(BUILD_PATH).then((mod) => mod.app))

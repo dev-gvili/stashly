@@ -703,7 +703,6 @@ export function ShareDialog({
     }
 
     if (linkSettings.password) {
-      console.log('Setting password', linkSettings)
       submitLinkMutation('update_link_password', {
         linkId: generalLink.id,
         password: linkSettings.passwordValue,

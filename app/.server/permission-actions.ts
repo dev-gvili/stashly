@@ -802,7 +802,9 @@ export async function revokeItemPermission(
 /**
  * List `itemId`'s permissions for a caller with read access to it.
  *
- * Each permission carries only the user fields the share dialog shows.
+ * Each permission carries only the user fields the share dialog shows. A link's
+ * grant is marked (`linkId: 'link'`), never named: the id opens the link, and
+ * a reader who kept it could come back after losing their own access.
  *
  * @throws `FORBIDDEN` (403) when `userId` has no live read grant and is not
  *   the owner.
@@ -812,12 +814,16 @@ export async function revokeItemPermission(
  */
 export async function listItemPermissionsForUser(userId: string, itemId: string) {
   await assertItemPermission(userId, itemId, 'read')
-  return prisma.permission.findMany({
+  const permissions = await prisma.permission.findMany({
     where: { itemId },
     include: {
       users: { select: { id: true, name: true, email: true, image: true } },
     },
   })
+  return permissions.map(({ linkId, ...permission }) => ({
+    ...permission,
+    linkId: linkId && 'link',
+  }))
 }
 
 /**
