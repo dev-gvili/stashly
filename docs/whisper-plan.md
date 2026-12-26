@@ -71,8 +71,8 @@ Proposed, as its own small phase: two groups on that page.
 ## How it works
 
 1. **Read** the file in a worker, streamed, from the local file or the stored one (ranged reads). Reuses `openAudio`, `decodeToMono` and `Resampler`, at 16 kHz. Earmark's code is imported, not changed.
-2. **Cut** into windows of at most 30 s, Whisper's own input size, and skip silence.
-3. **Find the language** (next section).
+2. **Find the language first,** from the opening seconds of speech, and pass it to Whisper. This is the order the owner's demo pipeline uses.
+3. **Cut** into 30 s windows with a 5 s overlap, the owner's settings, and skip silence.
 4. **Transcribe** one window per AI-queue job, so other work can run between windows. `interactive` for a button, `background` otherwise.
 5. **Save** each window as it finishes. A closed tab continues from the last saved time.
 6. **Embed** the text through the existing search embedder (`emitChunks`). If One Space replaces that embedder, Whisper doesn't change.
@@ -82,9 +82,17 @@ No correction step. In the benchmark, the Hebrew mistakes on record came from th
 
 ### Three things the demo code doesn't solve
 
-- **Language is not automatic.** transformers.js 4.3.2 has `TODO: Implement language detection` and falls back to **English** when no language is passed. The Settings text "detected automatically" would be untrue. The demo loads a second model for this. Proposed instead: one Whisper decoder step that scores the language tokens, with no extra download. Phase 1 has to prove it, on mixed Hebrew and English too.
+- **The language detector can't ship in a paid product.** transformers.js 4.3.2 can't detect the language itself (`TODO: Implement language detection`) and falls back to **English**, so detecting it first is required, not only faster. The demo does this with `mms-lid-126`, on the first 8 s, then 15 s if unsure. But that model is **CC BY-NC 4.0, non-commercial**, and its smallest version adds 572 MB. Proposed: keep the order and swap the detector. Whisper reads the first window once, one decoder step scores its language tokens, and that language is passed on. No second download, MIT licence. Phase 1 compares it with `mms-lid-126` on the same recordings.
 - **The model isn't pinned.** The demo uses `pipeline()`, which reads `config.json` from `main`, and it bypasses the shared queue and the checked model cache. The feature loads through `withVerifiedFiles`, pinned to commit `360ebcde2559d60bb474678be3c1de9ef347d01a`.
-- **A running job can't be interrupted.** At the benchmark's rate one 30 s window holds the GPU for about 14 s, so a search typed meanwhile could wait that long. If phase 1 confirms it, use shorter windows and measure what accuracy they cost.
+- **A running job can't be interrupted.** The demo sends 60 s at a time, which Whisper splits into 30 s windows with a 5 s overlap. At the benchmark's rate one such group holds the GPU for about 28 s, and a search typed meanwhile waits. Proposed: the same windows, but each one its own job, about 9 s by the same estimate.
+
+Three details of the demo to fix on the way:
+
+- The overlap exists only **inside** each 60 s group. The groups themselves don't overlap, so a word on the minute mark can be cut. One continuous run of windows fixes that.
+- The detector returns three-letter codes and the demo keeps the first two letters. That works for `heb` and `eng`, but turns `spa`, `por`, `pol`, `jpn` and `cmn` into codes the demo rejects, so Spanish, Portuguese, Polish, Japanese and Chinese are transcribed as English.
+- The detector looks only at the start of the file, where there may be music or silence. Detection should use the first window that has speech.
+
+The owner's settings (30 s, 5 s overlap) gave good results in Hebrew and English, so they are the baseline in phase 1. The one alternative to measure against them is cutting at pauses with no overlap, which transcribes less audio twice.
 
 ### Model files (Hugging Face, 26 Dec 2026)
 
@@ -143,7 +151,7 @@ Each is one commit and stops for a check.
 
 | # | Phase | Done when |
 |---|---|---|
-| 1 | **Measure on the GTX 1650.** q4f16, q4 and fp16; memory, speed, language detection, invented text on music and silence. Real recordings: Hebrew, English, mixed | A page in `docs/measurements/` and one version chosen |
+| 1 | **Measure on the GTX 1650.** q4f16, q4 and fp16; memory, speed, language detection against `mms-lid-126`, 30 s windows with a 5 s overlap against cuts at pauses, invented text on music and silence. Real recordings: Hebrew, English, mixed | A page in `docs/measurements/` and one version chosen |
 | 2 | **Database and saving.** Schema, migration, `transcript-actions.ts`, the save intent | Tests pass on a real Postgres |
 | 3 | **The feature, button only.** `app/ai/features/whisper/`, worker, "Transcribe" button with progress | A real video transcribed, closed halfway, and continued |
 | 4 | **Search and jump.** Transcript passages in results, opening at `?t=` | A phrase said in a video opens at that second |
