@@ -481,9 +481,9 @@ test.describe('thumbnail machine — scheduling', () => {
   test('a queued job can be cancelled but a running one is left to finish', async ({
     page,
   }) => {
-    const uploadPage = new UploadPage(page)
-    await uploadPage.goto(TEST_USER_ID)
-    await expectManagerReady(page)
+    // An empty folder: on the home page, an earlier test's card without a
+    // thumbnail can queue its own download beside these three.
+    await openEmptyFolder(page)
 
     // Both halves in one synchronous turn. A job against an unresolvable id
     // settles in tens of milliseconds, so reading the "running" case a round
