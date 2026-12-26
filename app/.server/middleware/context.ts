@@ -22,6 +22,13 @@ import type { WorkspaceMemberData } from '@/services/workspace-actions'
 export const sessionContext = createContext<AuthSession>()
 
 /**
+ * The session on a page anyone may open, or null for a visitor who isn't
+ * signed in. Set by `optionalAuthMiddleware`, on the share pages only: under
+ * the app layout use `sessionContext`, which is never null.
+ */
+export const visitorContext = createContext<AuthSession | null>()
+
+/**
  * Every workspace the signed-in user is a member of, with their role in each.
  *
  * Set by `workspaceMiddleware`, which no route registers since 2026-10-30: its
