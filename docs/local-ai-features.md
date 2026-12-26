@@ -238,6 +238,8 @@ const clap = await pipeline('zero-shot-audio-classification','Xenova/clap-htsat-
 
 ### 5. One Space: a single semantic index for text, images, PDF pages, audio and video
 
+> **Model test, 26 Dec 2026.** EmbeddingGemma 2 found the right Hebrew passage first for 77.4% of questions (MPNet, today's search model: 6.2%) and the right photo for 78.3% of Hebrew captions. CPU only, public data; no model is picked yet. [Results](measurements/one-space-model-test-2026-12-26.md).
+
 **Category / effort:** Advanced · 2–3 weeks. **Unlocks 9, 11 and 12.**
 
 **Description.** Today Stashly has a text-embedding index. One Space adds **one shared 768-d vector space for every modality**, so a query like "whiteboard sketch of the Q3 pricing tiers" returns the phone photo, the slide on page 14 of a PDF (matched visually, ColPali-style, without OCR), and the 3-minute mark of the recording where it was discussed, ranked together. Add **Lens Lasso**: drag a box over any region of an image or page to search the library with it ("find other docs with this logo / this chart / this signature").
