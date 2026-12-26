@@ -1019,6 +1019,30 @@ describe('moveItems', () => {
     expect((await totalsOf(rootId)).size).toBe(rootBefore.size)
   })
 
+  it('records each item’s own folder as its origin when one move gathers from several (item 112)', async () => {
+    const a = await makeFolder('origin-a', rootId)
+    const b = await makeFolder('origin-b', rootId)
+    const to = await makeFolder('origin-to', rootId)
+    const fromA = await makeFile('from-a.txt', a, 1n)
+    const alsoFromA = await makeFile('also-from-a.txt', a, 1n)
+    const fromB = await makeFile('from-b.txt', b, 1n)
+    const ids = [fromA, alsoFromA, fromB]
+
+    await moveItems(ids, to, ownerId)
+
+    // The activity is written after the move answers.
+    const moves = () =>
+      prisma.activity.findMany({
+        where: { itemId: { in: ids }, action: { move: { isNot: null } } },
+        select: { itemId: true, action: { select: { move: true } } },
+      })
+    await expect.poll(async () => (await moves()).length, { timeout: 5_000 }).toBe(3)
+    const origins = new Map((await moves()).map((m) => [m.itemId, m.action?.move]))
+    expect(origins.get(fromA)).toMatchObject({ fromParentId: a, fromParentName: 'origin-a', toParentId: to })
+    expect(origins.get(alsoFromA)).toMatchObject({ fromParentId: a, fromParentName: 'origin-a', toParentId: to })
+    expect(origins.get(fromB)).toMatchObject({ fromParentId: b, fromParentName: 'origin-b', toParentId: to })
+  })
+
   it('lets a collaborator with write on the items and the destination move them in the owner’s drive', async () => {
     const from = await makeFolder('collab-move-from', rootId)
     const to = await makeFolder('collab-move-to', rootId)

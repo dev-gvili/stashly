@@ -14,7 +14,7 @@
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
 - **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109 on the owner's word; items 10, 13, 16 and 112 open and unblocked.
 
-**Status at 25 Dec 2026 (latest: item 112, and the items checked against the code, except 109):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 6 new and open: 13 and 112 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Item 112 was added 19 Dec to the details only; it now has its rows in both tables, still unscored.
+**Status at 26 Dec 2026 (latest: item 112 resolved; the others checked against the code 25 Dec, except 109):** 98 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Item 112 was never scored.
 
 **Status at 13 Dec 2026 (items 104, 110, 111):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 from the audit and unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Each of the five select-all phase 1 fixes now has its own item: 105–107 from 8 Dec, and 110 (rename checked no permission, `62e5c6a`) and 111 (a refused move or rename answered 200, `85417f5`, `60efb6f`), both resolved 23 Nov. Item 104 and items 105–109 were both added on 8 Dec and covered the same ground, so 104 is closed as split into 105–111.
 
@@ -259,7 +259,7 @@
 | 109 | **new** The throwaway database `stashly_p51` is still on the dev server | 10 | Drop it | The owner's word (a DB mutation) |
 | 110 | ~~Rename checked no permission~~ | 30 | Resolved 2026-11-23 (`62e5c6a`): rename asserts write on the item first; no access or read only answers 403 | — |
 | 111 | ~~A refused move or rename answered 200~~ | 15 | Resolved 2026-11-23 (`85417f5`, `60efb6f`): refusals answer their real 4xx status | — |
-| 112 | **new** A move from several folders records one origin for every item | — | Record the origin per item in `moveItems` | — |
+| 112 | ~~A move from several folders records one origin for every item~~ | — | Resolved 2026-12-26: `moveItems` records each item's own folder | — |
 
 Items marked *TASKS.md* are already root-caused in your backlog; this register scores them alongside new findings so they can be sequenced together.
 
@@ -378,7 +378,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 109 | The throwaway database `stashly_p51` is still on the dev server | Infrastructure | 1 | 1 | 1 | **10** (Low) | 5 min | New 24 Nov |
 | 110 | ~~Rename checked no permission~~ | Code | 3 | 3 | 1 | **30** (High) | 1 h | Resolved 23 Nov |
 | 111 | ~~A refused move or rename answered 200~~ | Code | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 23 Nov |
-| 112 | A move from several folders records one origin for every item | Code | — | — | — | Not scored | — | New 19 Dec |
+| 112 | ~~A move from several folders records one origin for every item~~ | Code | — | — | — | Not scored | — | Resolved 26 Dec |
 
 ## Details
 
@@ -1878,7 +1878,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 
 - **Evidence:** `moveItems` (`app/.server/item-actions.ts:452`) sets `sourceId = currentParentId || items[0]?.parentId`, then names that one folder as the origin (`fromParentId`, `fromParentName`) in the activity it writes and in the `from_folder_id` event, for every id in the move. When the items come from more than one folder (a search result, a selection across a collection), the folder the caller sent, or the first item's folder, is recorded for all of them. Anything built on the recorded origin is wrong for the rest, for example the Librarian's undo record (`docs/local-ai-features.md`). Read from the code only; not reproduced against the dev database.
 - **Fix:** read each item's own `parentId` in the transaction before the update (the items are already loaded there) and record the origin per item, or one activity per source folder.
-- **Status 2026-12-25: open.** `moveItems` still records one origin for the whole move.
+- **Status 2026-12-26: resolved.** `moveItems` reads each item's own `parentId` in the transaction and writes it to that item's activity; the client's `currentParentId` is no longer trusted for it. `items_moved.from_folder_id` is null when the items came from more than one folder. Reproduced first on a local Postgres 16 with every migration: three files from folders A, B and C were all recorded as from A, and are now recorded as from A, B and C. Rows written before the fix keep the wrong origin: nothing in them says which are wrong. Tests: `upload-folder-tree.test.ts`, and `move-origins.spec.ts` with real uploads.
 
 ## Changes since the audit
 

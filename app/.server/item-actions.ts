@@ -291,11 +291,11 @@ export async function renameItem(
  * Moves multiple items to the same target folder.
  * Validates all structural constraints and checks write permission on every
  * source item and on the destination folder before performing the batch update.
+ * Each item's activity records the folder that item itself left.
  *
  * @param ids - IDs of the items to move.
  * @param targetFolderId - The ID of the destination folder.
  * @param userId - The ID of the user performing the operation.
- * @param currentParentId - Optional ID of the folder the items are moved from; used for activity recording (defaults to the first item's parent).
  * @throws {StashlyError} If a structural constraint is violated or the user lacks write access.
  *
  * @example
@@ -305,8 +305,7 @@ export async function renameItem(
 export async function moveItems(
   ids: string[],
   targetFolderId: string,
-  userId: string,
-  currentParentId = ''
+  userId: string
 ) {
   if (ids.length === 0) {
     return
@@ -319,7 +318,7 @@ export async function moveItems(
     )
   }
 
-  const { result, fromParentId, fromParentName, toParentId, toParentName } =
+  const { result, origins, toParentId, toParentName } =
     await prisma.$transaction(async (tx) => {
       // The folders the items leave are held FOR KEY SHARE until the move
       // commits, with the target: a trash holds its folders FOR UPDATE, so a
@@ -449,13 +448,23 @@ export async function moveItems(
         }
       }
 
-      const sourceId = currentParentId || items[0]?.parentId || ''
-      const sourceFolder = sourceId
-        ? await tx.item.findUnique({
-            where: { id: sourceId },
-            select: { name: true },
-          })
-        : null
+      // One move can gather items from several folders (a search, a collection),
+      // so the origin is read per item, before the update overwrites it (item 112).
+      const sourceIds = [...new Set(items.flatMap((i) => i.parentId ?? []))]
+      const sourceFolders = await tx.item.findMany({
+        where: { id: { in: sourceIds } },
+        select: { id: true, name: true },
+      })
+      const sourceNames = new Map(sourceFolders.map((f) => [f.id, f.name]))
+      const origins = new Map(
+        items.map(({ id, parentId }) => [
+          id,
+          {
+            fromParentId: parentId ?? '',
+            fromParentName: sourceNames.get(parentId ?? '') ?? 'My Stash',
+          },
+        ])
+      )
 
       const updated = await tx.item.updateManyAndReturn({
         where: { id: { in: ids } },
@@ -464,8 +473,7 @@ export async function moveItems(
 
       return {
         result: updated,
-        fromParentId: sourceId,
-        fromParentName: sourceFolder?.name ?? 'My Stash',
+        origins,
         toParentId: targetFolderId,
         toParentName: targetFolder!.name,
       }
@@ -489,8 +497,7 @@ export async function moveItems(
                 move: {
                   create: {
                     id: toObjectId(getPrefixForModel('MoveAction')),
-                    fromParentId,
-                    fromParentName,
+                    ...origins.get(item.id)!,
                     toParentId,
                     toParentName,
                   },
@@ -503,13 +510,15 @@ export async function moveItems(
     )
     .catch(() => {})
 
+  const fromFolderIds = new Set([...origins.values()].map((o) => o.fromParentId))
   track(
     'items_moved',
     {
       item_count: result.length,
       folder_count: result.filter((item) => item.type === 'folder').length,
       file_count: result.filter((item) => item.type === 'file').length,
-      from_folder_id: fromParentId,
+      // Null when the items came from more than one folder.
+      from_folder_id: fromFolderIds.size === 1 ? [...fromFolderIds][0] : null,
       to_folder_id: toParentId,
       workspace_id: result[0]?.workspaceId ?? null,
     },
@@ -526,7 +535,6 @@ export async function moveItems(
  * @param itemId - The ID of the item to move.
  * @param targetFolderId - The ID of the destination folder.
  * @param userId - The ID of the user performing the operation.
- * @param currentParentId - Optional ID of the folder the item is moved from; used for activity recording.
  *
  * @example
  * // Move a file into a folder
@@ -535,10 +543,9 @@ export async function moveItems(
 export async function moveItem(
   itemId: string,
   targetFolderId: string,
-  userId: string,
-  currentParentId = ''
+  userId: string
 ) {
-  return await moveItems([itemId], targetFolderId, userId, currentParentId)
+  return await moveItems([itemId], targetFolderId, userId)
 }
 
 // --- 3. UPDATE OWNER ---
