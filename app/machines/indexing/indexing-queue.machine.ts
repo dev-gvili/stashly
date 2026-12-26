@@ -7,7 +7,7 @@
  *   seconds of its rows. It also collects "metadata saved" reports, so the page
  *   reloads once when the batch is done instead of once per file.
  * - **Deferred**: vectors (`embed.machine`), OCR (`ocr.machine`) and image
- *   captions (`caption.machine`), which need
+ *   captions (the registry's `caption` feature), which need
  *   the GPU. Paused while an upload is moving bytes; the upload runner resumes
  *   it once uploads have been idle for a moment. A running job is never
  *   stopped by a pause, it just isn't followed by another.

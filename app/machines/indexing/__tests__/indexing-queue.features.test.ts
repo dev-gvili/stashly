@@ -2,8 +2,10 @@
  * Queue ↔ registry wiring: a registered feature that applies and is switched
  * on becomes a deferred job, and the chunks it emits become an embed job. The
  * registry list and the migration switch are mocked, so the test needs neither
- * a real feature nor localStorage. The metadata machine is a stub the test
- * finishes by hand, like in `indexing-queue.machine.test.ts`.
+ * a real feature nor localStorage. The exception is the test with the
+ * real list and the real defaults, which checks what an upload queues as shipped.
+ * The metadata machine is a stub the test finishes by hand, like in
+ * `indexing-queue.machine.test.ts`.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createActor, setup } from 'xstate'
@@ -58,7 +60,7 @@ const stubWorkMachine = setup({}).createMachine({
 const png = () => new File(['x'], 'a.png', { type: 'image/png' })
 
 /** A queue with one file enqueued and its metadata step finished. */
-function queueWithFinishedFile() {
+function queueWithFinishedFile({ paused = false } = {}) {
   const q = createActor(
     indexingQueueMachine.provide({
       actors: {
@@ -74,6 +76,7 @@ function queueWithFinishedFile() {
     })
   )
   q.start()
+  if (paused) q.send({ type: 'pauseDeferred' })
   q.send({ type: 'enqueue', job: { itemId: 'img', file: png() } })
   q.getSnapshot().context.running.get('img')!.send({ type: 'FINISH' })
   return q
@@ -142,6 +145,21 @@ describe('indexingQueue — registry features', () => {
     setAiGates({ caption: true })
     hoisted.enabled = new Set(['caption'])
     expect(deferredKeys(queueWithFinishedFile())).toEqual([])
+  })
+
+  it('queues one registry job and no legacy one for an image, with the real features and defaults', async () => {
+    const registry = await vi.importActual<typeof import('@/ai/registry')>('@/ai/registry')
+    const { DEFAULT_REGISTRY_FEATURES } =
+      await vi.importActual<typeof import('@/ai/registry-switch')>('@/ai/registry-switch')
+    hoisted.features = [...registry.aiFeatures]
+    hoisted.enabled = new Set(DEFAULT_REGISTRY_FEATURES)
+    setAiGates({ caption: true, index: true })
+    // Paused, so the job stays in the lane: its kind tells the two paths apart,
+    // while its key is `caption-img` on both.
+    const { deferred } = queueWithFinishedFile({ paused: true }).getSnapshot().context
+    expect(deferred.map(({ kind, key }) => ({ kind, key }))).toEqual([
+      { kind: 'feature', key: 'caption-img' },
+    ])
   })
 
   it('runNow puts a button press ahead of waiting jobs and reports its output', async () => {
