@@ -1,7 +1,7 @@
 # Engineering status
 
 What is built, what is only half built, and what is missing, checked against
-the code on 2026-12-25. The product roadmap is [`Roadmap.md`](../Roadmap.md)
+the code on 2026-12-26. The product roadmap is [`Roadmap.md`](../Roadmap.md)
 at the repo root; open engineering problems with their evidence are in
 [tech-debt.md](tech-debt.md).
 
@@ -20,6 +20,7 @@ at the repo root; open engineering problems with their evidence are in
 | Gallery | one page at `/:me/stash/images` for photos and videos, 50 at a time, with grid, river and waterfall layouts | `stashly-gallery-views` skill |
 | On-device AI | image captions, spoken narration (Echo), depth maps (Parallax), a check for sensitive data before sharing (Tripwire), sound search (Earmark); switches in Settings → AI & privacy | [`app/ai/README.md`](../app/ai/README.md), [ai-pipeline.md](ai-pipeline.md) |
 | Invitations | item and workspace invitations inside the app (no email is sent), multi-recipient, accept / reject / undo / cancel, received and sent views | [sharing-and-invitations.md](sharing-and-invitations.md) |
+| Share links | `/s/:linkId` opens a file or folder to look at and download, after checking the link, its audience, its end date and its password; the share window sets all of them | [sharing-and-invitations.md](sharing-and-invitations.md) |
 | Shared with me | `/:me/stash/shares` lists items shared with the user (`getItemsSharedWithUser`) | |
 | Notifications | live feed over SSE from Postgres `LISTEN`/`NOTIFY` | [notifications-sse.md](notifications-sse.md) |
 | Storage | storage overview and the duplicates triage page | |
@@ -29,8 +30,9 @@ at the repo root; open engineering problems with their evidence are in
 
 ## Half built
 
-- **Share links.** Can be created, changed and revoked through `/api/shares`,
-  but no route serves a link's URL, so nobody can use one yet.
+- **Share links that do more than show.** `embed` and `upload` links, and links
+  to a collection, answer "can't be opened yet". An `edit` link opens like a
+  `view` link.
 - **Billing.** Prices are read from Stripe, but nothing opens a checkout:
   `changeStoragePlan` switches the plan at once, unpaid. The webhook at
   `/api/stripe` verifies events and saves nothing (tech-debt item 19).
