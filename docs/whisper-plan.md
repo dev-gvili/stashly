@@ -82,7 +82,7 @@ No correction step. In the benchmark, the Hebrew mistakes on record came from th
 
 ### Three things the demo code doesn't solve
 
-- **The language detector can't ship in a paid product.** transformers.js 4.3.2 can't detect the language itself (`TODO: Implement language detection`) and falls back to **English**, so detecting it first is required, not only faster. The demo does this with `mms-lid-126`, on the first 8 s, then 15 s if unsure. But that model is **CC BY-NC 4.0, non-commercial**, and its smallest version adds 572 MB. Proposed: keep the order and swap the detector for SpeechBrain's **ECAPA VoxLingua107** (Apache-2.0, 107 languages, 22.6 MB as int8 ONNX, runs on the CPU), measured in the next section. Whisper's own detection isn't used: the owner tried it before and it was unreliable.
+- **The language detector can't ship in a paid product.** transformers.js 4.3.2 can't detect the language itself (`TODO: Implement language detection`) and falls back to **English**, so detecting it first is required, not only faster. The demo does this with `mms-lid-126`, on the first 8 s, then 15 s if unsure. But that model is **CC BY-NC 4.0, non-commercial**, and its smallest version adds 572 MB. Proposed: keep the order and swap the detector for SpeechBrain's **ECAPA VoxLingua107** (Apache-2.0, 107 languages, 22.6 MB as int8 ONNX, runs on the CPU), measured in the next section. Whisper's own detection isn't the default: the owner tried it before and it was unreliable. Phase 1 checks it once more.
 - **The model isn't pinned.** The demo uses `pipeline()`, which reads `config.json` from `main`, and it bypasses the shared queue and the checked model cache. The feature loads through `withVerifiedFiles`, pinned to commit `360ebcde2559d60bb474678be3c1de9ef347d01a`.
 - **A running job can't be interrupted.** The demo sends 60 s at a time, which Whisper splits into 30 s windows with a 5 s overlap. At the benchmark's rate one such group holds the GPU for about 28 s, and a search typed meanwhile waits. Proposed: the same windows, but each one its own job, about 9 s by the same estimate.
 
@@ -121,7 +121,16 @@ Whisper also has `yue` (Cantonese), which the detector doesn't know. A unit test
 
 So it listens to **8 s**, not 3 to 5. Every Russian miss at 8 s was called Belarusian. Lowering Belarusian's log-probability by 2 before choosing gives Russian 27/28, Ukrainian 22/22 (unchanged) and Belarusian 27/32 (was 30/32). The 2 was chosen on these same clips, so it needs a check on others.
 
-On the same 12 Hebrew and English clips, `mms-lid-126` (q4), this detector and Whisper's own detection (q4) were all right 12 times. Clean read speech is easy, so that doesn't contradict the owner's experience. Not measured yet: noisy recordings, phone calls, music, and Hebrew mixed with English.
+All three detectors on the same 50 clips (5 Hebrew, 7 English, 9 Spanish, 10 Russian, 10 Arabic, 9 Portuguese), 8 s of speech:
+
+| Detector | All | Russian |
+|---|---|---|
+| `mms-lid-126`, q4 | 50/50 | 10/10 |
+| Whisper large-v3-turbo's own detection, q4 | 50/50 | 10/10 |
+| ECAPA | 45/50 | 5/10 |
+| ECAPA with Belarusian lowered by 2 | 49/50 | 9/10 |
+
+ECAPA is chosen for its licence and size, not because it is the most accurate. Whisper's own detection did well here, but clean read speech is easy, and the owner found it unreliable on real files. Phase 1 therefore runs both on the owner's kind of recordings before the choice is final. Not measured yet: noisy recordings, phone calls, music, and Hebrew mixed with English.
 
 When unsure, it listens to more windows before deciding, and the person can choose the language on the button.
 
