@@ -87,7 +87,17 @@ Right item first, all on CPU with the full-precision files:
 
 Mean cosine to the original's vectors: 0.985 English and 0.968 Hebrew passages, 0.990 photos, 0.985 sounds.
 
-Checked in headless Chromium: text, one photo and one sound on the CPU, and searches, a passage and a sound through WebGPU on a software driver, which shows the answers are right and says nothing about speed. **Not checked:** the half-precision files (that driver has no `shader-f16`), and speed and memory on the GTX 1650.
+Checked in headless Chromium with one item of each kind, on the CPU and through WebGPU on a software driver (which says nothing about speed). Cosine to the original:
+
+| | CPU | WebGPU |
+|---|---|---|
+| Hebrew / English search | 0.978 / 0.990 | 0.978 / 0.990 |
+| Hebrew passage | 0.971 | 0.962 |
+| Sound | 0.982 | 0.978 |
+| Photo | 0.990 | 0.936 |
+
+**Open:** WebGPU gives less exact vectors for the longer inputs, most of all the photo. The cause isn't known, and it may be the software driver. The scores above are CPU scores, so they don't cover it.
+ **Not checked:** the half-precision files (that driver has no `shader-f16`), and speed and memory on the GTX 1650.
 
 WeMM gives 1,024 or 512 numbers, not 768, so the vector column would change too.
 
