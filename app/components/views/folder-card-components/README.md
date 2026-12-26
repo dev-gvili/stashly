@@ -6,7 +6,7 @@ Three variants were ported originally. **Variant B (`FolderCardTab`) is the only
 
 ## Files
 
-- `folder-card-tab.tsx` — Variant B: square (`aspect-square`) `bg-card` card, accent cover strip above the folder body, tab notch top-left carrying the name + created date, size + item count footer. Takes `ItemCardProps`; `children` render inside `ItemCard.Actions`.
+- `folder-card-tab.tsx` — Variant B: square (`aspect-square`) `bg-card` card, accent cover strip above the folder body, tab notch top-left carrying the name + created date, size + item count footer. Under 640px it is a short row instead (checkbox, icon, name over date, size and count, menu), because a one-column grid made each square fill the screen. Takes `ItemCardProps`; `children` render inside `ItemCard.Actions`.
 
 The SVG path math lives in [`@/utils/folder-shape`](../../../utils/folder-shape.ts), which exports `folderPathLeft` / `folderPathRight`.
 

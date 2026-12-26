@@ -10,7 +10,7 @@ export const TrashEmptyState = ({ inFolder = false }: { inFolder?: boolean }) =>
       description={
         inFolder
           ? 'This trashed folder has nothing in it.'
-          : 'Items moved to trash will appear here. Deleted items are permanently removed after 30 days.'
+          : 'Items moved to trash will appear here. They stay until you restore them or delete them for good.'
       }
       title={inFolder ? 'This folder is empty' : 'Trash is empty'}
       icon={<EmptyTrashVector />}

@@ -141,6 +141,23 @@ test.describe('on a phone', () => {
     expect((await row.getByRole('link').boundingBox())!.width).toBeGreaterThan(150)
   })
 
+  test('a folder is a short row, first in its grid too', async ({ phone }) => {
+    const parent = await createEmptyFolder(phone, `e2e-ui-rows-${Date.now()}`)
+    const long = 'A folder with quite a long name that cannot fit on a phone'
+    for (const name of ['Archive', long]) await createEmptyFolder(phone, name, parent)
+    await phone.goto(`/${TEST_USER_ID}/stash/folders/${parent}?layout=grid`)
+    for (const name of ['Archive', long]) {
+      const card = phone.locator('[data-slot="item-card"]').filter({ hasText: name })
+      await expect(card.getByText(name, { exact: true })).toBeVisible()
+      await expect(card.getByText('0 items')).toBeVisible()
+      const box = (await card.boundingBox())!
+      expect(box.height).toBeLessThanOrEqual(80)
+      // The name gives way, not the menu button.
+      const menu = (await card.getByRole('button', { name: `Actions for ${name}` }).boundingBox())!
+      expect(menu.x + menu.width).toBeLessThanOrEqual(box.x + box.width)
+    }
+  })
+
   test('a listing has the same margin on both sides, and so does the header', async ({ phone }) => {
     await phone.goto(`/${TEST_USER_ID}/stash?layout=grid&take=100`)
     const card = phone.locator('[data-slot="item-card"]').first()
