@@ -616,7 +616,7 @@ export async function expireShareLink(
 
 /**
  * Change a link's expiry, downloadability or password. Only the fields given
- * are written; `expiresAt: null` removes the expiry.
+ * are written; `null` removes the expiry or the password.
  *
  * @param actorId - The signed-in user; must be able to manage the link's item.
  * @param id - The ID of the share link.
@@ -728,10 +728,10 @@ export async function removeUserFromShareLink(
 // ---------------------------------------------------------------------------
 
 /** A link as its managers get it: the stored password stays on the server. */
-export type ManagedShareLink = Omit<ShareLink, 'password'>
+export type ManagedShareLink = Omit<ShareLink, 'password'> & { hasPassword: boolean }
 
-function withoutPassword<T extends ShareLink>({ password: _password, ...link }: T) {
-  return link
+function withoutPassword<T extends ShareLink>({ password, ...link }: T) {
+  return { ...link, hasPassword: password !== null }
 }
 
 /**

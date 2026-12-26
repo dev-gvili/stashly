@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
 import { test as base, expect } from './fixtures'
-import { OTHER_SHARED_ID, TEST_USER_ID } from './constants'
+import { E2E_ROOT_FOLDER_ID, OTHER_SHARED_ID, TEST_USER_ID } from './constants'
 import type { PrismaClient } from '../../app/prisma/client'
 import { UploadPage } from './pages/upload.page'
 import { createEmptyFolder } from './helpers/thumbnail-machine'
@@ -263,4 +263,74 @@ test('a restricted link sends a visitor to sign in and back', async ({
   // But never to another site.
   await page.goto('/auth/sign-in?next=//example.com')
   await expect(page).toHaveURL(new RegExp(`/${TEST_USER_ID}/stash`))
+})
+
+test('the share window saves an end date and a password together, and can take the password off', async ({
+  page,
+  visitor,
+}) => {
+  const name = `share-window-${Date.now()}`
+  const itemId = await createEmptyFolder(page, name)
+  const id = await share(page, { itemId })
+  const prisma = await db()
+  const saved = () =>
+    prisma.shareLink.findUniqueOrThrow({
+      where: { id },
+      select: { expiresAt: true, password: true, downloadable: true },
+    })
+  const setting = (label: string) =>
+    page
+      .getByRole('menu')
+      .locator('div.flex.items-start')
+      .filter({ hasText: label })
+
+  const openSettings = async () => {
+    await page.goto(
+      `/${TEST_USER_ID}/stash/folders/${E2E_ROOT_FOLDER_ID}?layout=grid&take=100`
+    )
+    const card = page
+      .locator('[data-slot="item-card"]')
+      .filter({ hasText: name })
+    await expect(async () => {
+      await card.hover({ timeout: 2000 })
+      await card
+        .getByRole('button', { name: `Actions for ${name}` })
+        .click({ timeout: 2000 })
+      await page
+        .getByRole('menuitem', { name: 'Share', exact: true })
+        .click({ timeout: 2000 })
+    }).toPass({ timeout: 20_000 })
+    await page.getByRole('button', { name: 'Link settings' }).click()
+  }
+
+  await openSettings()
+  await setting('Set expiry date').getByRole('switch').click()
+  await page.locator('input[type="datetime-local"]').fill('2030-01-02T03:04')
+  await setting('Password protect').getByRole('switch').click()
+  await page.getByPlaceholder('Set a password').fill('open 1')
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(async () => (await saved()).expiresAt).toBeTruthy()
+  await expect.poll(async () => !!(await saved()).password).toBe(true)
+  await visitor.goto(`/s/${id}`)
+  await expect(visitor.getByLabel('Password')).toBeVisible()
+
+  // Opened again, the window shows what is saved, and changing one thing
+  // leaves the rest.
+  await openSettings()
+  await expect(setting('Password protect').getByRole('switch')).toBeChecked()
+  await expect(page.locator('input[type="datetime-local"]')).toHaveValue(
+    '2030-01-02T03:04'
+  )
+  await setting('Allow download').getByRole('switch').click()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(async () => (await saved()).downloadable).toBe(false)
+  expect((await saved()).password).toBeTruthy()
+
+  await setting('Password protect').getByRole('switch').click()
+  await setting('Set expiry date').getByRole('switch').click()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect.poll(async () => (await saved()).password).toBeNull()
+  expect((await saved()).expiresAt).toBeNull()
+  await visitor.reload()
+  await expect(visitor.getByRole('heading', { name })).toBeVisible()
 })

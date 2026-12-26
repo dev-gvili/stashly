@@ -97,7 +97,8 @@ type ShareLinkOptions = {
 | `expire_link`              | `expireShareLink(actorId, linkId, expiresAt)`           | Sets a future expiry                                                                                    |
 | `remove_link_expiry`       | `updateShareLinkSettings(actorId, linkId, { expiresAt: null })` | Removes the expiry                                                                                      |
 | `update_link_downloadable` | `updateShareLinkSettings(...)`                          | Toggles download permission                                                                             |
-| `update_link_password`     | `updateShareLinkSettings(...)`                          | Sets or changes the link password. Nothing clears it: an omitted `password` leaves it as it is           |
+| `update_link_password`     | `updateShareLinkSettings(...)`                          | Sets or changes the link password. An omitted `password` leaves it as it is |
+| `update_link_settings`     | `updateShareLinkSettings(...)`                          | What the share window's Apply sends: any of end date, download and password in one request. `expiresAt: null` and `removePassword` take one off |
 
 ### Revoking Links
 
@@ -596,6 +597,7 @@ Returns all share links for an item with their permission details.
 | `remove_link_expiry`       | `linkId`                 |                                         |
 | `update_link_downloadable` | `linkId`, `downloadable` |                                         |
 | `update_link_password`     | `linkId`                 | `password` (omitted: no change)         |
+| `update_link_settings`     | `linkId`                 | `expiresAt`, `downloadable`, `password`, `removePassword` |
 | `revoke_link`              | `linkId`                 |                                         |
 | `revoke_all_links`         | `itemId`                 |                                         |
 

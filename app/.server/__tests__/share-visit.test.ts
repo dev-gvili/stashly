@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { prisma } from '@/services/db'
 import {
   createEditLink,
@@ -19,6 +19,15 @@ import {
 import { trashItems } from '@/services/item-actions'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { wipeTestUsers } from './helpers/wipe-test-users'
+
+// Signing an address is done here, with no call to storage, but it needs a key
+// and CI's unit job has none. The client reads them when it is first imported.
+vi.hoisted(() => {
+  process.env.AWS_REGION ??= 'auto'
+  process.env.AWS_ENDPOINT_URL ??= 'http://localhost:9000'
+  process.env.AWS_ACCESS_KEY ??= 'unit-test'
+  process.env.AWS_SECRET_KEY ??= 'unit-test'
+})
 
 /**
  * Who gets through a share link, one case per rule: the link itself, the item
@@ -253,6 +262,19 @@ describe('a password', () => {
     expect(updated).not.toHaveProperty('password')
     for (const listed of await listShareLinksForItem(owner, personal))
       expect(listed).not.toHaveProperty('password')
+  })
+
+  it('is only marked in the list, and can be taken off', async () => {
+    const id = await link(personal, 'anonymous', { password: 'here' })
+    const marked = async () =>
+      (await listShareLinksForItem(owner, personal)).find((l) => l.id === id)
+    expect(await marked()).toMatchObject({ hasPassword: true })
+    await updateShareLinkSettings(owner, id, {
+      password: null,
+      expiresAt: null,
+    })
+    expect(await marked()).toMatchObject({ hasPassword: false })
+    expect(await stateOf(id, visitor())).toBe('open')
   })
 
   it('refuses an empty one rather than leaving the link open', async () => {

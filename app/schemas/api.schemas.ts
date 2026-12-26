@@ -836,6 +836,15 @@ export const sharesApiRouteInput = z.discriminatedUnion('intent', [
     linkId: z.string().nonempty(),
     password: sharePassword.optional(),
   }),
+  // Save several settings of a link at once; one left out stays as it is
+  z.object({
+    intent: z.literal('update_link_settings'),
+    linkId: z.string().nonempty(),
+    expiresAt: z.coerce.date().nullable().optional(),
+    downloadable: z.coerce.boolean().optional(),
+    password: sharePassword.optional(),
+    removePassword: z.literal(true).optional(),
+  }),
   // Revoke (delete) a specific share link
   z.object({
     intent: z.literal('revoke_link'),
