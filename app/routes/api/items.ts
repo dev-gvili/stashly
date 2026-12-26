@@ -273,8 +273,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         await moveItems(
           parsedData.selectedItems,
           parsedData.targetFolderId,
-          user.id,
-          parsedData.currentParentId
+          user.id
         )
         searchParams = removeQueryParam(searchParams, 'selectedItems')
         return redirect(`${url.pathname}?${searchParams.toString()}`)
@@ -313,8 +312,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         await moveItem(
           parsedData.selectedItem,
           parsedData.targetFolderId,
-          user.id,
-          parsedData.currentParentId
+          user.id
         )
         url.search = removeQueryParam(searchParams, 'selectedItem').toString()
         // From the file's own page this goes to the file in its new folder:
