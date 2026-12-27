@@ -399,7 +399,7 @@ export default async function globalSetup() {
     const freePlan = await prisma.storagePlan.findFirst({ where: { type: 'free' } })
     if (!freePlan) {
       throw new Error(
-        '[E2E] No free storage plan found in database. Run `pnpm prisma migrate dev` and seed storage plans first.'
+        '[E2E] No free storage plan found in database. Add that one row, the way ci.yml does. Not with `prisma db seed`: it empties every table.'
       )
     }
 

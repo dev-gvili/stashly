@@ -80,7 +80,7 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 ## Prerequisites
 
 - `.env` must have `DATABASE_URL` and `BETTER_AUTH_SECRET`
-- A `free` storage plan must exist in the DB (run `pnpm prisma migrate dev` + seed)
+- A `free` storage plan must exist in the DB. **Never run `prisma db seed` for it on a database with data: it empties every table first.** Add that one row the way CI does (`Seed the free storage plan` in `ci.yml`)
 
 ## Seeded users
 

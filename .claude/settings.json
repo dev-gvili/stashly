@@ -71,6 +71,18 @@
         ]
       },
       {
+        "matcher": "^(?:Bash|PowerShell|Monitor|Edit|Write|MultiEdit)$|^mcp__.*(?:[Pp]risma|[Ss]prite|[Pp]ostgres|[Ss]ql|database|fly_io|desktop-commander|command|exec|process)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/db-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
           {

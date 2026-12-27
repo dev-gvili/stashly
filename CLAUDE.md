@@ -41,7 +41,7 @@ Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Fronte
 - **Never change the env without the owner's approval** (owner's rule, 27 Dec 2026). This covers adding, changing or removing anything in `.env` or `.env.example`, a variable or secret set on GitHub, Fly or a cloud environment, and code that starts needing a new variable or stops using one. Name the variable, say why and what happens without it, then wait for a yes to exactly that.
 - Before removing a dependency, grep **all of `app/`** for `from '<pkg>` — including source-owned `app/components/ui/`. An "unused" audit that skipped it listed lucide-react/@remixicon/react as removable.
 - Never run destructive git commands (`git checkout -- <file>`, `git reset --hard`, `git clean`) on files with uncommitted changes. Ask first.
-- Never run DB mutations or migrations unless explicitly requested.
+- Never run DB mutations or migrations unless explicitly requested. Locks enforce it (`docs/database-safety.md`, owner, 27 Dec 2026): a command that resets, migrates, seeds or empties a database waits for the owner's approval. When one stops you, say what you wanted to run and why, and wait; never look for another way. `prisma db seed` empties every table. To test, make a database on localhost whose name ends in `_throwaway`.
 - Stay strictly within the requested scope. Do not explore unrelated models, schemas, or subsystems mid-task. If you believe adjacent work is needed, stop and ask first with a one-line rationale.
 - Prefer extending existing components (e.g. `FileCardDetail`) over creating parallel new ones. Search for an existing component before writing a new one.
 
