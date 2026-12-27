@@ -1,6 +1,8 @@
-# Deploys pull requests to https://stashly-preview.fly.dev, one shared app that
-# shows whichever PR was updated last. First-time steps: deploy/README.md,
-# "Preview app". Until they are done, the deploy job is skipped with a notice.
+# Deploys every push to a pull request or to main to
+# https://stashly-preview.fly.dev, one shared app that shows the last one. A
+# pull request is deployed merged with main as it is then. First-time steps:
+# deploy/README.md, "Preview app". Until they are done, the deploy job is
+# skipped with a notice.
 #
 # "Run workflow" with `setup` ticked creates the app, its database and its
 # login on the production Postgres server. Safe to run again: it keeps the
@@ -9,6 +11,9 @@ name: Preview
 
 on:
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md', '.claude/**']
+  push:
+    branches: [main]
     paths-ignore: ['docs/**', '**/*.md', '.claude/**']
   workflow_dispatch:
     inputs:
