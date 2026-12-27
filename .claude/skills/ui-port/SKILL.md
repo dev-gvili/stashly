@@ -38,7 +38,7 @@ Run `ui-checkpoint` once the plan is approved, before the first edit.
 For each approved phase:
 
 - Edit existing components rather than writing parallel ones. Fonts: `font-stashly` and the type scale (`text-xs` smallest), never raw `font-sans`/`font-mono`; a mockup's font classes are translated, not copied.
-- No circular avatars or extra controls (pickers, toggles) the design doesn't show. No arbitrary Tailwind sizes. No ThemeProvider-dependent components.
+- No circular avatars, even if the design shows them. No extra controls (pickers, toggles) it doesn't show. No arbitrary Tailwind sizes. No ThemeProvider-dependent components.
 - Authorization stays in actions, never loaders. New data goes through an `app/.server/*-actions.ts` function.
 - Do not run typecheck mid-edit.
 

@@ -12,7 +12,7 @@ Core principles:
 
 - **Neutral first.** Surfaces, text and charts are achromatic greys. Colour is used only for the primary action and for status.
 - **One typeface.** `font-stashly` (Share Tech Mono) is applied to every element by the base layer.
-- **Squarish.** Nothing becomes a pill. Only things the design itself draws round are round.
+- **Squarish.** Nothing becomes a pill. Only the owner can approve a round shape, in words.
 - **Two surfaces.** Chrome (the sidebar, panels, dialog bars) sits on `bg-sidebar`, and content sits on `bg-background`. The app header and the page toolbar are drawn on `bg-background` too.
 - **Real data only.** A value that isn't available is left out or labelled unavailable, never faked.
 
@@ -89,7 +89,7 @@ A corner of half the element's height or more makes a pill. So:
 - Never use `rounded-full`. Never use a radius that turns a short element into a pill.
 - **Badge** is `<Badge>` from `@/ui/badge` as it stands: 24px tall, `rounded-sm`, mono `text-xs`, a 14px muted icon and a neutral `bg-secondary` fill. Don't add shape, size or font classes. Variants change only colour, and `destructive` is the one signal colour. Put any other status colour in `className`.
 - **Switches** in new UI use `<Switch shape="square">`.
-- **Avatars** are not circular unless the design draws them round.
+- **Avatars** are not circular, even where a mockup draws them round, unless the owner approved it in words.
 
 ## Spacing, layout and surfaces
 

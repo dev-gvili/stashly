@@ -24,7 +24,7 @@ Every session, on any device or in the cloud, shares one handoff: the `handoff` 
 
 ## UI Verification
 
-Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Frontend Verification](#frontend-verification) as usual). Before editing anything for such a change, list (1) the components, utilities, hooks and helpers we can reuse, (2) missing backend/data dependencies, and (3) a phased plan with one commit per phase; mark anything out of scope, then wait for the owner's approval. Before committing or pushing such a change, open it in the browser via chrome-devtools MCP and check it in both light and dark mode. Do not report a UI change as done, or push it, until it has been seen rendering correctly. If browser verification is blocked (sign-in, pane issues), say so explicitly and do not push. This gates [Git Workflow](#git-workflow)'s "commit and push without asking" for UI changes; [Frontend Verification](#frontend-verification) and [Verification & Commits](#verification--commits) say how to verify.
+Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Frontend Verification](#frontend-verification) as usual). Before editing anything for such a change, list (1) the components, utilities, hooks and helpers we can reuse, (2) missing backend/data dependencies, and (3) a phased plan with one commit per phase; mark anything out of scope, then wait for the owner's approval. Before committing or pushing such a change to `main`, open it in the browser via chrome-devtools MCP and check it in both light and dark mode. Do not report a UI change as done, or push it to `main`, until it has been seen rendering correctly. If browser verification is blocked (sign-in, pane issues), say so explicitly and do not push it there unless the owner then says to ship. This gates [Git Workflow](#git-workflow)'s "commit and push without asking" for UI changes; [Frontend Verification](#frontend-verification) and [Verification & Commits](#verification--commits) say how to verify.
 
 **Every UI change, small tweaks included** (the plan, approval and push gate above stay scoped to big changes):
 
@@ -34,7 +34,8 @@ Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Fronte
 
 ## Scope Discipline
 
-- **Start where the user pointed.** When a specific file or route is named, open that first — do NOT run broad exploration before it. Read at most **3 files** before proposing a fix. If the fix genuinely needs more, stop and ask rather than widening on your own.
+- **Check that nobody did it already.** Before starting a task, run `git fetch`, then look at the last 20 commits on `origin/main`, open pull requests and `wip/*` branches for the same topic. If it exists and you weren't asked to continue it, say so and stop.
+- **Then start where the user pointed.** When a specific file or route is named, open that first — do NOT run broad exploration before it. Read at most **3 files** before proposing a fix. If the fix genuinely needs more, stop and ask rather than widening on your own.
 - Never open unrelated schema files (`prisma/models/*.prisma`) or adjacent feature code unless the user asks or the fix demonstrably requires it. A claim of "one-line fix" followed by a file tour is the pattern to avoid.
 - Do exactly what was asked, nothing more. If a fix touches only one component (e.g. image-stage), do NOT add panel/facet plumbing, refactor unrelated wrappers, or migrate other call sites.
 - Never add or install a new dependency (npm/pnpm packages like prom-client, vite-tsconfig-paths, radix-*) without asking first. Prefer built-in capabilities of Vite/Vitest/existing libs.
@@ -42,6 +43,7 @@ Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Fronte
 - Before removing a dependency, grep **all of `app/`** for `from '<pkg>` — including source-owned `app/components/ui/`. An "unused" audit that skipped it listed lucide-react/@remixicon/react as removable.
 - Never run destructive git commands (`git checkout -- <file>`, `git reset --hard`, `git clean`) on files with uncommitted changes. Ask first.
 - Never run DB mutations or migrations unless explicitly requested. Locks enforce it (`docs/database-safety.md`, owner, 27 Dec 2026): a command that resets, migrates, seeds or empties a database waits for the owner's approval. When one stops you, say what you wanted to run and why, and wait; never look for another way. `prisma db seed` empties every table. To test, make a database on localhost whose name ends in `_throwaway`.
+- **Before a delete that can't be undone,** even when the owner pasted the command: show the count, the rule that selects the items, five examples, and anything that looks like real data. Check that the target exists. Then wait for a yes. A `_throwaway` or `_ci` test database is exempt.
 - Stay strictly within the requested scope. Do not explore unrelated models, schemas, or subsystems mid-task. If you believe adjacent work is needed, stop and ask first with a one-line rationale.
 - Prefer extending existing components (e.g. `FileCardDetail`) over creating parallel new ones. Search for an existing component before writing a new one.
 
@@ -64,6 +66,7 @@ Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Fronte
 - **Act first, explain second** — execute commits, pushes, edits, and PRs immediately; never describe what you'd do instead of doing it.
 - **Propose first when there's a blast radius** — for anything beyond a small, obvious fix (an unproven bug cause, a rewrite of working code, a change with a blast radius), show the diff and the why, then wait for a go-ahead. Schema files (`prisma/models/*.prisma`), migrations, and shared machines/hooks are hard gates: never edit them before the owner approves.
 - **Act fast, explore minimally** — use Grep/Glob with targeted patterns instead of reading entire files; read only the ranges you need.
+- **Ask so it can be answered from a phone.** Put all open questions in one numbered list. Each has a recommendation and what happens if there is no answer. If a choice is easy to undo, take the recommendation, say so, and continue; never where a rule here waits for the owner (env, migrations, deletes, new dependencies, plans).
 - **Plan before breadth** — for any change touching 3+ files, present a short numbered plan and wait for approval before editing.
 - **Stop on interrupt** — if interrupted, stop and wait; resume from where you left off unless told otherwise.
 - **Simplest approach** — no recursive CTEs, sub-agents, or abstractions when a direct edit works. Don't modify files outside `app/` unless asked — except what this file itself requires: the Prisma schema and migrations ([Migrations](#migrations)), and `CLAUDE.md`, `README.md` and `.claude/skills/` after a significant change ([Development Workflow](#development-workflow) step 2).
@@ -78,7 +81,11 @@ When the user pastes errors or a list of items, address ALL of them unless told 
 
 **`/stashly-ship` is the whole flow** — group the working tree into logical commits, write conventional messages, push to `main`. Load the `stashly-ship` skill for it rather than improvising the grouping.
 
-**Commit and push without asking.** Finished work ships ([Development Workflow](#development-workflow) step 3) without waiting for permission; this overrides the global default of committing only when asked.
+**Commit and push without asking.** Finished work, design rounds excepted, ships ([Development Workflow](#development-workflow) step 3) without waiting for permission; this overrides the global default of committing only when asked.
+
+**Design rounds stay off `main`.** While the owner is still changing a look, do not commit to `main`. When the owner says "commit" or "ship", do it. A skill's own checks may add a warning, but they never cancel a yes from the owner. Hooks, the database locks and CI still apply.
+
+**Never wait with unsaved work.** Before you ask the owner a question and stop, commit finished or half-finished work and push it to your session's branch, or from `main` to a new `wip/<topic>`. If a hook refuses the commit, `handoff.mjs save` backs it up. Say in the question which branch holds it. This does not touch `main`.
 
 When committing, actually run `git add` and `git commit` — don't just generate messages or describe what you would commit. Use conventional prefixes (`feat:`, `fix:`, `refactor:`) with a body explaining the *why*. Group large changes into logical commits rather than one mega-commit when staging >50 files. **Assume a dirty tree**: it often carries 50+ uncommitted files of unrelated in-progress work, so never `git add -A` expecting your edits to be isolated — stage explicitly and scope by concern. Interactive `git add -p` is unavailable, so a shared file's hunks can't be split; assign each file to one commit by its dominant concern. Set `GITHUB_TOKEN` before using `gh`.
 
@@ -227,8 +234,9 @@ shadcn/ui (source-owned, in `app/components/ui/`) built on Radix UI, styled with
 
 - **Load the required design/UI skills before touching a component** ([Subsystem Skills](#subsystem-skills)).
 - **Use `font-stashly`, the stashly type scale (`text-xs` is the smallest) and the design tokens.** Never use raw font classes (`font-sans`, `font-mono`) — a mockup's font classes are translated, not copied.
-- **No circular avatars unless the design shows them. Don't add UI controls (pickers, toggles) that aren't in the spec.**
-- **Never fully rounded corners (mandatory, owner's rule 13 Nov).** No `rounded-full`, and no radius that turns a short element into a pill. A pill is a corner of half the height or more: with `--radius` at 12px, `rounded-lg` (12px) is a pill on anything 24px tall. A badge is the `Badge` component as it stands (24px tall, `rounded-sm` 8px, the collection header's look, owner's reference 13 Nov); don't override its shape. A checkbox is the `Checkbox` component as it stands (24px, `rounded-sm` 8px, foreground fill and accent ring when checked, the file card's look, owner's reference 14 Nov); don't override its size, colour or corner. Smaller chips, keys and counts (20px or less) take `rounded-[4px]`. Switches in new UI use `shape="square"`. Squarish everywhere; the only round things are ones the design draws round.
+- **Don't add UI controls (pickers, toggles) that aren't in the spec.**
+- **After two rejected looks, stop guessing.** Show three clearly different options side by side in the real page, each with its size, fill and radius written under it, and ask the owner to pick one or give a number.
+- **Never fully rounded corners (mandatory, owner's rule 13 Nov).** No `rounded-full`, and no radius that turns a short element into a pill. A pill is a corner of half the height or more: with `--radius` at 12px, `rounded-lg` (12px) is a pill on anything 24px tall. A badge is the `Badge` component as it stands (24px tall, `rounded-sm` 8px, the collection header's look, owner's reference 13 Nov); don't override its shape. A checkbox is the `Checkbox` component as it stands (24px, `rounded-sm` 8px, foreground fill and accent ring when checked, the file card's look, owner's reference 14 Nov); don't override its size, colour or corner. Smaller chips, keys and counts (20px or less) take `rounded-[4px]`. Switches in new UI use `shape="square"`. Squarish everywhere. When a mockup or design file shows round avatars, pills or circles, translate them to the app's square shapes. Only the owner can approve a round shape, in words.
 ## Subsystem Skills
 
 Detailed conventions for these areas live in on-demand project skills (`.claude/skills/`). Loading the matching skill is **mandatory** before touching the area — reading, planning, or editing. Don't proceed until every skill the task needs is loaded; a task spanning two areas loads both (a schema rename that also edits a component loads `stashly-prisma-data` **and** `stashly-ui-conventions`).
@@ -250,7 +258,7 @@ Detailed conventions for these areas live in on-demand project skills (`.claude/
 
 ## Development Workflow
 
-Apply for **significant changes** (new features, routes/services, behaviour changes, schema migrations). **Skip for small changes** (renaming a class, tweaking layout, fixing a type, adjusting a label) — those go straight to a single commit on main.
+Apply for **significant changes** (new features, routes/services, behaviour changes, schema migrations). **Skip for small changes** (renaming a class, tweaking layout, fixing a type, adjusting a label) — those go straight to a single commit on main, unless a design round is open.
 
 1. **Tests** — Unit tests (Vitest) beside the code they cover, in that directory's `__tests__/`; E2E tests (Playwright, `tests/e2e/`) for user-facing flows/routes.
 2. **Docs** — Update `CLAUDE.md`/`README.md`/relevant subsystem skill if the change affects architecture, commands, conventions, or E2E setup.

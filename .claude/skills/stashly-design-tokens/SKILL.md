@@ -69,8 +69,9 @@ If no token fits, stop and tell the owner with a one-line rationale. Don't inven
 6. **Global base rule:** `*` applies `font-stashly`, `transition-colors duration-200`
    and `selection:bg-primary/50`. Check base classes don't override a new utility
    (font weight, transitions).
-7. Icons only from `@/components/icons.tsx`. No circular avatars unless the design
-   draws them. Add no controls that aren't in the spec.
+7. Icons only from `@/components/icons.tsx`. No circular avatars, even if the
+   design draws them: only the owner can approve a round shape, in words.
+   Add no controls that aren't in the spec.
 8. Allowed hardcoded colours: `--md-ink-hue` in `.markdown-stage` and the Monaco
    Ink theme (`applyInkTheme`, `app/.client/monaco.ts`). Everything else is a token.
 9. Never import from `app/components/options/` or `app/styles/option-*.css`.
