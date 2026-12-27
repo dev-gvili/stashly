@@ -50,7 +50,7 @@ Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Fronte
 
 ## Output conventions
 
-- Local file links must use the form `file:///C:/Users/PoshI/.claude/...` with forward slashes and a separator before `.claude`.
+- Local file links must use the form `file:///C:/Users/<user>/.claude/...` with forward slashes and a separator before `.claude`.
 - README and marketing screenshots default to dark mode.
 
 ## Deliverables
