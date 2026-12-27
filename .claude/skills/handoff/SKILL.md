@@ -75,6 +75,8 @@ The repository is public, and so is everything on that branch.
   pictures, private files, contact details, accounts, whose computer it is, what
   somebody does with it. Write "a Windows PC with an Intel GPU".
 - **No secrets**: keys, tokens, `.env` values, addresses with a login in them.
+- **No open security problem**, like a key that got out: that tells a stranger where
+  to look. Tell the owner in the session.
 - **Text only, in English.**
 
 The script refuses what it recognises, but it can't recognise a name or a story.

@@ -151,6 +151,7 @@ describe('the shared handoff', { timeout: 60_000 }, () => {
     ['an embedded picture', `data:image/png;base64,${'A'.repeat(60)}`],
     ['family', "a scan of my grandmother's recipe"],
     ['family', 'pictures from their family album'],
+    ['an open security problem', 'the old storage key was leaked in June'],
     ['not in English', '\u05e9\u05dc\u05d5\u05dd'],
     ['a link to another site', 'see https://files.example.com/x'],
     ['private on this machine', 'ask Zebulon first'],

@@ -37,6 +37,7 @@ const NOTE_ONLY = [
   ['family', /\b(?:sons?|daughters?|kids?|wife|husband|spouse|mother|father|mom|mum|dad|brothers?|sisters?|grand(?:mother|father|ma|pa|son|daughter|child|children)|nephews?|nieces?|toddlers?|teenagers?)\b/i],
   ['family', /\b(?:my|his|her|their|owner'?s|user'?s)\s+(?:\w+\s+)?(?:child|children|family|parents?)\b|(?<!\b(?:font|model|type|chip|gpu)[ -])\bfamily\b/i],
   ['private life', /\b(?:years? old|birthday|date of birth|home address|school|passport|identity card|id number|diagnos\w+|doctor|hospital|salary|bank account)\b/i],
+  ['an open security problem (tell the owner in the session instead)', /\b(?:leaked|exposed|public)\b.{0,40}\b(?:keys?|secrets?|tokens?|passwords?|credentials?)\b|\b(?:keys?|secrets?|tokens?|passwords?|credentials?)\b.{0,40}\b(?:leaked|exposed|still works?)\b|\bvulnerab|\bexploit/i],
   ['a user id', /\busr_[A-Za-z0-9]{8,}/],
   ['an IP address', /(?<![\d.v])(?!127\.0\.0\.1|0\.0\.0\.0)(?:\d{1,3}\.){3}\d{1,3}(?![\d.])/],
   ['a long random string', /(?<![\w/-])(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}(?![\w/-])/],
