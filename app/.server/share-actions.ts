@@ -886,6 +886,9 @@ export async function createEmbedLink(
 /**
  * Create an upload ShareLink for an item (e.g. a folder drop zone).
  *
+ * NOT CONNECTED YET, don't delete: no page opens such a link, so the share
+ * dialog doesn't offer it. docs/ui-debt.md, item 35.
+ *
  * Pre-sets `type: 'upload'` and grants `write` permission to uploaders.
  *
  * @param actorId - The signed-in user; must be able to manage the item's links.

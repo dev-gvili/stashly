@@ -10,6 +10,7 @@ import {
   extractKeywordsActor,
   generateTagsActor,
 } from './pipeline.actors'
+import { formatSize } from '@/utils/formaters'
 
 // Helper: derive model name from a progress file path
 function modelNameFromFile(file: string): string | null {
@@ -42,13 +43,6 @@ function modelNameFromStatus(status: string): string | null {
     return 'paraphrase-multilingual-MiniLM-L12-v2'
   if (status === 'generating-tags') return 'tiny-aya-global-ONNX'
   return null
-}
-
-// Helper: format file size
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 // ============================================================================
@@ -670,7 +664,7 @@ export const pipelineMachine = setup({
         fileInfo: {
           name: event.fileName,
           type: event.fileType,
-          size: formatFileSize(event.fileSize),
+          size: formatSize('byte', 'unit', event.fileSize),
           duration: event.duration,
         },
         pendingAudio: {

@@ -13,6 +13,8 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 
 **Custom components**: Reusable UI components go in `app/components/core-components/`. Route-level views go in `app/components/views/`.
 
+**`NOT CONNECTED YET, don't delete`**: a comment that starts this way marks a control that is built but hidden behind a `…_CONNECTED` constant, because nothing answers it yet. It is not dead code. To hide another one, mark it the same way and add it to "Hidden until connected" in `docs/ui-debt.md`.
+
 **Hooks location**: All hooks go in `app/hooks/` — never co-locate them inside `app/components/` subdirectories, even if tightly coupled to one component family.
 
 **`JSX` namespace**: Always `import type { JSX } from 'react'` when a file uses `JSX.Element` in type annotations — the namespace is not globally available in this project.
@@ -33,7 +35,7 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 
 ## Data, navigation & pagination
 
-**`formatSize` signature**: Three args — `formatSize('byte', 'unit', Number(value))`.
+**`formatSize` signature**: Three args — `formatSize('byte', 'unit', Number(value))`. It is the only way to write a size: 1 KB = 1024 bytes, as plans are stored, so never divide bytes by hand.
 
 **Type-safe navigation**: Use `href()` from `react-router` for route links: `href('/:me/stash/collections/:collectionId', { me, collectionId })`.
 

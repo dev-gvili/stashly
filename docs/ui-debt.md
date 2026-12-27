@@ -4,11 +4,11 @@
 
 ## Summary
 
-**21 open items:** 6 important · 12 minor · 3 cosmetic, two of them partly done. 21 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the nine marked "Fixed (27 Dec)" together. The details below describe what was found. The owner decides the order of the rest.
+**20 open items:** 5 important · 12 minor · 3 cosmetic. Two of them are partly done, and two (34, 35) are [hidden until they are connected](#hidden-until-connected). 22 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the rest are marked "Fixed (27 Dec)". The details below describe what was found. The owner decides the order of the rest.
 
 **The second look, 27 Dec.** Every item was opened again in the app, fixed ones too. The twelve fixes from #60, #63 and #70 hold. Items 33 to 42 are new. Item 32 was larger than described, and so was 27.
 
-The app looks good on a desktop. The phone is where it broke most: file cards lost their menu, list view was blank, and pages touched the edge of the screen (all fixed). The other pattern is controls that promise something that isn't there. What is left of it: two rows in a card's menu (34), links nobody can open (35), workspace pages (17) and workspace addresses (40).
+The app looks good on a desktop. The phone is where it broke most: file cards lost their menu, list view was blank, and pages touched the edge of the screen (all fixed). The other pattern is controls that promise something that isn't there. What is left of it: workspace pages (17) and workspace addresses (40). Two rows in a card's menu (34) and links nobody can open (35) are hidden until they work.
 
 **Not covered:** iPhone Safari, a real phone (Chromium at phone size was used), onboarding, workspaces with files in them, right-to-left text, and a browser with a working GPU.
 
@@ -42,7 +42,7 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 | 10 | The menu stays open after Lock or Favorite | Missing feedback | Card menu | 2 | 4 | 1 | 30 | Important | Fixed |
 | 11 | Lists and bullets lose their marks | Broken | Markdown page | 3 | 3 | 1 | 30 | Important | Fixed |
 | 12 | Pages without a title | Consistency | All, Favorites, Pinned | 2 | 4 | 1 | 30 | Important | Fixed |
-| 13 | Storage is 15 GB and 16 GB on one page | Wording | Plan & billing, Storage, sidebar | 2 | 4 | 1 | 30 | Important | Open |
+| 13 | Storage is 15 GB and 16 GB on one page | Wording | Plan & billing, Storage, sidebar | 2 | 4 | 1 | 30 | Important | Fixed (27 Dec) |
 | 14 | Touch targets are small | Accessibility | Every page | 2 | 5 | 2 | 28 | Important | Open |
 | 15 | An empty Invitations page on a phone | Missing feedback | Invitations | 3 | 2 | 1 | 25 | Important | Fixed (27 Dec) |
 | 16 | The file panel shows the PDF's inner title | Wording | File page, side panel | 2 | 3 | 1 | 25 | Important | Fixed (27 Dec) |
@@ -63,8 +63,8 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 | 31 | Fully rounded corners are still in 32 files | Consistency | Several | 1 | 3 | 3 | 12 | Cosmetic | Open |
 | 32 | A Markdown page's lines are cut off on a phone | Mobile | Markdown page | 3 | 3 | 1 | 30 | Important | Fixed (27 Dec) |
 | 33 | Preview and Download in a card's menu do nothing | Broken | Card menu | 5 | 5 | 1 | 50 | Critical | Fixed (27 Dec) |
-| 34 | Copy and Details in a card's menu do nothing | Broken | Card menu | 3 | 4 | 2 | 28 | Important | Open |
-| 35 | The share dialog makes links nobody can open | Broken | Share dialog | 4 | 2 | 1 | 30 | Important | Open |
+| 34 | Copy and Details in a card's menu do nothing | Broken | Card menu | 3 | 4 | 2 | 28 | Important | Open, hidden |
+| 35 | The share dialog makes links nobody can open | Broken | Share dialog | 4 | 2 | 1 | 30 | Important | Open, hidden |
 | 36 | Trash and Shares are blank in list view | Broken | Trash, Shares | 5 | 3 | 1 | 40 | Critical | Fixed (27 Dec) |
 | 37 | The notifications panel runs off a phone | Mobile | Header | 3 | 4 | 1 | 35 | Critical | Fixed (27 Dec) |
 | 38 | The Move window cuts off the arrow into a folder | Mobile | Move | 4 | 3 | 1 | 35 | Critical | Fixed (27 Dec) |
@@ -72,6 +72,17 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 | 40 | Workspace addresses that don't exist | Wording | New workspace, workspace page | 2 | 1 | 1 | 15 | Cosmetic | Open |
 | 41 | A failed upload gives its reason only on hover | Missing feedback | New panel | 4 | 2 | 2 | 24 | Minor | Open |
 | 42 | Small slips, second round | Cosmetic | Sign-in, Storage | 1 | 3 | 1 | 20 | Minor | Open |
+
+## Hidden until connected
+
+**Not dead code: don't delete it.** These parts are built, but nothing answers them yet, so the app doesn't show them (the owner's decision, 27 Dec). Each has a comment that starts with `NOT CONNECTED YET, don't delete`: `grep -rn "NOT CONNECTED YET" app` lists them all. To bring one back, build what is missing, set its constant to `true`, and update the test group "what is not connected yet is not offered" in `ui-debt.spec.ts`.
+
+| Item | Part | Where in the code | What is missing |
+|---|---|---|---|
+| 34 | Copy in a card's menu | `COPY_CONNECTED`, `item-card-actions.tsx` | A copy action in `/api/items`, and an `onClick` on the row |
+| 34 | Details in a card's menu | `DETAILS_CONNECTED`, `item-card-actions.tsx` | A way to open the file page's panel (`ItemPanel`) from a card, and an `onClick` on the row |
+| 35 | "Can upload" in a folder's Share | `UPLOAD_LINKS_CONNECTED`, `share-dialog.tsx`; `createUploadLink`, `share-actions.ts` | A page where a visitor with such a link adds files (`share-visit-actions.ts` answers "unsupported") |
+| 35 | Share on a collection | `COLLECTION_LINKS_CONNECTED`, `item-card-actions.tsx` | A page that shows a shared collection (`share-visit-actions.ts` answers "unsupported") |
 
 ## Details
 
@@ -186,6 +197,8 @@ Favorites and Pinned start straight with cards. All is titled "all", lower case.
 The plan says 15 GB, the usage line says "27 MB / 16 GB". The same number of bytes is written two ways.
 
 **Fix:** Use one way everywhere.
+
+**27 Dec:** fixed. `formatSize` writes every size with 1 KB = 1024 bytes, the way plans are named and stored, so 15 GB reads 15 GB. The workspace page's own formatter and two more are gone. File sizes read a little smaller than before (2.1 MB is now 2 MB); the files didn't change.
 
 ### 14. Touch targets are small
 
@@ -363,6 +376,8 @@ The other two rows of item 33 (`item-card-actions.tsx`). Nothing in the app make
 
 **Fix:** The owner decides: hide both until they are built, or open the file page's panel from Details and build Copy as its own project.
 
+**27 Dec:** the owner chose to hide both. The code stays: see [Hidden until connected](#hidden-until-connected).
+
 ### 35. The share dialog makes links nobody can open
 
 **Important · Broken · Share dialog · evidence: seen · fix: a few lines**
@@ -370,6 +385,8 @@ The other two rows of item 33 (`item-card-actions.tsx`). Nothing in the app make
 "Can upload" on a folder, and any link to a collection, make a link that answers "This kind of link can't be opened yet". "Can edit" promises "Edit and comment"; the page it opens only shows and downloads the file.
 
 **Fix:** Hide "Can upload" and links to collections until those pages exist, and say what "Can edit" really gives.
+
+**27 Dec:** the owner chose to hide both kinds. The code stays: see [Hidden until connected](#hidden-until-connected). Links made earlier are unchanged. No button makes a link to a collection today: only a pinned collection's card had Share, and no button pins one. The "Can edit" wording is still open.
 
 ### 36. Trash and Shares are blank in list view
 

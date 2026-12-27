@@ -17,8 +17,8 @@ export interface UsageMetrics {
  * formatted text and a percentage.
  *
  * @example
- * toLibraryStats({ folders: 3, files: 12, favorites: 1, trashed: 0, usedBytes: 5_000_000n, quotaBytes: 10_000_000n })
- * // → { folders: 3, files: 12, favorites: 1, trashed: 0, size: '5MB', quota: '10MB', usedPercent: 50 }
+ * toLibraryStats({ folders: 3, files: 12, favorites: 1, trashed: 0, usedBytes: 5_242_880n, quotaBytes: 10_485_760n })
+ * // → { folders: 3, files: 12, favorites: 1, trashed: 0, size: '5 MB', quota: '10 MB', usedPercent: 50 }
  *
  * @example
  * // No quota yet reads as 0%, not a division by zero
