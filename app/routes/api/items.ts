@@ -5,6 +5,7 @@ import { track } from '@/services/vinktar'
 import { findAiBackfillCandidate, recordAiResult } from '@/services/derived-artifact-actions'
 import { saveAudioMoments } from '@/services/earmark-actions'
 import { log } from '@/services/log'
+import { findPendingSpaceText, saveSpaceVectors } from '@/services/space-actions'
 import { headUploadedObject } from '@/services/s3'
 import { withRoles } from '@/services/permission-actions'
 import {
@@ -52,6 +53,7 @@ import { toMovedRedirectUrl } from '@/utils/move-urls'
 import { toTrashRedirectUrl } from '@/utils/trash-urls'
 import { clampPendingLimit } from '@/utils/embedding-backfill'
 import { parseFormData, parseSearchParams } from '@/utils/parsers'
+import { SPACE_TEXT_MODEL_ID } from '@/utils/space'
 import { removeQueryParam, removeQueryParamValue } from '@/utils/query-params'
 import { data, redirect } from 'react-router'
 import type { Route } from './+types/items'
@@ -92,6 +94,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     const limit = clampPendingLimit(url.searchParams.get('limit'))
     const chunks = await findUnembeddedChunks(user.id, limit)
     return data({ chunks })
+  }
+
+  // The next passages One Space's model hasn't read, of one of the session
+  // owner's files. `next: null` when the drive is done.
+  if (intent === 'pending_space_text') {
+    return data({ next: await findPendingSpaceText(user.id, SPACE_TEXT_MODEL_ID) })
   }
 
   // An item's stored Tripwire scan, or `scan: null` when it hasn't been
@@ -610,6 +618,18 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           { success: false, error: err.message },
           { status: err.status ?? 500 }
         )
+      }
+    }
+    case 'save_space_text': {
+      try {
+        const { itemId, model, vectors } = parsedData
+        return data({
+          success: true,
+          ...(await saveSpaceVectors(user.id, { itemId, model, kind: 'text', vectors })),
+        })
+      } catch (e) {
+        const err = toErrorInfo(e)
+        return data({ success: false, error: err.message }, { status: err.status ?? 500 })
       }
     }
     case 'reindex_text': {

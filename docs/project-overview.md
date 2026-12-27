@@ -72,7 +72,7 @@ by `type`, with one-to-one facet tables for type-specific data (`File`,
 `ShareLink`, `Invitation` / `InvitationRecipient`, `Favorite`, `PinItem`,
 `Search` / `SearchChunk`, `Thumbnail`, `Activity` with one model per action
 kind, `Notification`, and what the browser's AI saves (`DerivedArtifact`,
-`OcrLine`, `AudioMoment`, `SensitiveScan`). Folder sizes, child counts, collection sizes and
+`OcrLine`, `AudioMoment`, `SpaceVector`, `SensitiveScan`). Folder sizes, child counts, collection sizes and
 upload quota charges are kept by database triggers. Details:
 [dev-notes.md](dev-notes.md) and the
 [schema profile](data_profile_stashly%20_prisma_schema.md).

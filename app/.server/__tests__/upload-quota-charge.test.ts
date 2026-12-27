@@ -158,11 +158,16 @@ describe('while the database is busy, the charge goes through the log', () => {
 
     await trashItems([item.id], d.as.ownerId)
 
-    await vi.waitFor(async () => {
-      await flushItemSizes()
-      expect(await d.quota()).toMatchObject({ used: 0n, deleted: 300n })
-    })
-  })
+    // Another test file can hold the rollup's lock for seconds, and the flush
+    // waits for it: the default 1 s ended this test first (CI run 52032195955).
+    await vi.waitFor(
+      async () => {
+        await flushItemSizes()
+        expect(await d.quota()).toMatchObject({ used: 0n, deleted: 300n })
+      },
+      { timeout: 20_000 }
+    )
+  }, 30_000)
 })
 
 async function tightUsed() {

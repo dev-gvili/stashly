@@ -13,7 +13,7 @@ metadata:
 
 ## Prisma Schema
 
-Models are split across `prisma/models/*.prisma` files and merged. Generated client outputs to `app/prisma/`. 64 models; the core ones: `User`, `Workspace`, `Item`, `CollectionMember`, `Permission`, `Comment`. There is no `Collection` model — a collection **is** an `Item` with `type='collection'`, and membership is a self-M:N through `CollectionMember`.
+Models are split across `prisma/models/*.prisma` files and merged. Generated client outputs to `app/prisma/`. 65 models; the core ones: `User`, `Workspace`, `Item`, `CollectionMember`, `Permission`, `Comment`. There is no `Collection` model — a collection **is** an `Item` with `type='collection'`, and membership is a self-M:N through `CollectionMember`.
 
 **Collection size is DB-managed**: Three Postgres triggers (`collection_size_trigger` on `CollectionMember`, `item_size_collection_sync_trigger` and `item_delete_collection_sync_trigger` on `Item`) automatically maintain `Item.size` for collections. Never add manual size arithmetic back to `collection-actions.ts` — `addItemToCollection`, `removeItemFromCollection`, etc. do NOT need to update size.
 

@@ -116,6 +116,8 @@ model Item {
   derivedArtifacts DerivedArtifact[]
   // Earmark's sound embeddings
   audioMoments     AudioMoment[]
+  // One Space's vectors
+  spaceVectors     SpaceVector[]
   ocrLines         OcrLine[]
 
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_name_trgm_idx")

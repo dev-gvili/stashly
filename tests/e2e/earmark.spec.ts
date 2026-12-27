@@ -1,10 +1,15 @@
 import '@dotenvx/dotenvx/config'
 import path from 'node:path'
-import type { Browser, Page, TestInfo } from '@playwright/test'
+import type {
+  Browser,
+  Page,
+  TestInfo,
+} from '@playwright/test'
 import { test, expect } from './fixtures'
 import { TEST_USER_ID } from './constants'
 import type { PrismaClient } from '../../app/prisma/client'
 import { UploadPage } from './pages/upload.page'
+import { setAiSwitch } from './helpers/ai-switch'
 import { createEmptyFolder } from './helpers/thumbnail-machine'
 
 /**
@@ -84,24 +89,6 @@ async function expectIndexed(itemId: string) {
   expect(JSON.stringify(artifact?.models)).toContain('Xenova/clap-htsat-unfused')
 }
 
-/** Sets the Sound search switch through the AI & privacy page. */
-async function setSoundSearch(page: Page, on: boolean) {
-  await page.goto(aiSettingsUrl)
-  const toggle = page.getByRole('switch', { name: 'Sound search' })
-  // A click on the server-rendered switch before hydration does nothing.
-  await expect(async () => {
-    if ((await toggle.getAttribute('aria-checked')) !== String(on)) {
-      await toggle.click()
-    }
-    await expect(toggle).toHaveAttribute('aria-checked', String(on), {
-      timeout: 2_000,
-    })
-  }).toPass({ timeout: 20_000 })
-  // Checked after the action's revalidation: the switch shows the saved value.
-  await page.reload()
-  await expect(toggle).toHaveAttribute('aria-checked', String(on))
-}
-
 async function uploadClips(
   page: Page,
   clips: { file: string; name: string; type: string }[]
@@ -170,7 +157,7 @@ test.describe.serial('Earmark sound search', () => {
   })
 
   test('the Sound search switch turns on in AI & privacy', async ({ page }) => {
-    await setSoundSearch(page, true)
+    await setAiSwitch(page, 'Sound search', true)
     folderId = await createEmptyFolder(page, `e2e-earmark-${run}`)
   })
 
@@ -225,7 +212,7 @@ test.describe.serial('Earmark sound search', () => {
   }) => {
     test.skip(!folderId, 'needs the folder from the first test')
     // Off: the upload leaves the sound alone, and the button is the request.
-    await setSoundSearch(page, false)
+    await setAiSwitch(page, 'Sound search', false)
     await uploadClips(page, [
       {
         file: '462362__breviceps__small-applause.wav',

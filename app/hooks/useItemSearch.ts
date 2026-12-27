@@ -32,6 +32,7 @@ import {
   type SearchDegradedReason,
   type SearchStatus,
 } from '@/utils/search-query'
+import { isOneSpaceOn, SPACE_TEXT_MODEL_ID } from '@/utils/space'
 import { classifyDegradation, reportDegraded } from '@/utils/report-degraded'
 import {
   collectCandidateTerms,
@@ -81,6 +82,30 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
       }
     )
   })
+}
+
+/** A query's vector, and the One Space model that made it, if it wasn't MPNet. */
+interface QueryVector {
+  vector: number[]
+  spaceModel?: string
+}
+
+/**
+ * Embeds a query with the model this drive's text was read with. One Space's
+ * model answers only where its switch is on and it has read the whole drive;
+ * until then the old model does.
+ */
+async function embedQuery(q: string, signal: AbortSignal): Promise<QueryVector> {
+  if (isOneSpaceOn()) {
+    const res = await fetch('/api/search/items?intent=space_ready', { signal })
+    if (!res.ok) throw new Error(`Search failed: ${res.status}`)
+    if (((await res.json()) as { ready: boolean }).ready) {
+      const { embedSpaceQuery } = await import('@/workers/space-text.ai')
+      return { vector: await embedSpaceQuery(q), spaceModel: SPACE_TEXT_MODEL_ID }
+    }
+  }
+  const { embedText } = await import('@/workers/embedding.ai')
+  return { vector: await embedText(q) }
 }
 
 const EMPTY: SearchResponse = {
@@ -220,7 +245,7 @@ export function useItemSearch({
   // The query vector behind the list on screen, when semantic ranking
   // produced it. Load more pages the same fused ranking with it rather than
   // re-embedding, and null means the list is keyword-ranked.
-  const vectorRef = useRef<number[] | null>(null)
+  const vectorRef = useRef<QueryVector | null>(null)
 
   // The filter object is rebuilt every render by callers; comparing its
   // serialized form keeps the effect from re-firing on identical filters.
@@ -258,12 +283,8 @@ export function useItemSearch({
    * doesn't pull in the model wrapper — or trigger its weight download.
    */
   const fetchSemantic = useCallback(
-    async (q: string, skip: number, signal: AbortSignal, known?: number[]) => {
-      let vector = known
-      if (!vector) {
-        const { embedText } = await import('@/workers/embedding.ai')
-        vector = await embedText(q)
-      }
+    async (q: string, skip: number, signal: AbortSignal, known?: QueryVector) => {
+      const embedded = known ?? (await embedQuery(q, signal))
       if (signal.aborted) return null
 
       const fd = new FormData()
@@ -271,7 +292,8 @@ export function useItemSearch({
       fd.append('query', q)
       fd.append('take', String(take))
       fd.append('skip', String(skip))
-      fd.append('vector', JSON.stringify(vector))
+      fd.append('vector', JSON.stringify(embedded.vector))
+      if (embedded.spaceModel) fd.append('spaceModel', embedded.spaceModel)
       appendFilters(fd, filters)
       if (scope) fd.append(SEARCH_SCOPE_KEY, scope)
 
@@ -284,7 +306,7 @@ export function useItemSearch({
       // The vector rides back out with the results: pass 3 needs it to score
       // candidate expansions, and re-embedding the same query to get it again
       // would cost a second model round trip for a value already in hand.
-      return { response: (await res.json()) as SearchResponse, vector }
+      return { response: (await res.json()) as SearchResponse, embedded }
     },
     [take, filterKey],
   )
@@ -402,14 +424,16 @@ export function useItemSearch({
           SEMANTIC_TIMEOUT_MS
         )
         if (signal.aborted || !semantic) return
-        vectorRef.current = semantic.vector
+        vectorRef.current = semantic.embedded
         setResponse(semantic.response)
         setStatus('ready')
 
         // Pass 3, fire and forget. The list is already on screen and correct;
         // this only decides which words in it get the dotted tier, so a
-        // failure here must leave the search entirely intact.
-        void fetchExpansions(q, semantic.response.items, semantic.vector, signal)
+        // failure here must leave the search entirely intact. Its limit was
+        // measured for MPNet only, so One Space's searches go without it.
+        if (semantic.embedded.spaceModel) return
+        void fetchExpansions(q, semantic.response.items, semantic.embedded.vector, signal)
           .then((terms) => {
             if (!signal.aborted) setExpandedTerms(terms)
           })
@@ -458,9 +482,9 @@ export function useItemSearch({
     const controller = new AbortController()
 
     const generation = controllerRef.current
-    const vector = vectorRef.current
-    const next = vector
-      ? fetchSemantic(q, nextSkip, controller.signal, vector).then((r) => r?.response ?? null)
+    const embedded = vectorRef.current
+    const next = embedded
+      ? fetchSemantic(q, nextSkip, controller.signal, embedded).then((r) => r?.response ?? null)
       : fetchKeyword(q, nextSkip, controller.signal)
 
     next

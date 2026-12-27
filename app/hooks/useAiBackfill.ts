@@ -6,6 +6,9 @@
  * The tabs share a Web Lock that the others wait for, so when the working tab
  * closes the next one takes over. Settings → AI & privacy reaches the working
  * tab over a `BroadcastChannel` (`wakeBackfill`).
+ *
+ * With the One Space switch on, each pass ends by reading the drive's text
+ * with its model (`app/ai/space-backfill.ts`).
  */
 import { useEffect } from 'react'
 import {
@@ -20,9 +23,12 @@ import {
   type BackfillDeps,
   type BackfillMessage,
 } from '@/ai/backfill'
+import { detectAiDevice } from '@/ai/capabilities'
 import { aiFeatures } from '@/ai/registry'
+import { drainSpaceText, fetchPendingSpaceText, saveSpaceText } from '@/ai/space-backfill'
 import { getAiGates, setAiGates } from '@/machines/indexing/ai-gates'
 import { isIndexingIdle, runFeatureNow } from '@/machines/indexing/client'
+import { isOneSpaceOn } from '@/utils/space'
 import { isConnectionTooSlow } from '@/utils/thumbnail-backfill'
 import { aiQueueDepth } from '@/workers/ai-queue'
 
@@ -106,6 +112,19 @@ async function keepDraining(
       try {
         const ran = await drainBackfill(deps, signal)
         if (ran > 0) console.info(`[ai backfill] done: ${ran} file(s)`)
+        if (isOneSpaceOn() && (await detectAiDevice()).webgpu) {
+          const read = await drainSpaceText(
+            {
+              waitUntilIdle: deps.waitUntilIdle,
+              next: fetchPendingSpaceText,
+              embed: async (passages) =>
+                (await import('@/workers/space-text.ai')).embedSpacePassages(passages),
+              save: saveSpaceText,
+            },
+            signal
+          )
+          if (read > 0) console.info(`[one space] read ${read} passage(s)`)
+        }
       } catch (error) {
         signal.throwIfAborted()
         console.warn('[ai backfill] stopped, trying again later', error)

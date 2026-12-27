@@ -2,6 +2,7 @@ import type { MadeBy } from '@/ai/results'
 import { prisma } from '@/services/db'
 import { artifactUpsert, madeByColumns } from '@/services/derived-artifact-actions'
 import { log } from '@/services/log'
+import { searchSpace } from '@/services/space-actions'
 import { track } from '@/services/vinktar'
 import {
   signThumbnails,
@@ -39,6 +40,7 @@ import {
   TEXT_NOISE_SUFFIXES,
   isIndexableTextName,
 } from '@/utils/text-files'
+import { spaceMinScore } from '@/utils/space'
 import {
   RANK_DEPTH,
   SEARCH_VECTOR_DIM,
@@ -1613,6 +1615,53 @@ async function rankByVector(
 }
 
 /**
+ * The same ranker over One Space's vectors (`SpaceVector`), for a drive its
+ * model has read in full. It compares every passage of the drive, so there is
+ * no index depth to run out of, and shows only files that stand out from the
+ * rest (`spaceMinScore`), because this model scores every pair high.
+ */
+async function rankBySpaceText(
+  ownerId: string,
+  vector: number[],
+  model: string,
+  depth: number,
+  scope?: SearchScope | null,
+): Promise<{ ids: string[]; passages: Map<string, SearchPassageRow> }> {
+  const { matches, spread } = await searchSpace(ownerId, {
+    vector,
+    kind: 'text',
+    model,
+    take: depth,
+    within: scopeFilter(scope),
+  })
+  const floor = spaceMinScore(spread)
+  const shown = matches.filter((match) => match.score >= floor)
+  if (shown.length === 0) return { ids: [], passages: new Map() }
+
+  const rows = await prisma.$queryRaw<(Omit<SearchPassageRow, 'similarity'> & { itemId: string })[]>`
+    SELECT c."itemId", c."id" AS "chunkId", c."content", c."pageNum", c."section",
+      c."charStart", c."charEnd",
+      -- As in rankByVector: only a body with line breaks has a line to name.
+      CASE WHEN position(E'\n' IN COALESCE(s."content", '')) > 0 THEN
+        (length(left(s."content", c."charStart"))
+          - length(replace(left(s."content", c."charStart"), E'\n', ''))
+          + 1)::int
+      END AS "lineNum"
+    FROM "SearchChunk" c
+    LEFT JOIN "Search" s ON s."itemId" = c."itemId"
+    WHERE c."id" = ANY(${shown.map((match) => match.chunkId!)}::text[])
+  `
+  const byItem = new Map(rows.map(({ itemId, ...passage }) => [itemId, passage]))
+  const passages = new Map<string, SearchPassageRow>()
+  for (const { itemId, score } of shown) {
+    // Gone when the file's text was written again between the two queries.
+    const passage = byItem.get(itemId)
+    if (passage) passages.set(itemId, { ...passage, similarity: score })
+  }
+  return { ids: [...passages.keys()], passages }
+}
+
+/**
  * Literal evidence for already-ranked ids: did the name match, and how many
  * times does the query appear in the body.
  *
@@ -1847,11 +1896,13 @@ export async function rankSearchResults(params: {
   ownerId: string
   query: string
   vector?: number[] | null
+  /** The One Space model that made `vector`. Without it, `vector` is MPNet's. */
+  spaceModel?: string | null
   depth?: number
   /** Limit to one folder's subtree or one collection. Access is the caller's to check. */
   scope?: SearchScope | null
 }): Promise<SearchRanking> {
-  const { ownerId, vector, depth = RANK_DEPTH, scope } = params
+  const { ownerId, vector, spaceModel, depth = RANK_DEPTH, scope } = params
   const query = normalizeQuery(params.query)
 
   if (!query) {
@@ -1868,7 +1919,9 @@ export async function rankSearchResults(params: {
   const [keywordIds, dense] = await Promise.all([
     rankByKeyword(ownerId, query, depth, scope),
     vector?.length
-      ? rankByVector(ownerId, vector, depth, scope)
+      ? spaceModel
+        ? rankBySpaceText(ownerId, vector, spaceModel, depth, scope)
+        : rankByVector(ownerId, vector, depth, scope)
       : Promise.resolve({
           ids: [] as string[],
           passages: new Map<string, SearchPassageRow>(),
@@ -2018,6 +2071,8 @@ export interface SearchItemsParams {
   query: string
   /** 768-dim query embedding. Omit for keyword-only retrieval. */
   vector?: number[] | null
+  /** The One Space model that made `vector`. Without it, `vector` is MPNet's. */
+  spaceModel?: string | null
   /** Structured filters, already built by `buildItemFilters`. */
   where?: Prisma.ItemWhereInput
   take?: number
@@ -2062,7 +2117,7 @@ export interface SearchItemsResult {
 export async function searchItemsHybrid(
   params: SearchItemsParams,
 ): Promise<SearchItemsResult> {
-  const { ownerId, vector, where, take = 25, skip = 0, scope } = params
+  const { ownerId, vector, spaceModel, where, take = 25, skip = 0, scope } = params
   const startedAt = performance.now()
 
   // The scope item is named by the URL, so access to it is checked here, in
@@ -2073,6 +2128,7 @@ export async function searchItemsHybrid(
     ownerId,
     query: params.query,
     vector,
+    spaceModel,
     scope,
   })
 

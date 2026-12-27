@@ -6,6 +6,77 @@
 
 **Decision (13 Dec):** pending the owner. See [Options](#options) for the recommendation.
 
+## Correction, 27 Dec 2026
+
+Option B (look the card up by name) was rejected below because many names come in two sizes. **That reason doesn't hold in Chrome and Edge on Windows:** the WebGL string also carries the card's PCI ID, as in the table below (`0x00001F91`), and different sizes usually have different IDs. From the public [PCI ID list](https://github.com/pciutils/pciids) of 27 Dec 2026:
+
+| Name | IDs |
+|---|---|
+| RTX 4060 Ti | `2803`; the 16 GB version is `2805` |
+| RTX 3060 | `2503`, `2504`; the 8 GB version is `24c7` |
+| RTX 3050 | 8 GB `2582`, 4 GB `2583`, 6 GB `2584` |
+| GTX 1060 | 3 GB `1c02`, 6 GB `1c03` |
+| RTX 3080 laptop | `249c` and `24dc` are both listed as "8GB/16GB", so the ID isn't always enough |
+
+How the test sites do it, read from their code and pages:
+
+- [webgpureport.org](https://webgpureport.org) prints `memoryHeaps`. Chrome's source still marks it `WebGPUDeveloperFeatures`, so it appears only with that flag on.
+- [inspectmypc.com](https://inspectmypc.com/gpu-detector/) matches the name to a card database and shows "the card's published memory size".
+
+**Chosen instead of a list (owner, 27 Dec): a formula over the card's name.** Scored against Hugging Face's [hardware list](https://github.com/huggingface/huggingface.js/tree/main/packages/tasks/src) (102 consumer cards, seen while writing it: 98 exact, 4 low, 0 high) and the `dbgpu` 2025.12 dataset (171, scored once: 154 exact, 11 low, 4 high, 2 without an answer). "Exact" means it equals a size that card is sold in. The two sets share many cards, so the second isn't fully independent.
+
+```js
+// Estimated card memory (GB) from what the browser gives: WebGL name, WebGPU architecture, reported RAM.
+const TIERS=[50,60,70,80,90]
+const RTX={2:[4,6,8,8,24],3:[4,8,8,10,24],4:[6,8,12,16,24],5:[8,8,12,16,32]}      // desktop, by generation
+const RX={5:{5:4,6:6,7:8},6:{4:4,5:4,6:8,7:10,8:16,9:16},7:{6:8,7:12,8:16,9:16}}
+export function estimate(name){
+  if(!name||/or similar/.test(name)) return null
+  const said=/\b(\d{1,3}) ?GB\b/.exec(name); if(said) return +said[1]
+  const laptop=/Laptop|Mobile|Max-Q/i.test(name), ti=/\d ?Ti\b/i.test(name), sup=/SUPER/i.test(name)
+  let m=/RTX (\d)0(\d)0(?!\d)/.exec(name)
+  if(m){
+    const g=RTX[m[1]]??RTX[5]; let i=TIERS.indexOf(+m[2]*10); if(i<0) return null
+    if(!laptop){ let v=g[i]; if(+m[1]>=4&&i===2&&ti&&(sup||+m[1]>=5)) v=16; if(+m[1]===3&&i===3&&ti) v=12; if(+m[1]===2&&i===3&&ti) v=11; if(+m[1]===2&&i===1&&sup) v=8; return v }
+    if(+m[1]===3) return [4,6,8,8,16][i]
+    if(+m[1]===2) return g[i]
+    if(+m[1]>=5&&i===2&&ti) return 12
+    if(+m[1]>=5&&i>=3) return i===3?16:24
+    return i<=1?g[i]:g[i-1]                                                       // a laptop card has the memory of the desktop card one step down
+  }
+  m=/GTX (1[06])(\d)0(?!\d)/.exec(name)
+  if(m) return m[1]==='16'?(m[2]==='6'?6:4):m[2]==='8'&&ti?11:({7:8,8:8,6:3}[m[2]]??4)
+  m=/RX 90(\d)0/.exec(name); if(m) return +m[1]>=7?(/GRE/.test(name)?12:16):8
+  m=/RX (\d)(\d)\d0(M|S)?/.exec(name)
+  if(m){const g=RX[m[1]]; if(!g) return null; const step=m[3]&&!(m[1]==='7'&&m[2]==='9'); let k=+m[2]; if(step&&g[k-1]) k--; return (m[1]==='7'&&m[2]==='9'&&!m[3])?(/XTX/.test(name)?24:/XT/.test(name)?20:16):g[k]??null}
+  m=/Arc(?:\(TM\))? ([AB])(\d)(\d)0M?\b/.exec(name)
+  if(m) return m[1]==='B'?(+m[3]>=8?12:10):+m[2]>=5?8:4
+  return null
+}
+```
+
+No limit the browser reports can replace the name. In Chrome's source `maxBufferSize` on Windows is a constant (`kAssumedMaxBufferSize`), and on Mac and Linux it is the driver's limit for one buffer, not the card's memory. `chrome://gpu` can't be fetched, framed or opened by a website (tried in Chromium).
+
+Limits: the looked-up number is what the card is sold with, not what is free. Firefox replaces the name on purpose (an RTX card becomes "GeForce GTX 980, or similar", `SanitizeRenderer.cpp`). `navigator.deviceMemory` now stops at 32 GB in Chrome, 8 on Android.
+
+## What each browser gives a page (27 Dec 2026)
+
+One page, opened in each real browser. The test machines have no real graphics card, so this shows what a browser gives or hides, not real card names.
+
+| Browser | Card name (WebGL) | Computer's memory |
+|---|---|---|
+| Chrome 159, Edge 159 (Windows), Edge 159, Opera 142 (Linux) | Given; with the ID on Windows | Given |
+| Brave 1.101 (Linux) | Given | **False:** 8 on a 16 GB machine |
+| Firefox 162 (Windows, Linux) | "…, or similar" | Not given |
+| Safari 27.2 (macOS 26.7) | Always "Apple GPU" | Not given |
+| Chrome 109 and 113 (Android emulator) | Given | Given |
+| Firefox 162 (Android emulator) | **Hidden**, "Generic Renderer" | Not given |
+
+- `requestAdapter()` gave no adapter on any of them, so WebGPU's vendor and architecture weren't seen here.
+- **iPhone and iPad weren't run.** WebKit's source returns the fixed text "Apple GPU" with no platform condition, and on [web3dsurvey.com](https://web3dsurvey.com/webgpu/vendors/apple) 99.83% of iOS reports that name a GPU say `apple`.
+- Not run: Chrome, Edge, Firefox and Opera on a Mac (they didn't answer on the test Mac), Opera and Samsung Internet on Android.
+- **A phone got too large a budget.** An iPhone counts as integrated and reports no memory, so `aiBudgetMB` assumed 8 GB and allowed 2,000 MB. Since 27 Dec a phone gets at most 1,000 MB (`PHONE_BUDGET_MB`). Neither number was tried on a real phone.
+
 ## Machine and method
 
 One desktop, two GPUs:

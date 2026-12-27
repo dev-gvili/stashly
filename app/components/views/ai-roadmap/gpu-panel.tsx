@@ -12,8 +12,8 @@ import { FIT_TONE, featureNumber } from './roadmap-parts'
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="truncate text-right font-medium tabular-nums">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="min-w-0 text-right font-medium tabular-nums">
         {children}
       </span>
     </div>
@@ -94,7 +94,7 @@ export function GpuPanel({ local, tier, feature }: GpuPanelProps) {
                 : '—'}
             </Row>
             <Row label="Graphics memory">
-              {local.memoryGB} GB, as chosen in Settings
+              {local.device.webgpu ? local.memory : '—'}
             </Row>
             <Row label="Model budget">{local.budgetMB.toLocaleString()} MB</Row>
           </div>

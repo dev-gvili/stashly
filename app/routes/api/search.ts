@@ -16,6 +16,7 @@ import { sessionContext } from '@/services/middleware/context'
  * @see docs/semantic-search.md
  */
 import { searchSounds } from '@/services/earmark-actions'
+import { isSpaceTextReady } from '@/services/space-actions'
 import { getHitPassages, getSearchIndexStats, searchItemsHybrid } from '@/services/search-actions'
 import {
   searchApiRouteInput,
@@ -29,6 +30,7 @@ import { parseOrRespond, rethrowAsResponse, toErrorInfo } from '@/utils/api.erro
 import { buildItemFilters } from '@/utils/filters/item.filters'
 import { parseFormData, parseSearchParams } from '@/utils/parsers'
 import { isSearchableQuery, normalizeQuery, parseSearchScope } from '@/utils/search-query'
+import { SPACE_TEXT_MODEL_ID } from '@/utils/space'
 import { data } from 'react-router'
 import type { Route } from './+types/search'
 
@@ -83,6 +85,11 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   // query typed yet.
   if (url.searchParams.get('intent') === 'index_stats') {
     return data(await getSearchIndexStats(session.user.id))
+  }
+
+  // Which text model the browser should embed the next search with.
+  if (url.searchParams.get('intent') === 'space_ready') {
+    return data({ ready: await isSpaceTextReady(session.user.id, SPACE_TEXT_MODEL_ID) })
   }
 
   // Every hit's passage in one item, fetched when the card's stepper is first
@@ -175,6 +182,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
       ownerId: session.user.id,
       query: normalizeQuery(input.query),
       vector: vector as number[],
+      spaceModel: input.spaceModel,
       where: filtersFor(input),
       scope: parseSearchScope(input.in),
       take: input.take,

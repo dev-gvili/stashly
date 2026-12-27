@@ -7,9 +7,9 @@ Every `model` and `enum` block from `prisma/models/*.prisma`, copied verbatim (f
 
 ## Contents
 
-**Models:** [AccessAction](#accessaction) · [Account](#account) · [Activity](#activity) · [ActivityTime](#activitytime) · [Audio](#audio) · [AudioMoment](#audiomoment) · [AuditLog](#auditlog) · [BucketAction](#bucketaction) · [CollectionAction](#collectionaction) · [CollectionMember](#collectionmember) · [Comment](#comment) · [CommentAction](#commentaction) · [CopyAction](#copyaction) · [CreateAction](#createaction) · [DeleteAction](#deleteaction) · [DerivedArtifact](#derivedartifact) · [Drive](#drive) · [EditAction](#editaction) · [Favorite](#favorite) · [FavoriteAction](#favoriteaction) · [File](#file) · [Folder](#folder) · [Image](#image) · [Invitation](#invitation) · [InvitationRecipient](#invitationrecipient) · [Item](#item) · [ItemAction](#itemaction) · [ItemSizeDelta](#itemsizedelta) · [ItemVersion](#itemversion) · [LockedItem](#lockeditem) · [Markdown](#markdown) · [MoveAction](#moveaction) · [Notification](#notification) · [OcrLine](#ocrline) · [Pdf](#pdf) · [Permission](#permission) · [PermissionAction](#permissionaction) · [PinAction](#pinaction) · [PinItem](#pinitem) · [Quota](#quota) · [QuotaDelta](#quotadelta) · [RenameAction](#renameaction) · [RestoreAction](#restoreaction) · [Search](#search) · [SearchChunk](#searchchunk) · [SensitiveFinding](#sensitivefinding) · [SensitiveScan](#sensitivescan) · [Session](#session) · [ShareAction](#shareaction) · [ShareLink](#sharelink) · [StoragePlan](#storageplan) · [Subscription](#subscription) · [Thumbnail](#thumbnail) · [Trash](#trash) · [TrashItem](#trashitem) · [UploadAction](#uploadaction) · [User](#user) · [UserPreference](#userpreference) · [Verification](#verification) · [VersionAction](#versionaction) · [Video](#video) · [View](#view) · [Workspace](#workspace) · [WorkspaceMember](#workspacemember)
+**Models:** [AccessAction](#accessaction) · [Account](#account) · [Activity](#activity) · [ActivityTime](#activitytime) · [Audio](#audio) · [AudioMoment](#audiomoment) · [AuditLog](#auditlog) · [BucketAction](#bucketaction) · [CollectionAction](#collectionaction) · [CollectionMember](#collectionmember) · [Comment](#comment) · [CommentAction](#commentaction) · [CopyAction](#copyaction) · [CreateAction](#createaction) · [DeleteAction](#deleteaction) · [DerivedArtifact](#derivedartifact) · [Drive](#drive) · [EditAction](#editaction) · [Favorite](#favorite) · [FavoriteAction](#favoriteaction) · [File](#file) · [Folder](#folder) · [Image](#image) · [Invitation](#invitation) · [InvitationRecipient](#invitationrecipient) · [Item](#item) · [ItemAction](#itemaction) · [ItemSizeDelta](#itemsizedelta) · [ItemVersion](#itemversion) · [LockedItem](#lockeditem) · [Markdown](#markdown) · [MoveAction](#moveaction) · [Notification](#notification) · [OcrLine](#ocrline) · [Pdf](#pdf) · [Permission](#permission) · [PermissionAction](#permissionaction) · [PinAction](#pinaction) · [PinItem](#pinitem) · [Quota](#quota) · [QuotaDelta](#quotadelta) · [RenameAction](#renameaction) · [RestoreAction](#restoreaction) · [Search](#search) · [SearchChunk](#searchchunk) · [SensitiveFinding](#sensitivefinding) · [SensitiveScan](#sensitivescan) · [Session](#session) · [ShareAction](#shareaction) · [ShareLink](#sharelink) · [SpaceVector](#spacevector) · [StoragePlan](#storageplan) · [Subscription](#subscription) · [Thumbnail](#thumbnail) · [Trash](#trash) · [TrashItem](#trashitem) · [UploadAction](#uploadaction) · [User](#user) · [UserPreference](#userpreference) · [Verification](#verification) · [VersionAction](#versionaction) · [Video](#video) · [View](#view) · [Workspace](#workspace) · [WorkspaceMember](#workspacemember)
 
-**Enums:** [BucketKind](#bucketkind) · [CollectionActionKind](#collectionactionkind) · [DriveType](#drivetype) · [FavoriteKind](#favoritekind) · [InvitationStatus](#invitationstatus) · [ItemCategory](#itemcategory) · [ItemStatus](#itemstatus) · [ItemType](#itemtype) · [NotificationKind](#notificationkind) · [NotificationStatus](#notificationstatus) · [NotificationType](#notificationtype) · [ObjectType](#objecttype) · [PermissionRole](#permissionrole) · [PinKind](#pinkind) · [QuotaStatus](#quotastatus) · [ShareLinkType](#sharelinktype) · [ShareScope](#sharescope) · [SortBy](#sortby) · [SortOrder](#sortorder) · [StoragePlanType](#storageplantype) · [SubscriptionStatus](#subscriptionstatus) · [ThumbnailSize](#thumbnailsize) · [ViewType](#viewtype) · [WorkspaceMemberRole](#workspacememberrole)
+**Enums:** [BucketKind](#bucketkind) · [CollectionActionKind](#collectionactionkind) · [DriveType](#drivetype) · [FavoriteKind](#favoritekind) · [InvitationStatus](#invitationstatus) · [ItemCategory](#itemcategory) · [ItemStatus](#itemstatus) · [ItemType](#itemtype) · [NotificationKind](#notificationkind) · [NotificationStatus](#notificationstatus) · [NotificationType](#notificationtype) · [ObjectType](#objecttype) · [PermissionRole](#permissionrole) · [PinKind](#pinkind) · [QuotaStatus](#quotastatus) · [ShareLinkType](#sharelinktype) · [ShareScope](#sharescope) · [SortBy](#sortby) · [SortOrder](#sortorder) · [SpaceKind](#spacekind) · [StoragePlanType](#storageplantype) · [SubscriptionStatus](#subscriptionstatus) · [ThumbnailSize](#thumbnailsize) · [ViewType](#viewtype) · [WorkspaceMemberRole](#workspacememberrole)
 
 ## Models
 
@@ -671,6 +671,8 @@ model Item {
   derivedArtifacts DerivedArtifact[]
   // Earmark's sound embeddings
   audioMoments     AudioMoment[]
+  // One Space's vectors
+  spaceVectors     SpaceVector[]
   ocrLines         OcrLine[]
 
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "item_name_trgm_idx")
@@ -1166,6 +1168,8 @@ model SearchChunk {
   updatedAt DateTime                    @updatedAt
 
   item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// The passage's vectors in One Space (space-vector.prisma).
+  spaceVectors SpaceVector[]
 
   @@unique([itemId, ord])
   @@index([itemId])
@@ -1290,6 +1294,48 @@ model ShareLink {
   @@index([expiresAt])
   @@index([type])
   @@index([scope])
+}
+```
+
+### SpaceVector
+
+Source: `prisma/models/space-vector.prisma`
+
+```prisma
+/// One vector of One Space, the single search over everything
+/// (docs/one-space-plan.md): one row for each thing the model read in a file.
+/// Sounds aren't here, they stay in AudioMoment.
+model SpaceVector {
+  id        String                     @id
+  itemId    String
+  item      Item                       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  kind      SpaceKind
+  /// Which passage or frame of the file, in order. A photo is 0.
+  ord       Int
+  /// The passage, for `text` and `text_en`. Reading a file again replaces its
+  /// passages, and the cascade drops the vectors of the old ones.
+  chunkId   String?
+  chunk     SearchChunk?               @relation(fields: [chunkId], references: [id], onDelete: Cascade)
+  /// The second in the video, for `frame`.
+  tStart    Float?
+  /// Which model and version made the vector. Vectors of two models can't be
+  /// compared, so a search names the one it uses.
+  model     String
+  /// Written with raw SQL (`space-actions.ts`): Prisma can't write an
+  /// Unsupported column.
+  vector    Unsupported("vector(768)")
+  createdAt DateTime                   @default(now())
+
+  /// Reading a file again rewrites its rows instead of adding them twice.
+  @@unique([itemId, kind, ord])
+  /// For the cascade from SearchChunk, which would scan the table without it.
+  @@index([chunkId])
+  /// One HNSW cosine index per kind, because each kind is searched by itself.
+  /// Created by hand in the migration.
+  @@index([vector], where: raw("(kind = 'text'::\"SpaceKind\")"), map: "SpaceVector_text_idx")
+  @@index([vector], where: raw("(kind = 'text_en'::\"SpaceKind\")"), map: "SpaceVector_text_en_idx")
+  @@index([vector], where: raw("(kind = 'photo'::\"SpaceKind\")"), map: "SpaceVector_photo_idx")
+  @@index([vector], where: raw("(kind = 'frame'::\"SpaceKind\")"), map: "SpaceVector_frame_idx")
 }
 ```
 
@@ -1911,6 +1957,24 @@ Source: `prisma/models/view.prisma`
 enum SortOrder {
   ascending
   descending
+}
+```
+
+### SpaceKind
+
+Source: `prisma/models/space-vector.prisma`
+
+```prisma
+/// What One Space's model read to make a vector.
+enum SpaceKind {
+  /// A passage of a document (a SearchChunk).
+  text
+  /// The English translation of a passage.
+  text_en
+  /// A photo.
+  photo
+  /// One moment of a video.
+  frame
 }
 ```
 

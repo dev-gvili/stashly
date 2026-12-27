@@ -29,7 +29,8 @@
  * `save_sensitive_scan` stores Tripwire findings, which only the share dialog
  * reads, through its own request. `record_ai_result` notes which model made a
  * result, which no page shows. `save_audio_moments` stores Earmark's sound
- * vectors, which only a sound search reads.
+ * vectors, which only a sound search reads. `save_space_text` stores One
+ * Space's text vectors, which only a search reads.
  */
 const SEARCH_INDEX_INTENTS: ReadonlySet<string> = new Set([
   'save_ocr_page',
@@ -38,6 +39,7 @@ const SEARCH_INDEX_INTENTS: ReadonlySet<string> = new Set([
   'save_sensitive_scan',
   'record_ai_result',
   'save_audio_moments',
+  'save_space_text',
 ])
 
 /**

@@ -54,9 +54,13 @@ one-job rule still holds.
 Loaded GPU models share a memory budget, per tab: the third argument says how
 much memory the model takes, and the queue first ends the least recently used
 models until the new one fits. The budget (`aiBudgetMB` in
-`app/ai/capabilities.ts`) is 3,000 MB for the default 4 GB card, more or less
-when the person chose another size in Settings, and at most a quarter of the
-device's memory on an integrated GPU unless they chose a size. Workers are also
+`app/ai/capabilities.ts`) is the card's memory less 1 GB. The memory is worked
+out from the card's name in WebGL (`estimateGpuMemoryGB`), and a name that tells
+nothing counts as 4 GB (3,000 MB). An integrated GPU gets a quarter of the
+device's memory, at most 3,000 MB, and a phone at most 1,000 MB. A size chosen
+in Settings wins over all of it. When a job stalls with more loaded than ever ran
+well, the queue lowers the budget and this browser remembers it (`noteRun` in
+`ai-queue.ts`). Workers are also
 ended after 60 s without use (`EMBEDDING_IDLE_RELEASE_MS` for embeddings).
 
 When Windows resets the GPU mid-job, every WebGPU device on it is lost.

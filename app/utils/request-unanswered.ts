@@ -30,6 +30,7 @@ export const ACTION_INTENTS: ReadonlySet<string> = new Set([
   'save_sensitive_scan',
   'save_audio_moments',
   'save_search_chunk_embeddings',
+  'save_space_text',
   'reindex_text',
   // favorites, pins, locks
   'favorite',

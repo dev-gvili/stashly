@@ -3,6 +3,7 @@ import { toUserText, toZodArraySchema } from '@/utils/converters'
 import { CAPTION_MAX_CHARS } from '@/utils/caption-text'
 import { RANK_DEPTH } from '@/utils/search-query'
 import { EARMARK_MAX_MOMENTS_PER_SAVE, EARMARK_VECTOR_DIM } from '@/utils/earmark'
+import { SPACE_MAX_VECTORS_PER_SAVE, SPACE_TEXT_MODEL_ID, SPACE_VECTOR_DIM } from '@/utils/space'
 import { ItemCategory, ItemType } from '@/prisma/browser'
 
 // ====================================================== //
@@ -524,6 +525,24 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     // string field keeps the request shape consistent with the rest of the
     // form-data API; acceptable for typical batch sizes (<50 chunks).
     embeddings: z.string().min(2),
+  }),
+  z.object({
+    // One Space's vectors for passages of one file (`saveSpaceVectors`).
+    // JSON-encoded `[{ chunkId, vector: number[] }]`, 768-dim.
+    intent: z.literal('save_space_text'),
+    itemId: z.string().min(1).max(64),
+    model: z.literal(SPACE_TEXT_MODEL_ID),
+    vectors: jsonField(
+      z
+        .array(
+          z.object({
+            chunkId: z.string().min(1).max(64),
+            vector: z.array(z.number()).length(SPACE_VECTOR_DIM),
+          })
+        )
+        .min(1)
+        .max(SPACE_MAX_VECTORS_PER_SAVE)
+    ),
   }),
   z.object({
     // Rebuild the search index for text documents whose extraction never ran
@@ -1374,6 +1393,8 @@ export const searchApiRouteInput = z.discriminatedUnion('intent', [
     // before it reaches the `::vector` cast. Matches the JSON-in-a-form-field
     // convention already used by `save_search_chunk_embeddings`.
     vector: z.string().min(2),
+    // Set when One Space's model made the vector; its own vectors are searched.
+    spaceModel: z.literal(SPACE_TEXT_MODEL_ID).optional(),
   }),
   z.object({
     // Earmark: files whose sound is closest to the query's CLAP text vector

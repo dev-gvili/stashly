@@ -1,8 +1,9 @@
 import {
   aiBudgetMB,
   chooseGpuMemoryGB,
-  DEFAULT_GPU_MEMORY_GB,
+  describeGpuMemory,
   GPU_MEMORY_CHOICES,
+  learnedGpuBudgetMB,
   storedGpuMemoryGB,
   type AiDevice,
 } from '@/ai/capabilities'
@@ -33,17 +34,15 @@ export function AiDeviceCard({ device }: { device: AiDevice | null }) {
   )
 }
 
+const AUTOMATIC = 'automatic'
+
 /** What the memory row says under its label. */
 function memoryDescription(device: AiDevice, chosenGB: number | null): string {
-  const budgetGB = aiBudgetMB(device, chosenGB) / 1000
-  if (!device.integrated) {
-    const memoryGB = chosenGB ?? DEFAULT_GPU_MEMORY_GB
-    return `Browsers don't report it. Models use up to ${budgetGB} GB of ${memoryGB} GB`
-  }
-  if (chosenGB !== null) return `Shares system memory. Models use up to ${budgetGB} GB, as chosen`
-  return device.deviceMemoryGB
-    ? `Shares system memory. Models use up to ${budgetGB} GB of this device's ${device.deviceMemoryGB} GB`
-    : `Shares system memory. Models use up to ${budgetGB} GB`
+  const learnedMB = learnedGpuBudgetMB(device)
+  const budgetMB = aiBudgetMB(device, chosenGB, learnedMB)
+  const lowered = budgetMB < aiBudgetMB(device, chosenGB)
+  const limit = `Models use up to ${budgetMB / 1000} GB${lowered ? ', lowered after a slowdown' : ''}`
+  return `${describeGpuMemory(device, chosenGB)}. ${limit}`
 }
 
 /** Only drawn once the browser has answered, so it can read localStorage as it renders. */
@@ -52,25 +51,24 @@ function MemoryRow({ device }: { device: AiDevice }) {
   const [failed, setFailed] = useState(false)
 
   const choose = (value: string) => {
-    const saved = chooseGpuMemoryGB(Number(value))
+    const memoryGB = value === AUTOMATIC ? null : Number(value)
+    const saved = chooseGpuMemoryGB(memoryGB)
     setFailed(!saved)
-    if (saved) setChosenGB(Number(value))
+    if (saved) setChosenGB(memoryGB)
   }
-
-  // An integrated GPU with nothing chosen shows its automatic budget, not a card size.
-  const selected = chosenGB ?? (device.integrated ? '' : DEFAULT_GPU_MEMORY_GB)
 
   return (
     <SettingsInfoRow
       label="Graphics memory"
       description={failed ? "Couldn't save. This browser blocks storage" : memoryDescription(device, chosenGB)}
     >
-      <Select value={String(selected)} onValueChange={choose}>
+      <Select value={chosenGB === null ? AUTOMATIC : String(chosenGB)} onValueChange={choose}>
         <SelectTrigger size="sm" aria-label="Graphics memory" className="text-xs text-foreground">
-          <SelectValue placeholder="Automatic" />
+          <SelectValue />
           <DropdownIcon aria-hidden className="size-4 opacity-50" />
         </SelectTrigger>
         <SelectContent>
+          <SelectItem value={AUTOMATIC}>Automatic</SelectItem>
           {GPU_MEMORY_CHOICES.map((choice) => (
             <SelectItem key={choice} value={String(choice)}>
               {choiceLabel(choice)}
