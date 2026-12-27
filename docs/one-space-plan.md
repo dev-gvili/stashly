@@ -149,30 +149,29 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 |---|---|---|
 | 1 | The size chosen in Settings, if someone did | Stays as an optional override |
 | 2 | WebGPU's `memoryHeaps` | The exact size, but Chrome shows it only with a developer flag on |
-| 3 | WebGL's card name, `NVIDIA GeForce RTX 4070`, read by a short rule from the model number | A safe size, never above the real one |
+| 3 | A formula over WebGL's card name: generation, class, laptop or desktop, Ti or SUPER | The real size for 9 cards in 10 |
 | 4 | Graphics inside the processor (Intel, Apple, phones) | A quarter of the computer's memory, as today |
 | 5 | Nothing recognised | 4 GB, as today |
 
-- **No list of cards** (owner, 27 Dec). The number says how strong the card is, in every generation:
+- **No list of cards** (owner, 27 Dec): one short formula. `RTX 4070 Laptop GPU` reads as generation 4, class 70, laptop. In most cases a laptop card has the memory of the desktop card one class below it, so it gets the 4060's 8 GB, which is right.
+- **Checked against two public sets of real cards**, used only for the check:
 
-| Card | Ends in 60 | 70 | 80 | 90 |
+| Set | Exact | Lower than real | Higher than real | No answer |
 |---|---|---|---|---|
-| NVIDIA RTX, desktop and laptop | 6 GB | 8 | 8 | 16 |
+| First, 102 cards, seen while writing the formula | 98 | 4 | 0 | 0 |
+| Second, 171 cards, scored once | **154 (90%)** | 11 | 4 | 2 |
 
-| Card | x600 | x700 | x800 | x900 | 9060 | 9070 |
-|---|---|---|---|---|---|---|
-| AMD Radeon RX | 6 GB | 8 | 12 | 16 | 8 | 12 |
-
-- Each number is the smallest that kind of card was sold with, so an RTX 4090 counts as 16 GB and not 24. Any other card, workstation cards and Intel Arc included, gets 4 GB as today.
-- Checked against 138 real cards from a published list, used only for the check: 74 get more than today's 4 GB, and none of those gets more than it really has. The 3 GB GTX 1060 is counted as 4, as today.
-- It runs once per tab, on a name the app already reads. Nothing is downloaded and the card isn't tested.
-- **Firefox hides the real card:** it reports an RTX card as "GeForce GTX 980, or similar". The rule gives that name 4 GB.
-- **NVIDIA Spark:** what a browser reports on one isn't checked, so it gets line 5 until someone can.
+- **When it is wrong:** the four too high are two 2 GB GTX 1050s (counted as 4, as today), a 6 GB laptop RTX 3060 variant (8) and a China-only RTX 5090 D V2 (32 for 24). A card with two sizes and one name gets the smaller one, or the size when the name states it.
+- **The app corrects itself, proposal, not tested yet:** on the GTX 1650, going past the real memory showed as one step of 10.3 s against 0.4 to 1 s. The app loads the models anyway, so if a load suddenly stalls like that it lowers the number and remembers it in that browser. No extra work runs in the background.
+- Shared memory (Intel, Apple, phones, NVIDIA Spark) isn't on the card, so it is read from the computer's memory. Chrome reports that up to 32 GB, so 128 GB reads as 32. Safari and Firefox don't report it.
+- The formula runs once per tab, on a name the app already reads.
+- **Firefox hides the real card:** it reports an RTX card as "GeForce GTX 980, or similar". The formula ignores that name, so it gets line 5.
+- **NVIDIA Spark:** the name a browser gives on one isn't checked.
 - Details: [what the browser tells us about GPU memory](measurements/gpu-memory-signals-2026-12-13.md#correction-27-dec-2026).
 
 | | Today | In this plan |
 |---|---|---|
-| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so with 12 GB chosen nothing is ever unloaded | The same, without choosing. An RTX xx90 counts as 16 GB |
+| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so with 12 GB chosen nothing is ever unloaded | The same, without choosing. An RTX 4090 counts as 24 GB, an RTX 5090 as 32 |
 | Passages at once | Always 16 | By memory: 8, 16, and more on a strong card once measured |
 | Knowing the card's memory | 4 GB assumed until the person changes it | Automatic, as above |
 | Two models working at the same moment | Never: the queue runs one, because overlapping jobs crashed | Stays off until it is tested on a real strong card. None is available now |

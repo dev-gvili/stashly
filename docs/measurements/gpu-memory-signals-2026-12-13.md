@@ -23,7 +23,39 @@ How the test sites do it, read from their code and pages:
 - [webgpureport.org](https://webgpureport.org) prints `memoryHeaps`. Chrome's source still marks it `WebGPUDeveloperFeatures`, so it appears only with that flag on.
 - [inspectmypc.com](https://inspectmypc.com/gpu-detector/) matches the name to a card database and shows "the card's published memory size".
 
-**Chosen instead of a list (owner, 27 Dec):** a rule that reads the model number, in [the plan](../one-space-plan.md#strong-graphics-cards). Tested on the 138 RTX, GTX, RX and Arc cards in Hugging Face's published [hardware list](https://github.com/huggingface/huggingface.js/tree/main/packages/tasks/src): 137 never above the real memory, 74 above today's 4 GB. The exception is the GTX 1060, sold with 3 or 6 GB and given 4. None of the 23 sizes stated in PCI ID names was exceeded.
+**Chosen instead of a list (owner, 27 Dec): a formula over the card's name.** Scored against Hugging Face's [hardware list](https://github.com/huggingface/huggingface.js/tree/main/packages/tasks/src) (102 consumer cards, seen while writing it: 98 exact, 4 low, 0 high) and the `dbgpu` 2025.12 dataset (171, scored once: 154 exact, 11 low, 4 high, 2 without an answer). "Exact" means it equals a size that card is sold in. The two sets share many cards, so the second isn't fully independent.
+
+```js
+// Estimated card memory (GB) from what the browser gives: WebGL name, WebGPU architecture, reported RAM.
+const TIERS=[50,60,70,80,90]
+const RTX={2:[4,6,8,8,24],3:[4,8,8,10,24],4:[6,8,12,16,24],5:[8,8,12,16,32]}      // desktop, by generation
+const RX={5:{5:4,6:6,7:8},6:{4:4,5:4,6:8,7:10,8:16,9:16},7:{6:8,7:12,8:16,9:16}}
+export function estimate(name){
+  if(!name||/or similar/.test(name)) return null
+  const said=/\b(\d{1,3}) ?GB\b/.exec(name); if(said) return +said[1]
+  const laptop=/Laptop|Mobile|Max-Q/i.test(name), ti=/\d ?Ti\b/i.test(name), sup=/SUPER/i.test(name)
+  let m=/RTX (\d)0(\d)0(?!\d)/.exec(name)
+  if(m){
+    const g=RTX[m[1]]??RTX[5]; let i=TIERS.indexOf(+m[2]*10); if(i<0) return null
+    if(!laptop){ let v=g[i]; if(+m[1]>=4&&i===2&&ti&&(sup||+m[1]>=5)) v=16; if(+m[1]===3&&i===3&&ti) v=12; if(+m[1]===2&&i===3&&ti) v=11; if(+m[1]===2&&i===1&&sup) v=8; return v }
+    if(+m[1]===3) return [4,6,8,8,16][i]
+    if(+m[1]===2) return g[i]
+    if(+m[1]>=5&&i===2&&ti) return 12
+    if(+m[1]>=5&&i>=3) return i===3?16:24
+    return i<=1?g[i]:g[i-1]                                                       // a laptop card has the memory of the desktop card one step down
+  }
+  m=/GTX (1[06])(\d)0(?!\d)/.exec(name)
+  if(m) return m[1]==='16'?(m[2]==='6'?6:4):m[2]==='8'&&ti?11:({7:8,8:8,6:3}[m[2]]??4)
+  m=/RX 90(\d)0/.exec(name); if(m) return +m[1]>=7?(/GRE/.test(name)?12:16):8
+  m=/RX (\d)(\d)\d0(M|S)?/.exec(name)
+  if(m){const g=RX[m[1]]; if(!g) return null; const step=m[3]&&!(m[1]==='7'&&m[2]==='9'); let k=+m[2]; if(step&&g[k-1]) k--; return (m[1]==='7'&&m[2]==='9'&&!m[3])?(/XTX/.test(name)?24:/XT/.test(name)?20:16):g[k]??null}
+  m=/Arc(?:\(TM\))? ([AB])(\d)(\d)0M?\b/.exec(name)
+  if(m) return m[1]==='B'?(+m[3]>=8?12:10):+m[2]>=5?8:4
+  return null
+}
+```
+
+No limit the browser reports can replace the name. In Chrome's source `maxBufferSize` on Windows is a constant (`kAssumedMaxBufferSize`), and on Mac and Linux it is the driver's limit for one buffer, not the card's memory. `chrome://gpu` can't be fetched, framed or opened by a website (tried in Chromium).
 
 Limits: the looked-up number is what the card is sold with, not what is free. Firefox replaces the name on purpose (an RTX card becomes "GeForce GTX 980, or similar", `SanitizeRenderer.cpp`). `navigator.deviceMemory` now stops at 32 GB in Chrome, 8 on Android.
 
