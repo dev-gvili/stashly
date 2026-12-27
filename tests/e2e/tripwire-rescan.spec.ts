@@ -5,6 +5,7 @@ import { test, expect } from './fixtures'
 import { TEST_USER_ID } from './constants'
 import type { PrismaClient } from '../../app/prisma/client'
 import { UploadPage } from './pages/upload.page'
+import { setAiSwitch } from './helpers/ai-switch'
 import { createEmptyFolder } from './helpers/thumbnail-machine'
 
 /**
@@ -31,21 +32,8 @@ const app = async () => {
   return prisma as unknown as PrismaClient
 }
 
-async function setShareScan(page: Page, on: boolean) {
-  await page.goto(`/${TEST_USER_ID}/settings/ai`)
-  const toggle = page.getByRole('switch', { name: 'Scan before sharing' })
-  // Server-rendered: retry until hydration lets the click take effect.
-  await expect(async () => {
-    if ((await toggle.getAttribute('aria-checked')) !== String(on)) await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-checked', String(on), { timeout: 2000 })
-  }).toPass({ timeout: 20_000 })
-  // The saved preference, not just the pending switch, so the next page load reads it.
-  await page.reload()
-  await expect(page.getByRole('switch', { name: 'Scan before sharing' })).toHaveAttribute(
-    'aria-checked',
-    String(on)
-  )
-}
+const setShareScan = (page: Page, on: boolean) =>
+  setAiSwitch(page, 'Scan before sharing', on)
 
 async function openShareDialog(page: Page, folderId: string, fileId: string) {
   await page.goto(`/${TEST_USER_ID}/stash/folders/${folderId}/files/${fileId}`)
