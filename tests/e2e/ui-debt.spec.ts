@@ -439,9 +439,12 @@ test.describe('fits a 390px phone', () => {
     }).toPass()
     const dialog = phone.getByRole('dialog')
     const row = dialog.getByRole('option').first()
-    await expect(row).toBeVisible()
-    const [inside, outside] = [(await row.boundingBox())!, (await dialog.boundingBox())!]
-    expect(inside.x + inside.width).toBeLessThanOrEqual(outside.x + outside.width)
+    // The folder list replaces its rows as it loads, so a visible row can be gone before it's measured.
+    await expect(async () => {
+      const [inside, outside] = [await row.boundingBox({ timeout: 1000 }), await dialog.boundingBox()]
+      expect(inside).not.toBeNull()
+      expect(inside!.x + inside!.width).toBeLessThanOrEqual(outside!.x + outside!.width)
+    }).toPass({ timeout: 10_000 })
   })
 
   test('Invitations with none says so', async ({ phone }) => {
