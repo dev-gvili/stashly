@@ -369,9 +369,6 @@ function HealthActions({
   trashBytes,
   reclaimBytes,
   duplicateGroups,
-  videoBytes,
-  videoCount,
-  imageCount,
   onEmptyBucket,
   onResolveDuplicates,
   emptying,
@@ -379,9 +376,6 @@ function HealthActions({
   trashBytes: number
   reclaimBytes: number
   duplicateGroups: number
-  videoBytes: number
-  videoCount: number
-  imageCount: number
   onEmptyBucket: () => void
   onResolveDuplicates: () => void
   emptying: boolean
@@ -411,20 +405,6 @@ function HealthActions({
             tone="accent"
             onClick={onResolveDuplicates}
             disabled={duplicateGroups === 0}
-          />
-          <ActionRow
-            label="Archive large videos"
-            detail={`${videoCount} videos · ${fmt(videoBytes)}`}
-            cta="Archive"
-            tone="default"
-            disabled
-          />
-          <ActionRow
-            label="Compress images"
-            detail={`${imageCount} images · est. save 5%`}
-            cta="Compress"
-            tone="default"
-            disabled
           />
         </div>
       </CardContent>
@@ -575,8 +555,6 @@ export default function StoragePage({
   const avgPerFile = fileCount > 0 ? Number(quota.used) / fileCount : 0
   const largest = largestItems[0]
   const reclaimBytes = duplicates.reduce((s, d) => s + d.wastingBytes, 0)
-  const videoBucket = breakdown.find((b) => b.category === 'video')
-  const imageBucket = breakdown.find((b) => b.category === 'image')
 
   function handleEmptyBucket() {
     confirmEmpty({
@@ -611,14 +589,6 @@ export default function StoragePage({
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="outline"
-            size="sm"
-            className="font-stashly bg-card! border-input"
-            disabled
-          >
-            Export
-          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -677,9 +647,6 @@ export default function StoragePage({
             trashBytes={Number(quota.deleted)}
             reclaimBytes={reclaimBytes}
             duplicateGroups={duplicates.length}
-            videoBytes={videoBucket?.size ?? 0}
-            videoCount={videoBucket?.count ?? 0}
-            imageCount={imageBucket?.count ?? 0}
             onEmptyBucket={handleEmptyBucket}
             onResolveDuplicates={() =>
               navigate(href('/:me/stash/storage/duplicates', { me: params.me }))

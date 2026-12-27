@@ -8,9 +8,9 @@ import { galleryTake, toGalleryImage } from '@/utils/gallery-images'
 import type { ShouldRevalidateFunctionArgs } from 'react-router'
 import { parseGalleryPrefs } from '@/utils/gallery-layout'
 import { QUERY_KEY, SEARCH_MODE_KEY } from '@/utils/filter-data'
-export function meta({ matches }: Route.MetaArgs) {
+export function meta() {
   return [
-    { title: `Stashly - ${matches.at(-1)?.pathname}` },
+    { title: 'Stashly - Gallery' },
     { description: 'Gallery' },
   ]
 }

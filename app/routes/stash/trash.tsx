@@ -250,7 +250,7 @@ export default ({ loaderData }: Route.ComponentProps) => {
           stats={loaderData.stats}
           items={items}
         />
-        <GridLayout>
+        <GridLayout always>
           {items.map((item) =>
             item.type === 'folder' ? (
               <FolderCardTab key={item.id} {...item} />

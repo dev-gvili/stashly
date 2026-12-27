@@ -272,6 +272,12 @@ export function InvitationsView({
           </div>
 
           <TabsContent value={tab} className="min-h-0 ">
+            {/* The detail pane says this on a computer; a phone has no room for it. */}
+            {(tab === 'received' ? receivedEntries : sent).length === 0 && (
+              <p className="px-2 py-10 text-center font-stashly text-sm text-muted-foreground md:hidden">
+                No invitations {tab} yet
+              </p>
+            )}
             {tab === 'received' ? (
               <ScrollArea type="hidden" className="h-full space-y-4">
                 {filteredReceived.map((entry) => (
