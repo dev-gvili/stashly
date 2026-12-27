@@ -143,13 +143,27 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 
 ## Strong graphics cards
 
-A browser tells a page the card's name but not its memory. So the app assumes 4 GB until the person picks a size in Settings, up to "12 GB or more" (11,000 MB for the models).
+**The memory is found automatically (owner, 27 Dec).** Nobody has to choose it. The first line that gives an answer wins:
+
+| # | How | Gives |
+|---|---|---|
+| 1 | The size chosen in Settings, if someone did | Stays as an optional override |
+| 2 | WebGPU's `memoryHeaps` | The exact size, but Chrome shows it only with a developer flag on |
+| 3 | WebGL's card name and ID, looked up in a list: `NVIDIA GeForce RTX 4060 Ti (0x00002805)` | The size that card is sold with. The ID tells the 16 GB version from the 8 GB one |
+| 4 | Graphics inside the processor (Intel, Apple, phones) | A quarter of the computer's memory, as today |
+| 5 | Nothing recognised | 4 GB, as today |
+
+- The app already reads the WebGL name, but only to show it. The list is a small file of ours: card ID and name to GB, for NVIDIA, AMD and Intel Arc. No new package.
+- A card with two sizes and no ID to tell them apart gets the **smaller** one.
+- **Firefox hides the real card:** it reports an RTX card as "GeForce GTX 980, or similar". Such a name is never looked up, so it gets line 5.
+- The NVIDIA Spark's chip (GB10) has an ID of its own, so it can be on the list. What a browser reports on a real one isn't checked.
+- Details: [what the browser tells us about GPU memory](measurements/gpu-memory-signals-2026-12-13.md#correction-27-dec-2026).
 
 | | Today | In this plan |
 |---|---|---|
-| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so at 12 GB nothing is ever unloaded | The same |
+| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so with 12 GB chosen nothing is ever unloaded | The same, without choosing. A 24 GB card counts as 24, not "12 or more" |
 | Passages at once | Always 16 | By memory: 8, 16, and more on a strong card once measured |
-| Asking the person | Hidden in Settings | Suggest the size when the card's name isn't a weak one. Needs UI, so its own approval |
+| Knowing the card's memory | 4 GB assumed until the person changes it | Automatic, as above |
 | Two models working at the same moment | Never: the queue runs one, because overlapping jobs crashed | Stays off until it is tested on a real strong card. None is available now |
 
 ## Streaming

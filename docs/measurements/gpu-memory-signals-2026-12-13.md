@@ -6,6 +6,25 @@
 
 **Decision (13 Dec):** pending the owner. See [Options](#options) for the recommendation.
 
+## Correction, 27 Dec 2026
+
+Option B (look the card up by name) was rejected below because many names come in two sizes. **That reason doesn't hold in Chrome and Edge on Windows:** the WebGL string also carries the card's PCI ID, as in the table below (`0x00001F91`), and different sizes usually have different IDs. From the public [PCI ID list](https://github.com/pciutils/pciids) of 27 Dec 2026:
+
+| Name | IDs |
+|---|---|
+| RTX 4060 Ti | `2803`; the 16 GB version is `2805` |
+| RTX 3060 | `2503`, `2504`; the 8 GB version is `24c7` |
+| RTX 3050 | 8 GB `2582`, 4 GB `2583`, 6 GB `2584` |
+| GTX 1060 | 3 GB `1c02`, 6 GB `1c03` |
+| RTX 3080 laptop | `249c` and `24dc` are both listed as "8GB/16GB", so the ID isn't always enough |
+
+How the test sites do it, read from their code and pages:
+
+- [webgpureport.org](https://webgpureport.org) prints `memoryHeaps`. Chrome's source still marks it `WebGPUDeveloperFeatures`, so it appears only with that flag on.
+- [inspectmypc.com](https://inspectmypc.com/gpu-detector/) matches the name to a card database and shows "the card's published memory size".
+
+Limits: the looked-up number is what the card is sold with, not what is free. Firefox replaces the name on purpose (an RTX card becomes "GeForce GTX 980, or similar", `SanitizeRenderer.cpp`). `navigator.deviceMemory` now stops at 32 GB in Chrome, 8 on Android.
+
 ## Machine and method
 
 One desktop, two GPUs:
