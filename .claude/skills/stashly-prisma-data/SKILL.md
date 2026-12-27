@@ -25,6 +25,8 @@ Models are split across `prisma/models/*.prisma` files and merged. Generated cli
 
 The size/collection functions, and the `Item` write of `stashly_apply_folder_deltas()`, are guarded by `stashly_is_wiping_user()`, so a full user wipe (`emptyUserBucket()`) must set both `stashly.delete_all_data_for_user` and `stashly.delete_all_data_for_user_consent` session flags. Full reference: `docs/data_profile_stashly _prisma_schema.md` → *Custom PostgreSQL Functions & Triggers*.
 
+**Whose is it: the drive, never `ownerId`** (27 Dec): a list of the user's own files filters `drive: { ownerId: userId }`, or `inOwnDriveSql(userId)` in raw SQL. `Item.ownerId` is who uploaded it. Access also comes from any folder above, which no Prisma filter can climb: use `itemAccessSql` in raw SQL, or `accessibleItemIds(userId, ids, role)` and `id: { in }`. A row that carries its parent goes through `hideClosedFolders`, or it tells a guest the name of a folder they can't open.
+
 **Nullable relation filtering**: To filter on fields inside a nullable relation, use `relation: { is: { field: value } }` — **not** `relation: { isNot: null, field: value }`. Prisma's TS types reject field filters alongside `isNot`.
 
 **`orderBy` one-field-per-object rule**: `ItemOrderByWithRelationInput` allows exactly one relation field per object. Never merge two relation sorts into one object — Prisma throws at runtime. Use an array: `[{ folder: { childCount: 'asc' } }, { members: { _count: 'asc' } }]`.

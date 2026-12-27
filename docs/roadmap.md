@@ -36,13 +36,10 @@ at the repo root; open engineering problems with their evidence are in
 - **Billing.** Prices are read from Stripe, but nothing opens a checkout:
   `changeStoragePlan` switches the plan at once, unpaid. The webhook at
   `/api/stripe` verifies events and saves nothing (tech-debt item 19).
-- **Folders shared with a person.** Access is checked on each item by itself
-  (`hasItemPermission`, `itemAccessWhere`), and accepting an invitation grants
-  the folder alone. The guest sees the names in it, but opening a file or a
-  subfolder answers 403. A file a guest uploads there is charged to the folder's
-  drive and belongs to the guest, so the folder's owner can't open it. A share
-  link does open everything inside a folder (`findInside`).
-  Plan: [shared-folders-plan.md](shared-folders-plan.md).
+- **Folders shared with a person.** Sharing a folder opens everything inside it:
+  guests view or edit, and what they add belongs to the drive it sits in. Still
+  open: searching inside a folder shared with you, which waits for One Space.
+  Rule and plan: [shared-folders-plan.md](shared-folders-plan.md).
 - **Workspaces.** The sidebar's add button creates one (`CreateWorkspaceDialog`)
   and invited people can join, but nothing can be put in it: a workspace has no
   root folder, and neither `createFolder` nor `insertUploadedItem` sets

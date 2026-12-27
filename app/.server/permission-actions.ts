@@ -756,6 +756,34 @@ export async function hideClosedFolders<T extends { parentId: string | null; par
 }
 
 /**
+ * Adds the user's role to the items that sit in someone else's drive, so the
+ * screens offer only what the server will allow (`itemAccess`). An item in their
+ * own drive, or in a workspace, is sent without one. No query when all are
+ * theirs, which is every page of their own files.
+ *
+ * @example
+ * const items = await withRoles(session.user, folder.items)
+ */
+export async function withRoles<
+  T extends { id: string; driveId: string; workspaceId: string | null },
+>(user: { id: string; driveId: string }, items: T[]): Promise<(T & { role?: PermissionRole })[]> {
+  const foreign = items.filter((item) => item.driveId !== user.driveId && !item.workspaceId)
+  if (foreign.length === 0) return items
+  const ids = foreign.map((item) => item.id)
+  const [owned, editable] = await Promise.all([
+    accessibleItemIds(user.id, ids, 'owner'),
+    accessibleItemIds(user.id, ids, 'write'),
+  ])
+  const [own, edit] = [new Set(owned), new Set(editable)]
+  const theirs = new Set(ids)
+  return items.map((item) =>
+    !theirs.has(item.id) || own.has(item.id)
+      ? item
+      : { ...item, role: edit.has(item.id) ? 'write' : 'read' }
+  )
+}
+
+/**
  * Items of one workspace that the user may act on, as a Prisma filter. Only for
  * a query already narrowed to a `workspaceId`: a personal item also opens
  * through the folders above it, which no Prisma filter can climb
@@ -967,12 +995,16 @@ export async function assertCanMove(
  * @example
  * await assertCanChangeAccess(userId, itemId)
  */
-export async function assertCanChangeAccess(userId: string, itemId: string): Promise<void> {
+export async function assertCanChangeAccess(
+  userId: string,
+  itemId: string,
+  refusal = 'Only the owner can change who has access'
+): Promise<void> {
   const condition = Prisma.sql`(CASE WHEN i."workspaceId" IS NULL
     THEN ${itemRightSql(userId, 'owner', ITEM)}
     ELSE ${itemRightSql(userId, 'write', ITEM)} END)`
   if (!(await itemPasses(itemId, condition))) {
-    throw toRouteError(StashlyErrorCode.FORBIDDEN, 'Only the owner can change who has access')
+    throw toRouteError(StashlyErrorCode.FORBIDDEN, refusal)
   }
 }
 
@@ -1135,7 +1167,8 @@ const personSelect = { id: true, name: true, email: true, image: true } as const
  *   itself, so the owner sees whom an editor invited further down. For the owner
  *   only.
  * - `owner`: whoever's drive it sits in (whoever uploaded a workspace item).
- * - `role`: what the caller may do, for the dialog to offer only that.
+ * - `role`: what the caller may do, and `canChange`: whether they may change or
+ *   remove anyone's access, for the dialog to offer only that.
  *
  * @throws `FORBIDDEN` (403) when `userId` can't read the item.
  *
@@ -1212,6 +1245,7 @@ export async function listItemPermissionsForUser(userId: string, itemId: string)
     inside: people(granted.filter((row) => row.itemId !== itemId && isBelow.has(row.itemId!))),
     owner,
     role: isOwner ? ('owner' as const) : canEdit ? ('write' as const) : ('read' as const),
+    canChange: isOwner || (!personal && canEdit),
   }
 }
 

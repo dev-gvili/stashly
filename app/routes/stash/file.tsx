@@ -23,6 +23,7 @@ import {
   loadMarkdownDocument,
   loadTextDocument,
 } from '@/services/item-actions'
+import { listItemPermissionsForUser } from '@/services/permission-actions'
 import { getPresignedUrl } from '@/services/s3'
 import type { StashItemPanel } from '@/types/stash.types'
 import { toErrorInfo } from '@/utils/api.errors'
@@ -98,7 +99,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
         decodeURIComponent(params.fileId)
       )) ?? params.fileId)
 
-  const [crumbs, acts, item, siblings] = await Promise.all([
+  const [crumbs, acts, item, siblings, access] = await Promise.all([
     breadcrumbs(fileId, session.user.id),
     // The file's owners see its history; for anyone else it is empty.
     activityFilterFor(session.user.id, fileId).then((filter) =>
@@ -143,6 +144,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     // non-media files (or folders the user can't open) the current item just
     // won't be in the list and the nav stays hidden.
     getMediaSiblings(session.user.id, params.folderId),
+    // Who can open it, and what the viewer may do: the panel and the toolbar.
+    listItemPermissionsForUser(session.user.id, fileId),
   ])
 
   const kind = detectMediaKind(item)
@@ -186,7 +189,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       ? getStoredNarration(session.user.id, item.id, item.name).catch(() => null)
       : null
 
-  return { item, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap, narration }
+  return { item, access, role: access.role, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap, narration }
 }
 
 export default function FilePage({ loaderData, params }: Route.ComponentProps) {
@@ -298,9 +301,15 @@ function Stage({
 /** Narrows the loader item to the subset ItemPanel renders. */
 function buildPanelItem({
   item,
+  access,
   activities,
   src,
 }: Route.ComponentProps['loaderData']): StashItemPanel {
+  const people = [
+    ...(access.owner ? [{ ...access.owner, role: 'owner' }] : []),
+    ...access.permissions.flatMap((p) => p.users.map((user) => ({ ...user, role: p.roles }))),
+    ...access.inherited.map(({ user, role }) => ({ ...user, role })),
+  ]
   return {
     id: item.id,
     name: item.name,
@@ -327,7 +336,9 @@ function buildPanelItem({
     video: item.video,
     image: item.image,
     favorites: item.favorites,
-    permissions: item.permissions,
+    // Shared twice, here and through a folder: once in the list.
+    people: people.filter((p, i) => people.findIndex((q) => q.id === p.id) === i),
+    role: access.role,
     collections: item.memberships.map((m) => m.collection),
     activities,
   }

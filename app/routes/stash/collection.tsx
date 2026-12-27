@@ -5,6 +5,7 @@ import {
   getCollectionItems,
 } from '@/services/collection-actions'
 import { paginateItems } from '@/services/item-actions'
+import { withRoles } from '@/services/permission-actions'
 import { CollectionView } from '@/components/views/collection-view'
 import {
   redirect,
@@ -115,7 +116,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       size: collection.size,
       itemCount: collection._count.members,
     },
-    items,
+    items: await withRoles(session.user, items),
     nextCursor: nextCursor ?? null,
     hasMore: nextCursor !== undefined,
     availableItems,

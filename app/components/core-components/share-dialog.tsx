@@ -49,7 +49,7 @@ import { getAiGates } from '@/machines/indexing/ai-gates'
 import { TripwirePanel } from './tripwire-panel'
 import { AnimatePresence, motion } from 'framer-motion'
 import React, { useCallback, useEffect, useState } from 'react'
-import { useFetcher } from 'react-router'
+import { useFetcher, useParams } from 'react-router'
 import {
   INVITE_BADGE,
   INVITE_CAPTION,
@@ -82,6 +82,23 @@ interface PermissionWithUsers {
     image: string | null
     email: string
   }[]
+}
+
+/** Someone whose access is given on another folder: one above, or one inside. */
+interface PersonElsewhere {
+  user: PermissionWithUsers['users'][number]
+  role: PermissionRole
+  from: { id: string; name: string }
+}
+
+/** `/api/permissions` (`listItemPermissionsForUser`). */
+interface PeopleData {
+  permissions?: PermissionWithUsers[]
+  inherited?: PersonElsewhere[]
+  inside?: PersonElsewhere[]
+  owner?: PermissionWithUsers['users'][number] | null
+  /** The viewer may change or remove access, and change the link: the owner. */
+  canChange?: boolean
 }
 
 export interface ShareDialogProps {
@@ -196,15 +213,18 @@ function formatRelativeDate(date: Date | string) {
 function PersonRow({
   user,
   role,
+  from,
   onRole,
   onRemove,
 }: {
   user: { id: string; name: string | null; image: string | null; email: string }
   role: PermissionRole
-  onRole: (role: string) => void
-  onRemove: () => void
+  /** The folder their access comes from, when it isn't this one. */
+  from?: string
+  /** Left out when the viewer can't change it: their role is only named. */
+  onRole?: (role: string) => void
+  onRemove?: () => void
 }) {
-  const isOwner = role === 'owner'
   return (
     <div className={INVITE_CARD}>
       <Avatar className="size-8 rounded-md">
@@ -217,26 +237,26 @@ function PersonRow({
       </Avatar>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm">{user.name ?? user.email}</p>
-        <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+        <p className="truncate text-xs text-muted-foreground">{from ?? user.email}</p>
       </div>
-      {isOwner ? (
-        <span className={cn(INVITE_CAPTION, 'px-2')}>Owner</span>
+      {role !== 'owner' && onRole ? (
+        <RoleSelect value={role} options={MEMBER_ROLE_OPTIONS} onChange={onRole} />
       ) : (
-        <>
-          <RoleSelect
-            value={role}
-            options={MEMBER_ROLE_OPTIONS}
-            onChange={onRole}
-          />
-          <button
-            type="button"
-            onClick={onRemove}
-            aria-label={`Remove access for ${user.name ?? user.email}`}
-            className={INVITE_ROW_REMOVE}
-          >
-            <RemoveIcon className="size-4" />
-          </button>
-        </>
+        <span className={cn(INVITE_CAPTION, 'shrink-0 px-2')}>
+          {role === 'owner'
+            ? 'Owner'
+            : MEMBER_ROLE_OPTIONS.find((option) => option.value === role)?.label}
+        </span>
+      )}
+      {role !== 'owner' && onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove access for ${user.name ?? user.email}`}
+          className={INVITE_ROW_REMOVE}
+        >
+          <RemoveIcon className="size-4" />
+        </button>
       )}
     </div>
   )
@@ -257,7 +277,8 @@ function InviteStatusRow({
   role: string
   status: string
   date: string
-  onCancel: () => void
+  /** Left out when the viewer neither sent it nor owns the item. */
+  onCancel?: () => void
 }) {
   const roleLabel = role === 'write' ? 'Can edit' : 'Can view'
   return (
@@ -278,14 +299,16 @@ function InviteStatusRow({
         </p>
       </div>
       <span className={cn(INVITE_CAPTION, 'px-2')}>{status}</span>
-      <button
-        type="button"
-        onClick={onCancel}
-        aria-label={`Cancel the invitation to ${email}`}
-        className={INVITE_ROW_REMOVE}
-      >
-        <RemoveIcon className="size-4" />
-      </button>
+      {onCancel && (
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label={`Cancel the invitation to ${email}`}
+          className={INVITE_ROW_REMOVE}
+        >
+          <RemoveIcon className="size-4" />
+        </button>
+      )}
     </div>
   )
 }
@@ -498,7 +521,7 @@ export function ShareDialog({
       : undefined
   // Data fetchers
   const sharesFetcher = useFetcher<{ links?: ShareLinkWithPermissions[] }>()
-  const permsFetcher = useFetcher<{ permissions?: PermissionWithUsers[] }>()
+  const permsFetcher = useFetcher<PeopleData>()
   const invitesFetcher = useFetcher<{ invitations?: StashInvitation[] }>()
   const actionFetcher = useFetcher<{ success?: boolean; error?: string; settingsSaved?: boolean }>()
   const invitesFetcher2 = useFetcher<{ success?: boolean; error?: string }>()
@@ -592,6 +615,10 @@ export function ShareDialog({
   }, [permActionFetcher.state, permActionFetcher.data])
 
   // Derived data
+  const { owner, inherited = [], inside = [], canChange = false } = permsFetcher.data ?? {}
+  const { me } = useParams()
+  // Someone who can edit makes the link; changing it is the owner's.
+  const linkLocked = !!generalLink && !canChange
   const rawPermissions = permsFetcher.data?.permissions ?? []
   const directPermissions = rawPermissions.filter(
     (p) => !p.linkId || (!p.recipientId && p.users.length > 0)
@@ -605,6 +632,7 @@ export function ShareDialog({
       role: r.role ?? 'read',
       date: formatRelativeDate(inv.createdAt),
       invitationId: inv.id,
+      canCancel: canChange || inv.sender?.id === me,
       // image: r?.image ?? null,
     }))
   )
@@ -639,9 +667,9 @@ export function ShareDialog({
   )
 
   const handleRemovePerm = useCallback(
-    (userId: string) => {
+    (userId: string, from = itemId) => {
       permActionFetcher.submit(
-        { intent: 'revoke_permission', userId, itemId },
+        { intent: 'revoke_permission', userId, itemId: from },
         { method: 'post', action: '/api/permissions' }
       )
     },
@@ -802,27 +830,60 @@ export function ShareDialog({
             </section>
 
             {/* ── People with access ─────────────────────────────── */}
-            {(directPermissions.length > 0 ||
+            {(owner || directPermissions.length > 0 ||
               permsFetcher.state === 'loading') && (
               <section className="flex flex-col gap-2.5">
                 <h3 className={INVITE_CAPTION}>People with access</h3>
-                {permsFetcher.state === 'loading' ? (
+                {permsFetcher.state === 'loading' && !permsFetcher.data ? (
                   <div className="h-9 flex items-center">
                     <LoaderIcon className="size-5 text-muted-foreground animate-spin" />
                   </div>
                 ) : (
-                  directPermissions.flatMap((perm) =>
-                    perm.users.map((user) => (
+                  <>
+                    {owner && <PersonRow user={owner} role="owner" />}
+                    {directPermissions.flatMap((perm) =>
+                      perm.users.map((user) => (
+                        <PersonRow
+                          key={`${perm.id}-${user.id}`}
+                          user={user}
+                          role={perm.roles}
+                          onRole={canChange ? (role) => handleRoleChange(user.id, role) : undefined}
+                          onRemove={canChange ? () => handleRemovePerm(user.id) : undefined}
+                        />
+                      ))
+                    )}
+                    {/* Given on a folder above, and removed there. */}
+                    {inherited.map(({ user, role, from }) => (
                       <PersonRow
-                        key={`${perm.id}-${user.id}`}
+                        key={`${from.id}-${user.id}`}
                         user={user}
-                        role={perm.roles}
-                        onRole={(role) => handleRoleChange(user.id, role)}
-                        onRemove={() => handleRemovePerm(user.id)}
+                        role={role}
+                        from={`Through the folder ${from.name}`}
                       />
-                    ))
-                  )
+                    ))}
+                  </>
                 )}
+                {permActionFetcher.state === 'idle' && permActionFetcher.data?.error && (
+                  <p role="alert" className="text-xs text-destructive font-stashly">
+                    {permActionFetcher.data.error}
+                  </p>
+                )}
+              </section>
+            )}
+
+            {/* ── People who can open only something inside ───────── */}
+            {inside.length > 0 && (
+              <section className="flex flex-col gap-2.5">
+                <h3 className={INVITE_CAPTION}>Only something inside</h3>
+                {inside.map(({ user, role, from }) => (
+                  <PersonRow
+                    key={`${from.id}-${user.id}`}
+                    user={user}
+                    role={role}
+                    from={`Only ${from.name}`}
+                    onRemove={() => handleRemovePerm(user.id, from.id)}
+                  />
+                ))}
               </section>
             )}
 
@@ -865,8 +926,10 @@ export function ShareDialog({
                             role={r.role}
                             status={r.status}
                             date={r.date}
-                            onCancel={() =>
-                              handleCancelInvitation(r.invitationId)
+                            onCancel={
+                              r.canCancel
+                                ? () => handleCancelInvitation(r.invitationId)
+                                : undefined
                             }
                           />
                         ))}
@@ -882,10 +945,10 @@ export function ShareDialog({
               <h3 className={INVITE_CAPTION}>General access</h3>
               <div className={INVITE_CARD}>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild disabled={isEmbed}>
+                  <DropdownMenuTrigger asChild disabled={isEmbed || linkLocked}>
                     <button
                       type="button"
-                      disabled={isEmbed}
+                      disabled={isEmbed || linkLocked}
                       className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default"
                     >
                       <span
@@ -903,10 +966,12 @@ export function ShareDialog({
                         <span className="block truncate text-xs text-muted-foreground">
                           {isEmbed
                             ? 'Embed links are always public'
-                            : scopeOpt.desc}
+                            : linkLocked
+                              ? 'Only the owner can change this link'
+                              : scopeOpt.desc}
                         </span>
                       </span>
-                      {!isEmbed && (
+                      {!isEmbed && !linkLocked && (
                         <DropdownIcon className="size-4 shrink-0 text-muted-foreground" />
                       )}
                     </button>
@@ -938,7 +1003,12 @@ export function ShareDialog({
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {!isRestricted && (
+                {!isRestricted && linkLocked && (
+                  <span className={cn(INVITE_CAPTION, 'shrink-0 px-2')}>
+                    {GENERAL_ROLE_OPTIONS.find((r) => r.value === generalRole)?.label ?? 'Embed'}
+                  </span>
+                )}
+                {!isRestricted && !linkLocked && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <RoleTrigger
@@ -998,7 +1068,7 @@ export function ShareDialog({
               Create link
             </Button>
           )}
-          <LinkSettingsDropdown
+          {canChange && <LinkSettingsDropdown
             settings={linkSettings}
             onChange={(patch) => setLinkSettings((s) => ({ ...s, ...patch }))}
             onApply={handleApplyLinkSettings}
@@ -1006,7 +1076,7 @@ export function ShareDialog({
             change={settingsChange}
             error={actionFetcher.state === 'idle' ? actionFetcher.data?.error : undefined}
             downloadDisabled={isEmbed}
-          />
+          />}
         </div>
           </>
         )}

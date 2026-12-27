@@ -2,7 +2,7 @@
 
 > **Phases 1 to 3 are built** in the pull request that carries this file (27 Dec 2026). Phase 4, search, waits for One Space (#62).
 
-Someone invited to a folder should be able to use what is in it, and the folder's owner should be able to use what that guest adds. Today neither works.
+Someone invited to a folder should be able to use what is in it, and the folder's owner should be able to use what that guest adds. Neither worked.
 
 ## The problem, tested
 
@@ -46,7 +46,7 @@ Decided by the owner on 27 Dec 2026, with the reasons:
 - **Edit equals admin.** Someone who can edit may share further. A fourth level would mean managing small rights on every file.
 - **Only the owner deletes,** or changes access and security settings.
 - **A removed guest loses everything in the folder, their own uploads included, and the files stay.** The example that decided it: a freelancer uploads paid work into a client's folder, and the client ends the contract. Stashly can't know who paid for what, so it only decides who holds the files: the drive they sit in. Workspaces get the same rule.
-- **Someone who leaves by choice can save copies to their own drive first.**
+- **Someone who leaves by choice can save copies to their own drive first.** Leave, on Shares, offers it: the server copies, then leaves, so a copy that doesn't fit leaves them in.
 - **While they have access, a guest who deletes their own upload sends it to the drive owner's Trash.** Only the drive's owner can restore it or delete it for good, so nobody can hand work over and then destroy it.
 - **The drive pays:** 100 people who each upload 1 MB into your folder cost your drive 100 MB, so you can delete what they put there.
 
@@ -69,17 +69,20 @@ What follows from it:
 
 **Climb when checking; store nothing new.** One SQL condition holds the rule (`itemAccessSql`, `permission-actions.ts`), and every check and list goes through it. The person's own drive is looked at first, so an owner's checks cost what they did; only then does it climb the folders.
 
-Timed on this repository's own tree (1,631 files, 265 folders, up to 6 levels), local Postgres 16, one connection, median of two runs. The time is the database's, not a page's:
+Timed on this repository's own tree (1,631 files, 265 folders, up to 6 levels), local Postgres 16, one connection, 300 runs of each, median. The time is one round trip to the database, not a page's:
 
 | Check | Time |
 |---|---|
-| Owner, today's check | 0.12 ms |
-| Owner, with the drive rule | 0.12 ms |
-| Guest, refused by today's check | 0.12 ms |
-| Guest, file at the top, climbing | 0.15 ms |
-| Guest, file 6 levels down, climbing | 0.17 ms |
-| Guest, 50 files at once | 1.2 ms |
-| Guest, all 1,631 files at once | 5.1 ms |
+| Owner, before | 0.07 ms |
+| Owner, now | 0.09 ms |
+| Guest, refused, before | 0.07 ms |
+| Guest, file at the top, now | 0.10 ms |
+| Guest, file 6 levels down, now | 0.12 ms |
+| Guest, 50 files at once, now | 0.7 ms |
+| Owner, all 1,631 files at once, now | 3.8 ms |
+| Guest, all 1,631 files at once, now | 21 ms |
+
+No page checks that many for a guest today: a folder is checked once and its items listed 50 at a time. Search inside a shared folder (phase 4) should limit by the folder rather than check every file.
 
 **Rejected: copying the grant onto every item inside.** Sharing this folder would write 1,896 grants per guest, and every upload, move, copy, restore and removal would have to keep them right. One missed place leaves a file open to someone who was removed.
 
@@ -102,7 +105,7 @@ Changing the shared functions covers most routes. Those marked **own** had a que
 | `stash/trash`, `stash/storage`, `stash/duplicates` | **own:** they listed by `ownerId`, but the drive pays, so they list by drive |
 | `stash/all`, `stash/images`, home, `stash/search` | **own:** they listed by `ownerId`, so a removed guest would keep finding their uploads. They list what is in the person's own drive; shared files stay under Shared with me, and searching inside a shared folder comes last |
 
-A Prisma filter can't climb. Where the ids are known, `itemAccessWhere` is replaced by one helper, `accessibleItemIds`, that returns which of them the person may use. Favorites, pins and locks hand it the person's own rows.
+A Prisma filter can't climb. Where the ids are known, one helper, `accessibleItemIds`, returns which of them the person may use. Favorites, pins and locks hand it the person's own rows.
 
 ## The risk: opening too much
 
@@ -122,7 +125,7 @@ This widens access on purpose, so a mistake shows files to the wrong person. Eac
 | Lists that disagree with checks | the helper, `itemAccessSql` and `hasItemPermission` give the same answer for every person and item in one fixture |
 | Workspace items | a person who isn't a member is refused, whatever grant sits on a folder above |
 | A loop in the folder tree | the climb stops |
-| Slower for everyone | owner checks timed before and after |
+| Slower for everyone | timed by hand, before and after (above) |
 
 Then Playwright with two real accounts: invite, accept, open, upload, the owner opens it, remove, refused. Light and dark, 390 and 1440 px.
 
@@ -149,7 +152,8 @@ A workspace would also need a drive of its own, which takes a schema change, des
 
 ## Known limits
 
-- **A guest's upload is stored in the guest's own bucket,** though the folder's drive is charged for it. Nothing the guest can do in Stashly removes it. Moving the bytes to the folder owner's bucket would be cleaner, and is its own piece of work.
+- **A guest's upload is stored in the guest's own bucket,** though the folder's drive is charged for it. Nothing the guest can do in Stashly removes it. Moving the bytes to the folder owner's bucket would be cleaner, and is its own piece of work. When the folder's owner empties their storage, those bytes stay in the guest's bucket until the orphan sweep.
 - A share link on something inside a folder is listed on that item only, not on the folder.
+- A link an editor made stays open until the owner revokes it, even once that editor is out.
 - Sharing a collection still shares the collection alone. Its items are linked to it, not inside it.
 - A subfolder can't be hidden from someone who has the folder above it.

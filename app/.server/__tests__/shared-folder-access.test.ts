@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prisma } from '@/services/db'
 import type { PermissionRole } from '@/prisma/client'
 import { activityFilterFor, getRecentActivityForUser } from '@/services/activity-actions'
@@ -55,6 +55,10 @@ import { wipeTestUsers } from './helpers/wipe-test-users'
  *             / from-editor.txt            (uploaded by the editor)
  *             / editor-folder              (made by the editor)
  */
+// Moving to Trash waits for the size rollup, which other files hold still while
+// they check it (`withSizeRollupPaused`): over 5 s in one full run.
+vi.setConfig({ testTimeout: 20_000 })
+
 const uid = (model: Parameters<typeof getPrefixForModel>[0]) => toObjectId(getPrefixForModel(model))
 const people = { owner: uid('User'), editor: uid('User'), viewer: uid('User'), stranger: uid('User') }
 const { owner, editor, viewer, stranger } = people

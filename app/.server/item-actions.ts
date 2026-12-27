@@ -14,6 +14,7 @@ import {
   assertCanRestoreOrDelete,
   assertCanTrash,
   canSeeAbove,
+  revokeItemPermissionForUser,
 } from '@/services/permission-actions'
 import {
   ensureUserQuota,
@@ -25,6 +26,7 @@ import {
   refuseUploadCharge,
   settlePendingCharges,
 } from '@/services/quota-actions'
+import { breadcrumbs } from '@/services/breadcrumbs'
 import { deleteObjects, getObjectText, getPresignedUrl } from '@/services/s3'
 import { ensureSizeRollup } from '@/services/size-rollup'
 import {
@@ -1513,6 +1515,57 @@ export async function getChildFolders(parentId: string, driveId: string) {
 }
 
 /**
+ * One step of the move picker: the folders in `parentId`, or in the picker's
+ * first folder. That is the user's own root, or, for something in a drive
+ * shared with them, the highest folder of it they can open: an item never
+ * changes drive, so their own folders would all refuse it.
+ *
+ * @param parentId - The folder to list, or `null` for the first one.
+ * @param itemId - What is being moved.
+ * @returns `rootName` and `shared: true` when it is not their own drive.
+ * @throws `FORBIDDEN` (403) for a folder they can't open.
+ *
+ * @example
+ * const { rootId, folders } = await listMoveTargets(session.user, { parentId: null, itemId })
+ */
+export async function listMoveTargets(
+  user: { id: string; driveId: string; rootId: string },
+  { parentId, itemId }: { parentId: string | null; itemId: string | null }
+) {
+  const item = itemId
+    ? await prisma.item.findUnique({ where: { id: itemId }, select: { driveId: true, workspaceId: true } })
+    : null
+  const shared = !!item && !item.workspaceId && item.driveId !== user.driveId
+  const first = shared ? (await breadcrumbs(itemId!, user.id))[0] : null
+  const root = first ? { id: first.id, name: first.name } : { id: user.rootId, name: 'All files' }
+  const folderId = parentId ?? root.id
+  // Their own drive needs no check: the query below is limited to it.
+  if (shared) await assertItemAccess(user.id, folderId, { role: 'read' })
+  const folders = await getChildFolders(folderId, shared ? item.driveId : user.driveId)
+  return { rootId: root.id, rootName: root.name, shared, folders }
+}
+
+/**
+ * Leaves an item someone else shared, on `user`'s own word. With `keepCopy` a
+ * copy goes into their own files first, on their quota; if that fails they are
+ * still in, and nothing is lost.
+ *
+ * @throws as {@link copyItem} and `revokeItemPermissionForUser`: 409 when the
+ *   access comes from a folder above, which is where one leaves.
+ *
+ * @example
+ * await leaveItem(session.user, itemId, { keepCopy: true })
+ */
+export async function leaveItem(
+  user: { id: string; rootId: string },
+  itemId: string,
+  { keepCopy }: { keepCopy: boolean }
+): Promise<void> {
+  if (keepCopy) await copyItem(user.id, itemId, user.rootId)
+  await revokeItemPermissionForUser(user.id, user.id, itemId)
+}
+
+/**
  * Searches non-trashed folders in a drive by name (case-insensitive substring
  * match). Returns at most 50 results, each with its count of non-trashed
  * subfolders.
@@ -2632,6 +2685,11 @@ export async function getCardItems(userId: string, ids: string[]) {
     where: { id: { in: ids }, ownerId: userId },
     select: folderCardSelect,
   })
+  // As in `getFolderContent`: the folder their folder sits in may be closed to them.
+  for (const folderId of new Set(items.flatMap((item) => item.parentId ?? []))) {
+    if (await canSeeAbove(userId, folderId)) continue
+    for (const item of items) if (item.parent && item.parentId === folderId) item.parent.parent = null
+  }
   return signThumbnails(items)
 }
 
@@ -4595,15 +4653,6 @@ export async function getFileItem(
           favoritedBy: { select: { image: true, name: true, id: true } },
         },
       },
-      permissions: {
-        select: {
-          _count: { select: { users: true } },
-          roles: true,
-          users: {
-            select: { id: true, image: true, name: true, bucket: true },
-          },
-        },
-      },
       locked: {
         select: {
           id: true,
@@ -4627,7 +4676,9 @@ export async function getFileItem(
       audio: true,
       pdf: true,
       markdown: true,
+      // The viewer's own collections: someone else's names are not theirs to see.
       memberships: {
+        where: { collection: { ownerId: userId } },
         select: {
           collection: { select: { id: true, name: true } },
         },

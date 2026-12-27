@@ -29,7 +29,7 @@ This phase introduces features that allow users to collaborate and share their f
 
 - [x] **File & Folder Sharing:** Generate shareable links for files and folders. *(links open at `/s/:linkId`; `share-actions.ts`, `share-visit-actions.ts`, `/api/shares`, `ShareDialog`, shared-with-me view)*
 - [x] **Link Permissions:** Set permissions for shared links. *(audience, end date, password and download on or off; `embed` and `upload` links can't be opened yet)*
-- [~] **User Invitations:** Invite users to collaborate by their email address. *(inside the app only, no email is sent; `invitation-actions.ts`, `/api/invitations`, received/sent views. Works for a single file; a guest invited to a folder can't open what is inside it)*
+- [~] **User Invitations:** Invite users to collaborate by their email address. *(inside the app only, no email is sent; `invitation-actions.ts`, `/api/invitations`, received/sent views. A guest invited to a folder can use everything in it, but can't search in it yet)*
 - [~] **Team Workspaces:** Create shared workspaces for teams. *(a workspace can be created and joined, but no file or folder can be put in it; most of its pages are stubs)*
 - [~] **Commenting:** Add comments to files for feedback. *(backend only — `comment-actions.ts` + `/api/comments`, one comment per person per item; no UI is mounted)*
 - [~] **Version History:** Track file versions and restore previous ones. *(not usable yet: `/api/versions` stores a label and a size, never the old file, so a restore brings nothing back)*

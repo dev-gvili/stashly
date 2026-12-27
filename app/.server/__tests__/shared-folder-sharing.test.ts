@@ -1,7 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '@/services/db'
 import type { PermissionRole } from '@/prisma/client'
-import { copyItem, createFolder, createUploadedItem, getFolder, moveItems } from '@/services/item-actions'
+import {
+  copyItem,
+  createFolder,
+  createUploadedItem,
+  getCardItems,
+  getFolder,
+  leaveItem,
+  listMoveTargets,
+  moveItems,
+} from '@/services/item-actions'
 import {
   acceptInvitation,
   cancelInvitation,
@@ -15,6 +24,7 @@ import {
   hasItemPermission,
   listItemPermissionsForUser,
   revokeItemPermissionForUser,
+  withRoles,
 } from '@/services/permission-actions'
 import { createEditLink, createViewLink, getItemsSharedWithUser, revokeShareLink } from '@/services/share-actions'
 import { toErrorInfo } from '@/utils/api.errors'
@@ -273,6 +283,20 @@ describe('leaving', () => {
     expect(await answer(() => revokeItemPermissionForUser(viewer, viewer, t.shared))).toBe('ok')
   })
 
+  it('with a copy: the copy first, and one that doesn’t fit leaves them in', async () => {
+    const me = { id: editor, rootId: roots[editor] }
+    const quota = { driveId: drives[editor] }
+    await prisma.quota.updateMany({ where: quota, data: { total: 5n } })
+    expect(await answer(() => leaveItem(me, t.shared, { keepCopy: true }))).toBe(507)
+    expect(await hasItemPermission(editor, t.shared, 'write')).toBe(true)
+    await prisma.quota.updateMany({ where: quota, data: { total: 10n ** 9n } })
+    await leaveItem(me, t.shared, { keepCopy: true })
+    expect(await hasItemPermission(editor, t.shared, 'read')).toBe(false)
+    const { name } = await prisma.item.findUniqueOrThrow({ where: { id: t.shared }, select: { name: true } })
+    const copy = await prisma.item.findFirstOrThrow({ where: { name, driveId: drives[editor] } })
+    expect(await prisma.item.count({ where: { parentId: copy.id } })).toBe(3)
+  })
+
   it('happens at the folder that was shared, not inside it', async () => {
     expect(await answer(() => revokeItemPermissionForUser(viewer, viewer, t.sub))).toBe(409)
     expect(await hasItemPermission(viewer, t.sub, 'read')).toBe(true)
@@ -296,6 +320,38 @@ describe('Shared with me', () => {
     await grantItemPermissionForUser(owner, editor, t.fromEditor, 'read')
     expect((await sharedWith(editor)).find((i) => i.id === t.fromEditor)?.role).toBe('read')
     expect(await hasItemPermission(editor, t.fromEditor, 'write')).toBe(false)
+  })
+})
+
+describe('what the screens are told', () => {
+  const asUser = (id: string) => ({ id, driveId: drives[id], rootId: roots[id] })
+
+  it('a role with what is in someone else’s drive, and none with their own', async () => {
+    const items = await prisma.item.findMany({
+      where: { id: { in: [t.inside, roots[editor], t.deep] } },
+      select: { id: true, driveId: true, workspaceId: true },
+    })
+    const rolesFor = async (id: string) =>
+      Object.fromEntries((await withRoles(asUser(id), items)).map((i) => [i.id, i.role]))
+    expect(await rolesFor(editor)).toEqual({ [t.inside]: 'write', [t.deep]: 'write', [roots[editor]]: undefined })
+    expect(await rolesFor(viewer)).toMatchObject({ [t.inside]: 'read', [t.deep]: 'read' })
+  })
+
+  it('the move picker starts at the shared folder, and opens nothing outside it', async () => {
+    const first = await listMoveTargets(asUser(editor), { parentId: null, itemId: t.inside })
+    expect([first.rootId, first.shared, first.folders.map((f) => f.id)]).toEqual([t.shared, true, [t.sub]])
+    for (const parentId of [roots[owner], roots[viewer]]) {
+      expect(await answer(() => listMoveTargets(asUser(editor), { parentId, itemId: t.inside }))).toBe(403)
+    }
+    const own = await listMoveTargets(asUser(owner), { parentId: null, itemId: t.inside })
+    expect([own.rootId, own.shared]).toEqual([roots[owner], false])
+  })
+
+  it('an uploaded file’s new card doesn’t name the folder above the shared one', async () => {
+    const [theirs] = await getCardItems(editor, [t.fromEditor])
+    expect([theirs.parent?.id, theirs.parent?.parent]).toEqual([t.shared, null])
+    const [mine] = await getCardItems(owner, [t.inside])
+    expect(mine.parent?.parent?.id).toBe(roots[owner])
   })
 })
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { href, useFetcher, useNavigate } from 'react-router'
+import { href, useFetcher, useNavigate, useParams } from 'react-router'
 import {
   PageToolbarPathRail,
   PathRailSelectionActions,
@@ -11,6 +11,8 @@ import { useSelection } from '@/hooks/useSelection'
 import { useCollectionMutations } from '@/hooks/useCollectionMutations'
 import { useDownloadItems } from '@/hooks/useDownloadItems'
 import useConfirm from '@/hooks/useConfirm'
+import { useRefusalNotice } from '@/hooks/useRefusalNotice'
+import { itemAccess } from '@/utils/item-access'
 import type { StashItem } from '@/types/stash.types'
 
 /**
@@ -19,6 +21,9 @@ import type { StashItem } from '@/types/stash.types'
  * page's rows fit — stash items, or the Images page's tiles.
  */
 export type StashToolbarItem = Pick<StashItem, 'id' | 'name'> & {
+  /** What the viewer may do with it, and who added it: which actions show. */
+  role?: StashItem['role']
+  ownerId?: StashItem['ownerId']
   /** The item's folder, for Tripwire's links into the file (optional: not every page selects it). */
   parentId?: StashItem['parentId']
   type?: StashItem['type']
@@ -115,6 +120,7 @@ export function StashPageToolbar({
     submit('delete_items', href('/api/items'))
   )
   const { openAsync } = useConfirm()
+  useRefusalNotice(fetcher.data, `${count === 1 ? 'This' : 'These'} can’t be moved to Trash`)
 
   const trash = async () => {
     if (confirmTrash) {
@@ -129,7 +135,16 @@ export function StashPageToolbar({
     submit('trash_items', href('/api/items'))
   }
 
-  const has = (action: SelectionAction) => actionSet.includes(action)
+  // In a folder someone else shared, only what the viewer may do with every
+  // selected item: the server refuses the whole batch otherwise.
+  const { me = '' } = useParams()
+  const access = selected.map((item) => itemAccess(item, me))
+  const allowed: Partial<Record<SelectionAction, boolean>> = {
+    move: access.every((a) => a.canMove),
+    share: access.every((a) => a.canEdit),
+    trash: access.every((a) => a.canTrash),
+  }
+  const has = (action: SelectionAction) => actionSet.includes(action) && allowed[action] !== false
 
   const actions = {
     onMove: has('move') ? () => setMoveOpen(true) : undefined,
