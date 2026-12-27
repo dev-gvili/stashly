@@ -506,8 +506,11 @@ describe('the rule itself', () => {
   it('ends its climb on a loop in the folder tree', async () => {
     await prisma.$transaction(async (tx) => {
       // Only a bug could write this: `moveItems` refuses it, and the size
-      // triggers would climb it for ever, so they are off for this transaction.
-      await tx.$executeRaw`SET LOCAL session_replication_role = replica`
+      // triggers would climb it for ever, so they skip this owner's rows for this
+      // transaction, as they do in `wipeTestUsers`.
+      await tx.$executeRaw`
+        SELECT set_config('stashly.delete_all_data_for_user', ${owner}, true),
+               set_config('stashly.delete_all_data_for_user_consent', 'yes', true)`
       await tx.item.update({ where: { id: t.sub }, data: { parentId: t.low } })
       expect(await hasItemPermission(viewer, t.bottom, 'read', tx)).toBe(false)
       throw new Error('rolled back')
