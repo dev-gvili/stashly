@@ -40,6 +40,14 @@ import { getPrefixForModel, toObjectId, toObjectKey } from '@/utils/converters'
 import { flushItemSizes } from './helpers/flush-item-sizes'
 import { wipeTestUsers } from './helpers/wipe-test-users'
 
+// Signing a link needs a key but no network. CI's unit job has no storage keys.
+vi.hoisted(() => {
+  process.env.AWS_REGION ??= 'auto'
+  process.env.AWS_ENDPOINT_URL ??= 'http://localhost:9000'
+  process.env.AWS_ACCESS_KEY ??= 'unit-test'
+  process.env.AWS_SECRET_KEY ??= 'unit-test'
+})
+
 /**
  * What people can do in a folder shared with them, and what its owner can do
  * with what they add: the rule in docs/shared-folders-plan.md. Real invitations
