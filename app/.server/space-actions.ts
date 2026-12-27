@@ -8,7 +8,7 @@
  */
 import { Prisma, type SpaceKind } from '@/prisma/client'
 import { prisma } from '@/services/db'
-import { assertItemAccess } from '@/services/permission-actions'
+import { assertItemAccess, inOwnDriveSql } from '@/services/permission-actions'
 import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { toVectorLiteral } from '@/utils/search-query'
@@ -174,11 +174,11 @@ export interface PendingSpaceText {
   chunks: { id: string; content: string }[]
 }
 
-/** The passages of the user's own files in normal status that have no vector from `model`. */
+/** The passages of the files in the user's own drive, in normal status, that have no vector from `model`. */
 const unreadPassages = (ownerId: string, model: string) => Prisma.sql`
   FROM "SearchChunk" c
   JOIN "Item" i ON i."id" = c."itemId"
-  WHERE i."ownerId" = ${ownerId} AND i."status" = 'normal'
+  WHERE ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'
     AND NOT EXISTS (
       SELECT 1 FROM "SpaceVector" v
       WHERE v."chunkId" = c."id" AND v."kind" = 'text' AND v."model" = ${model}
@@ -219,7 +219,7 @@ export async function isSpaceTextReady(ownerId: string, model: string): Promise<
     SELECT NOT EXISTS (SELECT 1 ${unreadPassages(ownerId, model)})
       AND EXISTS (
         SELECT 1 FROM "SpaceVector" v JOIN "Item" i ON i."id" = v."itemId"
-        WHERE i."ownerId" = ${ownerId} AND i."status" = 'normal'
+        WHERE ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'
           AND v."kind" = 'text' AND v."model" = ${model}
       ) AS "ready"
   `
@@ -229,8 +229,8 @@ export async function isSpaceTextReady(ownerId: string, model: string): Promise<
 /**
  * The user's files closest to a vector, by one kind of vector, best first and
  * each file once, with the usual score of all the files compared (a match is a
- * file that stands out from it, `spaceMinScore`). Only the user's own items in
- * normal status are searched, as in `searchItemsHybrid`.
+ * file that stands out from it, `spaceMinScore`). Only files in the
+ * user's own drive, in normal status, are searched, as in `searchItemsHybrid`.
  *
  * It compares every vector of the drive instead of asking the HNSW index. The
  * index holds all drives together and is filtered by owner afterwards, so other
@@ -272,7 +272,7 @@ export async function searchSpace(
       SELECT s."itemId", s."ord", s."chunkId", s."tStart", s."vector" <=> ${literal}::vector AS "distance"
       FROM "Item" i
       JOIN "SpaceVector" s ON s."itemId" = i."id"
-      WHERE i."ownerId" = ${ownerId} AND i."status" = 'normal'
+      WHERE ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'
         AND s."kind" = ${kind}::"SpaceKind" AND s."model" = ${model}
         ${within}
     ),

@@ -45,10 +45,14 @@ async function makeUser() {
   return id
 }
 
-async function makeDocument(text: string, parentId?: string) {
+async function makeDocument(
+  text: string,
+  parentId?: string,
+  place: { ownerId: string; driveId: string } = { ownerId, driveId }
+) {
   const id = uid('Item')
   await prisma.item.create({
-    data: { id, name: `${id}.txt`, type: 'file', category: 'document', ownerId, driveId, parentId, size: 0 },
+    data: { id, name: `${id}.txt`, type: 'file', category: 'document', ...place, parentId, size: 0 },
   })
   await addPassages(id, [text])
   return id
@@ -158,6 +162,20 @@ describe("a drive's text in One Space", () => {
     await read()
     const { items } = await search(vector, { scope: { kind: 'folder', id: folder } })
     expect(items.map((item) => item.id)).toEqual([inside])
+  })
+
+  it("reads and finds what a guest uploaded to the drive, not what the owner uploaded to another", async () => {
+    const guestDrive = uid('Drive')
+    await prisma.drive.create({ data: { id: guestDrive, ownerId: strangerId } })
+    const { finds, vector } = fixture.queries[0]!
+    const { text } = fixture[finds[0]][finds[1]]!
+    const byGuest = await makeDocument(text, undefined, { ownerId: strangerId, driveId })
+    const elsewhere = await makeDocument(text, undefined, { ownerId, driveId: guestDrive })
+    expect(await read()).toBe(1)
+    const found = (await search(vector)).items.map((item) => item.id)
+    expect(found).toContain(byGuest)
+    expect(found).not.toContain(elsewhere)
+    expect(await isSpaceTextReady(ownerId, SPACE_TEXT_MODEL_ID)).toBe(true)
   })
 
   it('asks for a file again when its text was written again', async () => {
