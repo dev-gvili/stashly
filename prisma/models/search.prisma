@@ -44,6 +44,8 @@ model SearchChunk {
   updatedAt DateTime                    @updatedAt
 
   item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  /// The passage's vectors in One Space (space-vector.prisma).
+  spaceVectors SpaceVector[]
 
   @@unique([itemId, ord])
   @@index([itemId])

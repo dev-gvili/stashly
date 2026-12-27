@@ -39,6 +39,8 @@ Two tables, both in `prisma/models/search.prisma`:
 
 `section` is what gives non-paginated formats (`.md`, `.txt`) a locator at all: "§ Why chunk?" where a PDF says "page 5".
 
+**`SpaceVector`** (27 Dec 2026, `docs/one-space-plan.md` phase 1) holds One Space's vectors: one row per passage, photo or video frame, with the model that made it. `saveSpaceVectors` and `searchSpace` (`app/.server/space-actions.ts`) write and read it; **nothing calls them yet**. `searchSpace` compares all of the owner's vectors instead of using the HNSW index: an index shared by every drive and filtered by owner afterwards returned 0 of a small drive's 60 passages.
+
 ## Ranking rules
 
 - **Never fabricate a locator.** `lineNum` is `null` when the stored body has no line structure. A PDF's text layer has none (`extractPdfText` collapses whitespace runs); Markdown, text files and OCR text keep their newlines. Returning `1` for everything else is a fabricated value and is explicitly forbidden (see CLAUDE.md → Data Honesty).

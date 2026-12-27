@@ -894,6 +894,7 @@ export const StashlyPrefixMap = {
   SensitiveFinding: 'sfnd',
   Session: 'sess',
   ShareLink: 'sl',
+  SpaceVector: 'spv',
   StoragePlan: 'sp',
   Subscription: 'sub',
   Tag: 'tag',

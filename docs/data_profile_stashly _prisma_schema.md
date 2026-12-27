@@ -9,7 +9,7 @@
 - **Generator:** `prisma-client` (ESM, `.ts` output → `app/prisma/`), preview features `nativeDistinct`, `relationJoins`, `postgresqlExtensions`, `partialIndexes`
 - **Datasource:** PostgreSQL; schema split across `prisma/models/*.prisma`, merged via `prisma.config.ts`
 
-### Model Inventory (64 models)
+### Model Inventory (65 models)
 
 | Domain | Models |
 |--------|--------|
@@ -23,7 +23,7 @@
 | **Engagement** | `Favorite`, `PinItem`, `Notification` |
 | **Billing** | `Subscription`, `StoragePlan` |
 | **Search** | `Search`, `SearchChunk` |
-| **AI results** | `DerivedArtifact` (one row per item and feature: which feature ran, with which models), `SensitiveScan` + `SensitiveFinding` (Tripwire), `AudioMoment` (Earmark sound embeddings), `OcrLine` (a line's text and box on its page) |
+| **AI results** | `DerivedArtifact` (one row per item and feature: which feature ran, with which models), `SensitiveScan` + `SensitiveFinding` (Tripwire), `AudioMoment` (Earmark sound embeddings), `SpaceVector` (One Space: passages, photos and video frames; nothing writes it yet), `OcrLine` (a line's text and box on its page) |
 | **Activity / audit** | `Activity`, `ActivityTime`, `AuditLog`, `ItemAction` + 16 action models it links (`Create`, `Upload`, `Delete`, `Edit`, `Move`, `Copy`, `Rename`, `Restore`, `Share`, `Version`, `Comment`, `Permission`, `Pin`, `Collection`, `Favorite`, `Bucket`) + `AccessAction` (hangs off `Activity` directly, not `ItemAction`) |
 
 ### Column Classification
@@ -38,7 +38,7 @@ Scalar and enum fields, counted from the schema on 2026-12-25.
 | **Temporal** | 73 | `createdAt`, `updatedAt`, `expiresAt`, `openedAt`, `deletedAt`, `trashedAt`, `scannedAt`, `takenDateTime`, `docCreatedAt` |
 | **Text** | 95 | `name`, `description`, `content`, `message`, `email`, EXIF/ID3/PDF metadata strings |
 | **Boolean** | 21 | `emailVerified`, `downloadable`, `default`, `hasDrm`, `isVariableBitrate`, `isEncrypted`, `hasFormFields`, `hasAnnotations`, `hasSignatures`, `hasFrontmatter`, the ten `UserPreference` switches |
-| **Structural** | 13 | `metadata (Json/JsonB)`, `models (Json)` (DerivedArtifact), `vector (vector(768))` (Search + SearchChunk), `vector (vector(512))` (AudioMoment), `content (ByteA)` (Thumbnail + ItemVersion), `tags (String[])`, `features/participants/recipients/s3Keys (String[])` |
+| **Structural** | 13 | `metadata (Json/JsonB)`, `models (Json)` (DerivedArtifact), `vector (vector(768))` (Search + SearchChunk + SpaceVector), `vector (vector(512))` (AudioMoment), `content (ByteA)` (Thumbnail + ItemVersion), `tags (String[])`, `features/participants/recipients/s3Keys (String[])` |
 
 ### Core Entity Relationships
 
@@ -68,7 +68,7 @@ User (central node)
  │    ├── Activity[] ──── ItemAction (1:1 to one of 16 action models) / AccessAction
  │    ├── AuditLog[]
  │    ├── Search (1:1, document vector) ──── SearchChunk[] (per-passage vectors)
- │    ├── DerivedArtifact[] / AudioMoment[] / OcrLine[]
+ │    ├── DerivedArtifact[] / AudioMoment[] / SpaceVector[] / OcrLine[]
  │    ├── SensitiveScan (1:1) ──── SensitiveFinding[]
  │    └── Invitation[]
  ├── WorkspaceMember[] ──── Workspace
@@ -100,7 +100,7 @@ ShareLink ──── Permission[] (link-based access)
 | **Per-user item state** | `Favorite` and `PinItem` (`@@unique([pinnedById, itemId])`) are per-user join rows; `PinItem.position` gives manual ordering. `Favorite` deliberately has **no** unique constraint (dropped in `20260812030000_sync_favorite_indexes` in favour of four plain lookup indexes) — de-duplication is the app's job |
 | **Multi-recipient invites** | `Invitation` (1 sender) → `InvitationRecipient[]` (per-recipient email/status/role); item invites link a `Permission` per recipient |
 | **Storage quotas** | Quota tracks `used`/`total`/`deleted` as BigInt bytes with status enum; `StoragePlan` defines limits, linked to Drive via a composite `(memberLimit, workspaceLimit, storageLimit)` FK |
-| **Vector search** | `Search` (document-level) + `SearchChunk` (per-passage) each hold a `vector(768)` column indexed for cosine similarity; `AudioMoment` holds a `vector(512)` one for sound search |
+| **Vector search** | `Search` (document-level) + `SearchChunk` (per-passage) each hold a `vector(768)` column indexed for cosine similarity; `AudioMoment` holds a `vector(512)` one for sound search; `SpaceVector` (One Space) holds a `vector(768)` one per passage, photo or frame |
 | **Trigram search** | `Item.name` and `Search.content` indexed with `gin_trgm_ops` (Gin). `Item.tags` has a plain Gin array index, and `Notification.message` a plain SpGist text index: the model's `raw: "gin_trgm_ops"` never reached the database |
 
 ### Data Quality Observations
@@ -132,6 +132,7 @@ ShareLink ──── Permission[] (link-based access)
 - **Favorite** — 4 plain indexes (`[favoritedById, id]`, `[itemId, id]`, `[favoritedById, itemId]`, `createdAt`) and **no** unique constraint
 - **Search / SearchChunk** — `Search_vector_idx` and `SearchChunk_vector_idx` are both HNSW with `vector_cosine_ops` (the chunk index was rebuilt as HNSW in `20260815000000_search_query_indexes`; Prisma can't express it, so the model keeps only the name); plus `search_content_trgm_idx` (trigram Gin on `Search.content`), temporal / `itemId` indexes and `@@unique([itemId, ord])` on chunks
 - **AudioMoment** — `AudioMoment_vector_idx` (HNSW, `vector_cosine_ops`, created by hand in the migration) + `@@unique([itemId, tStart])`
+- **SpaceVector** — one partial HNSW index per `kind` (`SpaceVector_<kind>_idx`, created by hand in the migration), which `searchSpace` doesn't use yet, + `@@unique([itemId, kind, ord])` + `@@index([chunkId])` for the cascade
 - **OcrLine** — `@@unique([itemId, pageNum, ord])` + `itemId`; **DerivedArtifact** — `@@unique([itemId, featureId])`; **SensitiveFinding** — `scanId`; **TrashItem** — `[trashId, trashedAt]`
 - **File** — `file_bucket_key` on `[bucket, key]`, plus `@unique` on `itemId`
 

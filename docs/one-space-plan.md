@@ -1,6 +1,6 @@
 # One Space: one search over everything
 
-> **Plan, 27 Dec 2026, corrected the same day with measured memory. Nothing is built.** Feature 5 in [local-ai-features.md](local-ai-features.md). No code or schema change starts before the owner approves it.
+> **Plan, 27 Dec 2026, corrected the same day with measured memory. Phase 1 is built: the table, and the actions that save and search it. Nothing in the app uses them yet.** Feature 5 in [local-ai-features.md](local-ai-features.md). Each later phase waits for the owner's approval.
 
 You type once, in Hebrew or English, and get one list: photos, videos, sounds and documents about it. Search "סבא צוחק" and the photo, the video, the recording and the letter come up together. Every model runs in the browser.
 
@@ -78,7 +78,7 @@ Still to solve while building it, on real drives:
 
 One thing to check on the way: Earmark's search raises `hnsw.ef_search`, because by its own note the index returns at most 40 rows otherwise. `rankByVector` asks for 400 and doesn't raise it. Not measured, so not called a bug here.
 
-## Database (needs approval)
+## Database (the table was approved and built 27 Dec)
 
 One new table. Nothing existing is changed or removed until phase 8.
 
@@ -108,6 +108,14 @@ Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplic
 
 - **Why a table and not more columns:** old and new vectors sit side by side during the switch, and photos and frames have no passage to hang on.
 - **Why save the translation:** a newer model can be applied without translating again. It is never shown as a quote from the file.
+- **The four cosine indexes exist, but the search doesn't use them.** An index holds all drives together and the owner is checked afterwards, so other people's files push a small drive's out. Measured on 21 made-up drives with 20,060 vectors, reading 400 rows. Postgres was told to use the index here; at this size it chose to skip it by itself, but that isn't something to rely on as the table grows:
+
+| Drive | Its passages | Found through the shared index | Found by reading only its own |
+|---|---|---|---|
+| Small | 60 | **0** | 60 |
+| Bigger | 1,000 | 16 of the 400 asked | 400 |
+
+  Reading only the drive's own vectors took about 55 ms for 10,000 and 210 to 470 ms for 50,000 (4 processors, Postgres 16). Until something uses the indexes, they only cost time on every save and space on disk. Whether to drop them is a question for phase 2. Today's MPNet and Earmark searches can also be answered from an index shared by all drives. Whether they lose results that way isn't checked.
 - **Size:** about 3 KB per vector, plus its index. A Hebrew passage takes two.
 
 ## Moving existing files
@@ -222,7 +230,7 @@ Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices.
 
 | # | What | Where it can be checked |
 |---|---|---|
-| 1 | **The table** and the actions that save and search it | Cloud: a real Postgres |
+| 1 | **The table** and the actions that save and search it. **Built 27 Dec**, `app/.server/space-actions.ts` | Cloud: a real Postgres. Done |
 | 2 | **Text on Gemma**, after OCR ends, batch size by memory, behind a switch that is off | Cloud: memory, and the answers on the CPU |
 | 3 | **Check on the owner's computer**, remotely: speed, memory, answers, and the translator on the card | **Only when it is online.** Text search is switched on after this |
 | 4 | **One list**: words, Gemma's text and Earmark's sounds together | Cloud: the mixed drive test again, through the app |
@@ -249,7 +257,7 @@ After phase 3, Hebrew search by meaning already works, so it is worth having eve
 
 ## For the owner to decide
 
-1. **The new `SpaceVector` table?** Recommended: yes. The `contentEn` column waits for phase 7.
+1. ~~The new `SpaceVector` table?~~ **Yes** (27 Dec), built. The `contentEn` column waits for phase 7.
 2. **One mixed list, with exact matches first?** Recommended: yes. The alternative is today's separate groups.
 3. **A switch for photos and videos, "Search what's in pictures", on by default?** Recommended: yes. It adds 109 MB to the text download.
 4. **Leave document translation out until it takes a few seconds a page?** Recommended: yes.
