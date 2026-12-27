@@ -21,7 +21,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { findPrivate, isPrivatePath } from './handoff-check.mjs'
 
@@ -82,7 +82,7 @@ function fetchBranch(timeout) {
   const r = run(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${BRANCH}:${REMOTE_REF}`], { timeout })
   if (r.ok) return { tip: tip(), fresh: true }
   if (/couldn't find remote ref/i.test(r.err)) return { tip: null, fresh: true }
-  return { tip: tip(), fresh: false }
+  return { tip: tip(), fresh: false, why: r.err.trim().split('\n').at(-1) }
 }
 const tip = () => run(['rev-parse', '--verify', '--quiet', `${REMOTE_REF}^{commit}`]).out.trim() || null
 
@@ -109,10 +109,11 @@ function publish(change) {
   let last = ''
   for (let attempt = 0; attempt < 8; attempt++) {
     if (attempt) sleep(250 * attempt + Math.random() * 500)
-    const { tip: base, fresh } = fetchBranch()
+    const { tip: base, fresh, why } = fetchBranch()
     if (!fresh) {
-      last = 'GitHub could not be reached'
-      if (attempt) break
+      last = `GitHub could not be reached (${why})`
+      // Anything else passes: another session replaced the branch during the fetch.
+      if (attempt && /unable to access|resolve host|does not appear to be|timed out|authentication/i.test(why)) break
       continue
     }
     const files = list(base)
@@ -223,7 +224,13 @@ function unpushed() {
   try {
     // From the real index, so a new file that was only staged counts too.
     const real = path.join(gitDir, 'index')
-    if (existsSync(real)) copyFileSync(real, index)
+    if (existsSync(real)) {
+      copyFileSync(real, index)
+      // Git trusts a file's saved size and time only if it is older than the
+      // index. A copy looks newer, which hid an edit made right after a checkout.
+      const written = Math.floor(statSync(real).mtimeMs / 1000)
+      utimesSync(index, written, written)
+    }
     else git(['read-tree', 'HEAD'], { env })
     git(['add', '-u'], { env, timeout: 60_000 })
     const added = git(['ls-files', '-o', '--exclude-standard', '-z'], { env }).split('\0').filter(Boolean)
