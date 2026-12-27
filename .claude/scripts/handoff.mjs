@@ -46,7 +46,8 @@ const TEXT_FILE = /\.(?:[cm]?[jt]sx?|css|sql|prisma|json|ya?ml|toml|md|sh|html)$
  *  private file somebody left in the folder is never picked up. */
 const NEW_FILE = /^(?:app|server|tests|prisma|scripts|\.claude)\/.+\.(?:[cm]?[jt]sx?|css|sql|prisma|sh)$|^(?:docs|\.claude\/skills)\/.+\.md$/
 
-const cwd = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+// This clone, whatever folder the session has moved to.
+const cwd = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: import.meta.dirname, encoding: 'utf8' }).trim()
 const gitDir = path.resolve(cwd, execFileSync('git', ['rev-parse', '--git-dir'], { cwd, encoding: 'utf8' }).trim())
 
 function run(args, { input, env, timeout = 30_000 } = {}) {
