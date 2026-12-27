@@ -337,7 +337,7 @@ describe('searchSpace', () => {
         { ord: 1, tStart: 4, vector: unit({ 0: 3, 1: 4 }) },
       ])
       await save(far, [{ ord: 0, tStart: 7, vector: unit({ 0: 1, 1: 9 }) }])
-      const found = await searchSpace(owner, {
+      const { matches: found } = await searchSpace(owner, {
         vector: unit({ 0: 1 }),
         kind: 'frame',
         model: MODEL,
@@ -348,7 +348,7 @@ describe('searchSpace', () => {
       ])
       expect(found[0]!.score).toBeCloseTo(0.6, 5)
       expect(found[1]!.score).toBeCloseTo(1 / Math.hypot(1, 9), 5)
-      const one = await searchSpace(owner, {
+      const { matches: one } = await searchSpace(owner, {
         vector: unit({ 0: 1 }),
         kind: 'frame',
         model: MODEL,
@@ -391,7 +391,7 @@ describe('searchSpace', () => {
         kind: 'frame',
         vectors: [{ ord: 0, tStart: 0, vector }],
       })
-      const found = await searchSpace(owner, {
+      const { matches: found } = await searchSpace(owner, {
         vector,
         kind: 'photo',
         model: MODEL,
@@ -424,7 +424,7 @@ describe('searchSpace', () => {
       kind: 'frame',
       vectors: [{ ord: 0, tStart: 1, vector: unit({ 20: 1, 21: 1 }) }],
     })
-    const found = await searchSpace(ownerId, {
+    const { matches: found } = await searchSpace(ownerId, {
       vector: unit({ 20: 1 }),
       kind: 'frame',
       model: MODEL,

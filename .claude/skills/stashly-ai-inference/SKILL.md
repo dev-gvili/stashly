@@ -188,6 +188,15 @@ Pure policy in one file, effects in a hook:
 
 A document whose owner never returns stays unembedded — covering that would need a server-side pass.
 
+## One Space's text model (EmbeddingGemma 2)
+
+Phase 2 of `docs/one-space-plan.md`, off unless `localStorage['stashly:one-space']` is `on`. Pinned in `app/ai/space-model.ts` (text half only, q4, 207 MB), run by `space-text.worker.ts` with its client `space-text.ai.ts`.
+
+- **`drainSpaceText`** (`app/ai/space-backfill.ts`) runs at the end of each `useAiBackfill` pass, so after OCR, when idle and in one tab. Unlike the other backfills it downloads its model by itself, because the switch is the consent.
+- **Batch size follows memory** (`spaceBatchFor`): 1, 4, 8 or 16 passages for 555, 1,490, 2,575 or 4,140 MB. Counted on a software driver with real Hebrew passages (about 700 tokens, twice an English one), not on a card. `vramMB` changes with the job, and a loaded model keeps the larger of its sizes.
+- A query and a passage take different prompts (`spaceQueryPrompt`, `spacePassagePrompt`). A new pin needs a new `SPACE_TEXT_MODEL_ID`, which makes every passage unread again.
+- It isn't in the model library (Settings) while the switch is a developer one.
+
 ## Earmark (sound search)
 
 Search audio and video by how they sound, in English or Hebrew (`docs/local-ai-features.md` feature 3; model test 11 Dec 2026 in `docs/measurements/earmark-model-test-2026-12-11.md`, owner's pick 12 Dec). Feature `app/ai/features/earmark/`, gate `soundSearch` (Settings → AI & privacy, off by default), manual button "Index sounds", backfill on.

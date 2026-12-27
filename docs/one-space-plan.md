@@ -1,6 +1,6 @@
 # One Space: one search over everything
 
-> **Plan, 27 Dec 2026, corrected the same day with measured memory. Phase 1 is built: the table, and the actions that save and search it. Nothing in the app uses them yet.** Feature 5 in [local-ai-features.md](local-ai-features.md). Each later phase waits for the owner's approval.
+> **Plan, 27 Dec 2026, corrected the same day with measured memory. Phases 1 and 2 are built: the table, and text search on the new model, behind a switch that is off.** Feature 5 in [local-ai-features.md](local-ai-features.md). Each later phase waits for the owner's approval.
 
 You type once, in Hebrew or English, and get one list: photos, videos, sounds and documents about it. Search "סבא צוחק" and the photo, the video, the recording and the letter come up together. Every model runs in the browser.
 
@@ -13,9 +13,13 @@ You type once, in Hebrew or English, and get one list: photos, videos, sounds an
 | EmbeddingGemma 2 for text, photos and video frames (owner, 26 Dec) | Reads Hebrew by itself, one model for all three, Apache-2.0 |
 | Earmark stays as it is and does the sounds (owner) | Gemma finds 31% of sounds, Earmark 70% |
 | Keep the original Hebrew text | Exact words, names and showing the match need it |
+| One mixed list of results, exact word matches first (owner, 27 Dec) | One search, one answer |
+| A switch for pictures and videos, on by default (owner, 27 Dec) | It adds 109 MB to the download |
+| Hebrew search finds Hebrew documents from the first version, tested on real Hebrew files before it counts as done (owner, 27 Dec) | A requirement, not an extra |
+| Translating Hebrew documents in the background is the second step (owner, 27 Dec) | It improves the results while the tab is idle. Only people with Hebrew files download or run it |
 | Speech goes through Whisper large-v3-turbo, later | Has its own plan (PR #65) |
 
-The numbers in this page come from [the model test](measurements/one-space-model-test-2026-12-26.md), [the mixed drive test](measurements/one-space-mixed-drive-test-2026-12-26.md), [the memory test](measurements/one-space-memory-2026-12-27.md) and [the translation test](measurements/one-space-translation-2026-12-27.md).
+The numbers in this page come from [the model test](measurements/one-space-model-test-2026-12-26.md), [the mixed drive test](measurements/one-space-mixed-drive-test-2026-12-26.md), [the memory test](measurements/one-space-memory-2026-12-27.md) and [the translation test](measurements/one-space-translation-2026-12-27.md) and [the text search test](measurements/one-space-text-2026-12-27.md).
 
 ## When a file comes in
 
@@ -23,7 +27,7 @@ The numbers in this page come from [the model test](measurements/one-space-model
 |---|---|---|
 | Document with text | Gemma | One vector per passage |
 | Scan | OCR (today's), then Gemma | The same. Not a vector of the page's picture: that made results worse |
-| Hebrew document or scan, **only if translation gets fast enough** | A translator, then Gemma | A second vector per passage, from its English translation |
+| Hebrew document or scan, **second step** | Gemma at once; later a translator in the background, then Gemma | A second vector per passage, from its English translation |
 | Photo | Gemma | One vector |
 | Video | Gemma on frames, Earmark on the sound track | One vector per frame with its second, plus Earmark's own rows |
 | Sound | Earmark | Earmark's own rows, unchanged |
@@ -61,7 +65,7 @@ The gain over raw scores is small when the search is translated, and larger when
 
 Still to solve while building it, on real drives:
 
-- **Small drives.** With three photos there is no "usual score". Below a minimum count, use fixed values measured in advance.
+- **Small drives.** Solved for text in phase 2 (`spaceMinScore`). With three photos there is no "usual score". Below a minimum count, use fixed values measured in advance.
 - **No good answer.** Something always stands out a little, so each type also needs a lowest score. Below it, show nothing.
 - **Exact matches come first.** A file whose name or text holds the typed words stays above matches by meaning, as today.
 
@@ -73,7 +77,7 @@ Still to solve while building it, on real drives:
 | `SearchChunk` passages, OCR, exact-word ranking | Stay |
 | Earmark: model, table, indexing | Untouched. Its search results join the list |
 | `rankByVector`, `rankSearchResults` (`search-actions.ts`) | Extended with the new table and the joining step |
-| `EARMARK_MIN_SCORE`, `SEMANTIC_SIMILARITY_FLOOR`, query-expansion limits | The last two were set for MPNet and must be measured again |
+| `EARMARK_MIN_SCORE`, `SEMANTIC_SIMILARITY_FLOOR`, query-expansion limits | The last two were set for MPNet. Phase 2 measured a new lowest score for Gemma's text; the extra highlighted words are off for Gemma until their limit is measured too |
 | The search page's groups | One mixed list after the exact matches; the type filter stays |
 
 One thing to check on the way: Earmark's search raises `hnsw.ef_search`, because by its own note the index returns at most 40 rows otherwise. `rankByVector` asks for 400 and doesn't raise it. Not measured, so not called a bug here.
@@ -98,7 +102,7 @@ One new table. Nothing existing is changed or removed until phase 8.
 
 Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplicating. One cosine index per `kind`, written by hand in the migration, because each kind is searched and scored separately.
 
-**New column on `SearchChunk`, only if phase 7 is built:**
+**New column on `SearchChunk`, with phase 7. Not approved yet:**
 
 | Column | Type | What it holds |
 |---|---|---|
@@ -115,7 +119,7 @@ Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplic
 | Small | 60 | **0** | 60 |
 | Bigger | 1,000 | 16 of the 400 asked | 400 |
 
-  Reading only the drive's own vectors took about 55 ms for 10,000 and 210 to 470 ms for 50,000 (4 processors, Postgres 16). Until something uses the indexes, they only cost time on every save and space on disk. Whether to drop them is a question for phase 2. Today's MPNet and Earmark searches can also be answered from an index shared by all drives. Whether they lose results that way isn't checked.
+  Reading only the drive's own vectors took about 55 ms for 10,000 and 210 to 470 ms for 50,000 (4 processors, Postgres 16). Until something uses the indexes, they only cost time on every save and space on disk. Phase 2 doesn't use them either, so whether to drop them is for the owner (it needs a migration). Today's MPNet and Earmark searches can also be answered from an index shared by all drives. Whether they lose results that way isn't checked.
 - **Size:** about 3 KB per vector, plus its index. A Hebrew passage takes two.
 
 ## Moving existing files
@@ -138,16 +142,19 @@ The app's rule stays: on a 4 GB card the models get **3,000 MB** and 1 GB is lef
 | Step | Needs | 4 GB card (3,000) | Intel, 8 GB computer (2,000) |
 |---|---|---|---|
 | 1. OCR, every page | 1,410 MB | Yes | Yes |
-| 2. Gemma, 16 passages at once | 2,497 MB | **Yes** | No |
-| 2. Gemma, 8 passages at once | 1,304 MB | Yes | **Yes** |
+| 2. Gemma, 16 passages at once | 4,140 MB | No, needs a 6 GB card | No |
+| 2. Gemma, 8 passages at once | 2,575 MB | **Yes** | No |
+| 2. Gemma, 4 passages at once | 1,490 MB | Yes | **Yes** |
+| 2. Gemma, 1 passage (a phone, 1,000 MB) | 555 MB | Yes | Yes |
 | Gemma, a photo | 497 MB | Yes | Yes |
 | Earmark listening to a file | 77 MB | Yes | Yes |
 
 - Each page's text is still saved as soon as it is read, so exact words find it at once and a closed tab loses nothing.
 - Models swap once per document instead of once per page. With MPNet a reload took 3.1 to 3.35 s on the GTX 1650.
-- The number of passages at once follows the memory the device has. Whether 16 is really faster than 8 or 4 isn't measured, and a search typed meanwhile waits for the running batch.
+- The passage rows were counted again in phase 2 with real Hebrew passages (726 tokens each), and 7% was added, the gap MPNet's count had. The earlier rows were for 512 tokens, which is less than a full Hebrew passage.
+- The number of passages at once follows the memory the device has. Whether more at once is really faster isn't measured, and a search typed meanwhile waits for the running batch.
 
-Gemma's numbers were counted in a browser on a software graphics driver. The same count for MPNet came out 7% below the real GTX 1650 measurement, so the real figures will be a little higher.
+Gemma's numbers were counted in a browser on a software graphics driver. The same count for MPNet came out 7% below the real GTX 1650 measurement, so the photo's real figure will be a little higher.
 
 ## Strong graphics cards
 
@@ -183,7 +190,7 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 | | Today | In this plan |
 |---|---|---|
 | Models kept loaded | Everything measured so far adds up to about 7,000 MB, so on a 12 GB card nothing is ever unloaded | The same. An RTX 4090 counts as 24 GB, an RTX 5090 as 32 |
-| Passages at once | Always 16 | By memory: 8, 16, and more on a strong card once measured |
+| Passages at once | Always 16 | By memory: 1, 4, 8 or 16, and more on a strong card once measured |
 | Knowing the card's memory | Automatic since 27 Dec, as above | The same |
 | Two models working at the same moment | Never: the queue runs one, because overlapping jobs crashed | Stays off until it is tested on a real strong card. None is available now |
 
@@ -204,7 +211,7 @@ Starting the models **during** the upload is possible, since the file is local. 
 
 Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices.
 
-- The check runs remotely, on the owner's computer, **when it is online**. It is offline now, so nothing here depends on a date.
+- The check needs a computer with only Intel graphics, and a phone. None is available now, so nothing here depends on a date.
 - It answers what the cloud can't: Gemma's speed, whether its answers match the cloud test, and its real memory.
 - No speed limits are set in advance. They are decided from the results.
 - **Until it passes, One Space stays off for users.** The code can be written and tested before that, but not switched on.
@@ -218,10 +225,11 @@ Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices.
 | Translator, only for Hebrew | 365 MB; people who search sounds in Hebrew have it |
 | Earmark, only with Sound search on | 187 MB, as today |
 
-**Translating documents is too slow today.** One page takes 55 s in a browser as the translator runs now, 22 s with 8 sentences together, and 10 s with 4 threads as well. So it isn't in the plan as a given:
+**Translating documents is the second step, not part of the first version** (owner, 27 Dec). It is slow: one page takes 55 s in a browser as the translator runs now, 22 s with 8 sentences together, and 10 s with 4 threads as well. A hundred pages are therefore about 17 to 90 minutes of processor work, so it runs in the background while the tab is idle, and search improves as it goes.
 
 - Search works without it: Gemma reads Hebrew directly, right page first 54%, in the first five 89%. Translation raises that to 72% and 93–95%.
-- Next try: the same translator on the graphics card, in batches. An fp16 version exists (728 MB). It is built only if a page takes a few seconds on the owner's computer.
+- Before building it, two measurements: how much it gains on more Hebrew files, and what it costs an ordinary computer in time and battery.
+- Also to try: the same translator on the graphics card, in batches. An fp16 version exists (728 MB).
 - **Whisper can't do it.** It translates only from sound, never from text, and its `turbo` model isn't trained to translate: OpenAI says it returns the original language.
 
 **Not known:** how long Gemma takes on a graphics card, on Intel graphics or on a phone.
@@ -231,17 +239,27 @@ Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices.
 | # | What | Where it can be checked |
 |---|---|---|
 | 1 | **The table** and the actions that save and search it. **Built 27 Dec**, `app/.server/space-actions.ts` | Cloud: a real Postgres. Done |
-| 2 | **Text on Gemma**, after OCR ends, batch size by memory, behind a switch that is off | Cloud: memory, and the answers on the CPU |
-| 3 | **Check on the owner's computer**, remotely: speed, memory, answers, and the translator on the card | **Only when it is online.** Text search is switched on after this |
+| 2 | **Text on Gemma**, after OCR ends, batch size by memory, behind a switch that is off. **Built 27 Dec**, see below | Cloud: a real Postgres and a real Chromium. Done |
+| 3 | **Check on weak devices** (Intel graphics, a phone): speed, memory and answers | **When one is available.** Text search is switched on after this |
 | 4 | **One list**: words, Gemma's text and Earmark's sounds together | Cloud: the mixed drive test again, through the app |
-| 5 | **Photos** join the list | Cloud for the code; the owner's computer before it is switched on |
+| 5 | **Photos** join the list | With the "pictures and videos" switch. Cloud for the code; a weak device before it is switched on |
 | 6 | **Video frames** join the list | As phase 5 |
-| 7 | **English translation of Hebrew documents**, only if phase 3 shows a few seconds a page | The owner's computer |
+| 7 | **English translation of Hebrew documents** in the background, for people with Hebrew files. The gain, the time and the battery cost are measured first | A weak device |
 | 8 | **Remove MPNet** and its vectors | When no drive uses them |
 
 After phase 3, Hebrew search by meaning already works, so it is worth having even if we stop there. Phases 4 to 6 change what people see, so each gets its component list and a browser check in light and dark, phone and desktop.
 
 **If phase 3 fails**, the switch stays off, search stays as it is today, and the plan comes back to the owner.
+
+### What phase 2 built
+
+- **Off for everyone.** A developer switch in one browser turns it on: `localStorage.setItem('stashly:one-space', 'on')`, then reload. No setting and no environment variable.
+- **Reading:** when nobody has used the app for 30 s and OCR, captions and uploads are done, the browser reads up to 32 passages of one file, saves them and asks for the next (`app/ai/space-backfill.ts`). One tab at a time, and not on battery power.
+- **Searching:** the new model answers only when it has read all the drive's text. Until then the old search does.
+- **Lowest score:** Gemma gives nearly every pair 0.5 to 0.8, so MPNet's 0.15 would show the whole drive. A file is shown when it stands out from the others by 1.5 standard deviations.
+- **Known limits, for before it is switched on:**
+  - A new file puts the drive back on the old search until its text is read, which can take 15 minutes (the time between two idle passes).
+  - The percentage on a result card is the raw score, so nearly every card would say 60 to 80%. Phase 4 decides what a card says.
 
 ## Later, on top of it
 
@@ -257,7 +275,6 @@ After phase 3, Hebrew search by meaning already works, so it is worth having eve
 
 ## For the owner to decide
 
-1. ~~The new `SpaceVector` table?~~ **Yes** (27 Dec), built. The `contentEn` column waits for phase 7.
-2. **One mixed list, with exact matches first?** Recommended: yes. The alternative is today's separate groups.
-3. **A switch for photos and videos, "Search what's in pictures", on by default?** Recommended: yes. It adds 109 MB to the text download.
-4. **Leave document translation out until it takes a few seconds a page?** Recommended: yes.
+1. **Drop the four unused indexes on `SpaceVector`?** Recommended: yes, because they cost time on every save and disk space, and no search reads them. It needs a migration.
+
+Decided 27 Dec: the `SpaceVector` table, one mixed list, the switch for pictures and videos, and translation as the second step. The `contentEn` column is asked about with phase 7.
