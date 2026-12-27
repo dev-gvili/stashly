@@ -4,9 +4,9 @@
 
 ## Summary
 
-**24 open items:** 1 critical · 10 important · 11 minor · 2 cosmetic. Items 2, 3, 4, 5 and 7 were fixed on 26 Dec 2026 ([#60](https://github.com/dev-gvili/stashly/pull/60)), and items 6 and 8 after it; their details below describe what was found. The owner decides the order of the rest.
+**23 open items:** 10 important · 11 minor · 2 cosmetic. All eight critical items were fixed on 26 Dec 2026: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63); their details below describe what was found. The owner decides the order of the rest.
 
-The app looks good on a desktop. The phone is where it broke most: file cards lost their menu, list view was blank, and pages touched the edge of the screen (all three fixed). The other pattern is controls that promise something that isn't there: share links, notification switches, two storage actions and a trash clean-up.
+The app looks good on a desktop. The phone is where it broke most: file cards lost their menu, list view was blank, and pages touched the edge of the screen (all three fixed). The other pattern is controls that promise something that isn't there: notification switches and two storage actions (share links and the trash clean-up text are fixed).
 
 **Not covered:** iPhone Safari, a real phone (Chromium at phone size was used), sign-in and onboarding, uploads in progress, a full Trash, workspaces with content, right-to-left text, and a browser with a working GPU.
 
@@ -26,14 +26,14 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 
 | # | Item | Type | Where | Bother | Reach | Effort | Priority | Level | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | A share link opens nothing | Broken | Share dialog | 5 | 4 | 1 | 45 | Critical | Open |
+| 1 | A share link opens nothing | Broken | Share dialog | 5 | 4 | 1 | 45 | Critical | Fixed (#63) |
 | 2 | File cards have no menu or checkbox on a phone | Missing | Folder, Favorites, collection | 5 | 5 | 2 | 40 | Critical | Fixed (#60) |
 | 3 | Phone pages touch the left edge | Layout | Header, All, folder, Favorites, Collections, Storage | 3 | 5 | 1 | 40 | Critical | Fixed (#60) |
 | 4 | List view is blank | Broken | Folder, Favorites, Pinned | 5 | 4 | 2 | 36 | Critical | Fixed (#60) |
 | 5 | Move and Add to collection do nothing on the file page | Broken | File page, More menu | 5 | 4 | 2 | 36 | Critical | Fixed (#60) |
-| 6 | Trash promises a clean-up that doesn't exist | Wording | Trash | 3 | 4 | 1 | 35 | Critical | Fixed |
+| 6 | Trash promises a clean-up that doesn't exist | Wording | Trash | 3 | 4 | 1 | 35 | Critical | Fixed (#63) |
 | 7 | Document previews show the middle of the page | Layout | Every file card | 3 | 4 | 1 | 35 | Critical | Fixed (#60) |
-| 8 | Folder cards are huge on a phone | Mobile | All, folder, Pinned | 3 | 5 | 2 | 32 | Critical | Fixed |
+| 8 | Folder cards are huge on a phone | Mobile | All, folder, Pinned | 3 | 5 | 2 | 32 | Critical | Fixed (#63) |
 | 9 | Notification switches change nothing | Broken | Settings, Notifications | 3 | 3 | 1 | 30 | Important | Open |
 | 10 | The menu stays open after Lock or Favorite | Missing feedback | Card menu | 2 | 4 | 1 | 30 | Important | Open |
 | 11 | Lists and bullets lose their marks | Broken | Markdown page | 3 | 3 | 1 | 30 | Important | Open |
