@@ -91,7 +91,16 @@ async function setSoundSearch(page: Page, on: boolean) {
   // A click on the server-rendered switch before hydration does nothing.
   await expect(async () => {
     if ((await toggle.getAttribute('aria-checked')) !== String(on)) {
-      await toggle.click()
+      const [save] = await Promise.all([
+        page.waitForRequest(
+          (r) => r.method() === 'POST' && r.url().includes('/settings/ai'),
+          { timeout: 2_000 }
+        ),
+        toggle.click(),
+      ])
+      // The switch flips before its save is answered, and the reload below
+      // would cancel a save still in flight.
+      expect((await save.response())?.ok()).toBe(true)
     }
     await expect(toggle).toHaveAttribute('aria-checked', String(on), {
       timeout: 2_000,
