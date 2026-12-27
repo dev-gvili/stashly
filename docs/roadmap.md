@@ -42,6 +42,7 @@ at the repo root; open engineering problems with their evidence are in
   subfolder answers 403. A file a guest uploads there is charged to the folder's
   drive and belongs to the guest, so the folder's owner can't open it. A share
   link does open everything inside a folder (`findInside`).
+  Plan: [shared-folders-plan.md](shared-folders-plan.md).
 - **Workspaces.** The sidebar's add button creates one (`CreateWorkspaceDialog`)
   and invited people can join, but nothing can be put in it: a workspace has no
   root folder, and neither `createFolder` nor `insertUploadedItem` sets
