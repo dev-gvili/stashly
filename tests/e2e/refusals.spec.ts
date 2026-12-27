@@ -57,10 +57,21 @@ async function openMenu(page: Page, name: string) {
   }).toPass({ timeout: 20_000 })
 }
 
+const made: string[] = []
+// The root folder is shared: other specs look for their files on its first page.
+test.afterEach(async () => {
+  const prisma = await db()
+  for (const id of made.splice(0)) {
+    await prisma.item.deleteMany({ where: { parentId: id } })
+    await prisma.item.deleteMany({ where: { id } })
+  }
+})
+
 /** A folder of the test's own, open, with `inside` folders in it. */
 async function openFolder(page: Page, label: string, inside: string[]) {
   const run = `${label}-${Date.now()}`
   const folderId = await createEmptyFolder(page, `e2e-refused-${run}`)
+  made.push(folderId)
   const names = inside.map((name) => `${name}-${run}`)
   const ids: string[] = []
   for (const name of names) ids.push(await createEmptyFolder(page, name, folderId))

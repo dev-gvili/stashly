@@ -292,6 +292,7 @@ export function SearchView({
 
   return (
     <div className="flex h-full flex-col gap-3 py-3">
+      <h1 className="sr-only">Search</h1>
       {scope && (
         <div className="flex items-center gap-2 font-stashly text-sm text-muted-foreground">
           <span>Searching in</span>

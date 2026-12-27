@@ -160,7 +160,14 @@ export default function Index({ loaderData }: Route.ComponentProps) {
     usedPercent:
       live.quotaBytes > 0 ? Math.round((live.sizeBytes * 100) / live.quotaBytes) : 0,
   }
-  if (items.length === 0) return <FilesEmptyState />
+  if (items.length === 0) {
+    return (
+      <>
+        <h1 className="sr-only">All files</h1>
+        <FilesEmptyState />
+      </>
+    )
+  }
 
   return (
     <Fragment key={id}>

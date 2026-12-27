@@ -565,7 +565,7 @@ test("the details panel is headed by the file's name, not the PDF's inner title"
     .poll(async () => (await prisma.pdf.findUnique({ where: { itemId: id } }))?.title, { timeout: 60_000 })
     .toBe('about:blank')
   await page.goto(url)
-  const heading = page.getByRole('heading', { level: 1, name: name.replace('.pdf', '') })
+  const heading = page.getByRole('heading', { level: 2, name: name.replace('.pdf', '') })
   await expect(heading).toBeVisible({ timeout: 20_000 })
 })
 

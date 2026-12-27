@@ -239,6 +239,8 @@ export function PageToolbarPathRail({
 
       <SelectAllCheckbox className="shrink-0" />
 
+      {/* The path is the title for the eye; a screen reader jumps by headings. */}
+      {crumbs && <h1 className="sr-only">{crumbs.at(-1)?.name}</h1>}
       {/* w-0: a nowrap path and badges still count their full length toward the
           page's minimum width (min-w-0 only lets them shrink in the row), so
           inside Radix ScrollArea's `display: table` the rail held the folder
