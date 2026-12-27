@@ -4,7 +4,7 @@
 
 ## Summary
 
-**21 open items:** 6 important · 12 minor · 3 cosmetic, two of them partly done. 21 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the nine marked "Fixed (27 Dec)" together. The details below describe what was found. The owner decides the order of the rest.
+**22 open items:** 6 important · 13 minor · 3 cosmetic, two of them partly done. 21 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the nine marked "Fixed (27 Dec)" together. The details below describe what was found. The owner decides the order of the rest.
 
 **The second look, 27 Dec.** Every item was opened again in the app, fixed ones too. The twelve fixes from #60, #63 and #70 hold. Items 33 to 42 are new. Item 32 was larger than described, and so was 27.
 
@@ -23,6 +23,8 @@ On 27 Dec: the production build again, 46 pages at 390 and 1440 px. Object stora
 ## How it is scored
 
 **Priority = (Bother + Reach) × (6 − Effort)**, each 1 to 5. *Bother* is how much it hurts when you meet it, *Reach* how many people meet it, *Effort* how big the fix is. 32 and up is critical, 25 to 31 important, 16 to 24 minor, below that cosmetic. A cheap fix scores high on purpose. The numbers are a judgement: change any of them and the order follows.
+
+This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it.
 
 Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its item 10 is keyboard and screen-reader access). The older reviews are in [design-critique/](design-critique/).
 
@@ -72,6 +74,7 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 | 40 | Workspace addresses that don't exist | Wording | New workspace, workspace page | 2 | 1 | 1 | 15 | Cosmetic | Open |
 | 41 | A failed upload gives its reason only on hover | Missing feedback | New panel | 4 | 2 | 2 | 24 | Minor | Open |
 | 42 | Small slips, second round | Cosmetic | Sign-in, Storage | 1 | 3 | 1 | 20 | Minor | Open |
+| 43 | "Add to collection" shows the error screen after a lost request | Broken | Selection toolbar, file page | 4 | 1 | 2 | 20 | Minor | Open, parked |
 
 ## Details
 
@@ -426,3 +429,11 @@ The row says "Failed" beside an empty square. The reason is a tooltip on that wo
 At 390 px "Microsoft" touches the edge of its sign-in button, and the last two columns of Storage's "By type" table are off to the right with no sign that it scrolls.
 
 **Fix:** Two small ones.
+
+### 43. "Add to collection" shows the error screen after a lost request
+
+**Minor · Broken · Selection toolbar, file page · evidence: code · fix: a small change**
+
+The list of collections is loaded from the Collections page's own address, not from `/api/` (`app/hooks/useCollectionOptions.ts`). When that request gets no answer, `keepPageOnLostReply` takes it for a move to another page and shows the error screen. The same effect asks again whenever it is idle without data, so an empty answer would repeat with no pause. Parked by the owner on 24 Dec.
+
+**Fix:** Give the menu an `/api/collections` list to load, and load it once each time it opens.

@@ -65,7 +65,7 @@ The DB session time zone is Asia/Jerusalem and the timestamp columns have no zon
 
 - **Lookups by name must skip trashed rows.** A trashed item keeps its `parentId`, so a name lookup can land on it: uploads once filed 64 files into a trashed folder of the same name (`1eac608`), and a relative Markdown link opened a trashed file (`451da72`). Match only live items, and treat two live matches as an error (`createUploadedItem` answers 409), never a `findFirst` guess.
 - **Activity after commit.** An activity started inside the item's transaction on the global client failed with P2025 under load (376 of 575 uploads had none). Record activities after the transaction commits, and log failures rather than swallowing them.
-- Personal stash first. `routes/workspaces/trash.tsx` exists, but workspace-only questions go to TASKS.md → Someday (memory `personal-first-workspaces-later`).
+- Personal stash first. `routes/workspaces/trash.tsx` exists, but workspace-only questions go to tech-debt item 17 (memory `personal-first-workspaces-later`).
 
 ## Tests
 

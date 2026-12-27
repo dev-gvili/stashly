@@ -76,6 +76,11 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # Reads only: fails when TASKS.md and the debt registers list different
+      # open items, or a line's link leads nowhere.
+      - name: Tasks match the debt registers
+        run: node .claude/scripts/check-tasks.mjs
+
       - name: Apply migrations to the CI database
         run: pnpm prisma migrate deploy
 

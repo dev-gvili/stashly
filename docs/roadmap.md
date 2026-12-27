@@ -76,7 +76,7 @@ at the repo root; open engineering problems with their evidence are in
   name at once. Chunks whose owner never returns stay without vectors.
 - Flat API routes are still registered next to the nested `items/:itemId/…`
   ones for shares, favorites, versions, invitations and comments
-  (`app/routes.ts`); see [`TASKS.md`](../TASKS.md).
+  (`app/routes.ts`); see tech-debt item 17.
 - `pnpm typecheck` has a baseline of known errors in `.claude/tsc-baseline.json`;
   CI fails only on new ones.
 - Nothing empties Trash by itself.
@@ -89,3 +89,57 @@ at the repo root; open engineering problems with their evidence are in
 
 Desktop and mobile clients, third-party integrations, a public API, SSO, and
 organisation-level admin and audit features.
+
+## Next features and ideas
+
+Features somebody asked for or a design already shows, with what each one waits
+on. They are listed in [`TASKS.md`](../TASKS.md) with the open debt. When one is
+built, move it to the table at the top and take its number out here.
+
+### F1. Echo highlights each word as it is read
+
+*Added 7 Dec 2026. The owner: "per word must be done sometime somehow".*
+
+Echo ships with one highlight per sentence, because BlueV3's duration predictor
+gives one length per chunk, not per word (`app/workers/echo.worker.ts`). Options
+to measure, cheapest first:
+
+- **Split each sentence's time by the phonemes in each word.** No model.
+  Approximate, and it can drift within a long sentence.
+- **Align the generated audio with the IPA that BlueV3 read**, with a small
+  phoneme CTC model in the worker. Exact, but the model has to be chosen on
+  numbers.
+- **Whisper word timestamps on the generated audio.** A large download, and
+  Hebrew timestamps are unverified.
+
+Store the word timings in the narration's sidecar (`NarrationMeta`, with its
+`version` raised) so that saved narrations get them too. Load
+`stashly-ai-inference` first.
+
+### F2. Transcribe audio and video from Home
+
+*Added 6 Nov 2026.*
+
+Home's "Searchable" list shows the audio and video files that search can't see
+yet, but `/api/ai/transcribe` answers 501, so its button reads "Unavailable".
+Build the route, or run Whisper in the browser, then pass `onProcess` to
+`SearchablePill` (`home-status-pills.tsx`). A plan for Whisper is in draft
+[#65](https://github.com/dev-gvili/stashly/pull/65).
+
+### F3. Comments and shares in Home's "Needs you"
+
+*Added 6 Nov 2026. Needs a schema change, so the owner's approval.*
+
+The list shows invitations only. The design also has rows for comments and
+shares, but a `Notification` holds no item and no person, and nothing records
+whether a comment was read, so there is nothing real to show yet.
+
+### F4. One table for short addresses
+
+*An idea, sketched 16 May 2026.*
+
+A central `Url` table for short links, their analytics and their expiry. `Url`
+holds a nullable foreign key to each kind of resource (the facet pattern `Item`
+uses), one address per resource with `@unique` columns for now. Several addresses
+for one workspace wait. The prefixes come from `StashlyPrefixMap` (`/ws/:slug`,
+`/sl/:slug`, `/inv/:slug`), and each kind of resource gets its own redirect route.

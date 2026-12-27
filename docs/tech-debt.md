@@ -6,15 +6,17 @@
 
 **At the audit (24 Sep):** Stashly already had good habits: subsystem docs and skills, bugs root-caused in TASKS.md, and a type baseline. Most of the debt sat around the code rather than in it. Nothing ran automatically (no CI, lint or error tracking), the deploy path didn't build, and thumbnails of private files were publicly readable.
 
-**Now (25 Dec):** the safety net is in place, and what's open waits on the owner.
+**Now (27 Dec):** the safety net is in place, and most of what's open waits on the owner.
 - **CI:** every push to `main` applies the migrations to a real Postgres and runs the typecheck, ESLint, every unit test with none excluded (1479 in 120 files on 22 Nov, green on `6c79562`), and the build. A second job runs the Playwright specs (11 with 97 tests on 22 Nov, 25 spec files on 25 Dec) against the production build, a throwaway Postgres and real Tigris storage (item 20). A third job migrates and boots the production image against a Postgres of its own, and checks that it answers `/api/health` 200 with a database and 503 without one. The type baseline is down from 249 errors to 10, and CI won't let it loosen.
 - **Linter:** ESLint with `typescript-eslint` since 12 Nov, `as any` banned everywhere (item 12, resolved). `react-hooks`, `jsx-a11y` and `prettier --check` each need the owner's OK on a package.
 - **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` of the main app is still unconfirmed (item 2). Pull requests deploy to a separate preview app since 25 Dec (`fly.preview.toml`).
 - **Thumbnails:** reads are signed and uploads are private.
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
-- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109 on the owner's word; items 10, 13, 16 and 112 open and unblocked.
+- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109, 117 and 118 on the owner's word; items 10, 13, 16, 113–116 and 119 open and unblocked.
 
-**Status at 26 Dec 2026 (latest: item 112 resolved; the others checked against the code 25 Dec, except 109):** 98 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Item 112 was never scored.
+**Status at 27 Dec 2026 (items 113–119):** 98 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 12 new and open: 13, 113–116 and 119 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109, 117 and 118 waiting on the owner's word. Items 113–119 aren't new findings: they were open only in TASKS.md, which now points here instead of holding the detail. Items 16 and 17 took in five more of its tasks.
+
+**Status at 26 Dec 2026 (item 112 resolved; the others checked against the code 25 Dec, except 109):** 98 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Item 112 was never scored.
 
 **Status at 13 Dec 2026 (items 104, 110, 111):** 97 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 5 new and open: 13 from the audit and unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109 waiting on the owner's word. Each of the five select-all phase 1 fixes now has its own item: 105–107 from 8 Dec, and 110 (rename checked no permission, `62e5c6a`) and 111 (a refused move or rename answered 200, `85417f5`, `60efb6f`), both resolved 23 Nov. Item 104 and items 105–109 were both added on 8 Dec and covered the same ground, so 104 is closed as split into 105–111.
 
@@ -36,7 +38,7 @@
 
 **Re-audit (8 Oct):** 109 commits since the audit. Item 14 is now resolved: `935a923` deleted the legacy thumbnail hooks (1,389 lines). Item 10 has its first fix: the Filter toggles are no longer nested inside the trigger (`eaf71e4`). The re-scan also found **7 new items (18–24)**. The most urgent is item 18: `/api/quota` lets any signed-in user set their own storage limit. Item 19 is next: the Stripe webhook acknowledges every event and saves nothing.
 
-**112 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov; 1 added 2 Dec: 103 from the owner; 6 added 8 Dec: 104 from TASKS.md and the select-all phase 1 evidence, 105–109 from select-all phase 1 and TASKS.md; 2 added 13 Dec: 110 and 111, the last two select-all phase 1 fixes; 1 added 19 Dec: 112 from the AI follow-ups) · categories: Code 70, Architecture 28, Infrastructure 5, Test 6, Documentation 2, Dependency 1
+**119 items in this list** (17 from the audit, 9 added 8 Oct, 2 added 23 Oct, 2 added 25 Oct from git history, 14 added 25 Oct from the upload call audit, 7 added 30 Oct: 45–47 from item 42, 48 from clearing its test folders, 49–51 from an external critique of item 42; 6 added 31 Oct: 52 from item 45's measurements, 53 and 54 from the owner's report of missing metadata, 55 from re-running the upload call audit, 56 from full-suite runs, 57 from item 55, 58 and 59 from a review of the upload's trust in the client; 6 added 1 Nov: 60 from making each upload its own object, 61 and 62 from the handoff's next task, `/api/permissions`, 63 from checking item 62, 64 and 65 from item 45; 2 added 7 Nov: 66 from item 51's open list, 67 from item 66; 10 added 8 Nov: 68 from item 67, 69–76 from a review of `d3a241f..69f7da7`, 77 from fixing items 70 and 71; 4 added 9 Nov: 78–80 from the owner's report on the home page, 81 from a full-suite run; 11 added 12 Nov: 84 from item 13's tests, 82, 83 and 85–92 from the authz audit of the gallery, 93 from the migration review of item 51; 9 added 22 Nov: 94–102 from a check of the git history for 12–22 Nov; 1 added 2 Dec: 103 from the owner; 6 added 8 Dec: 104 from TASKS.md and the select-all phase 1 evidence, 105–109 from select-all phase 1 and TASKS.md; 2 added 13 Dec: 110 and 111, the last two select-all phase 1 fixes; 1 added 19 Dec: 112 from the AI follow-ups; 7 added 27 Dec: 113–119 from the old task list) · categories: Code 74, Architecture 29, Infrastructure 6, Test 7, Documentation 2, Dependency 1
 
 **Status at 12 Nov 2026 (item 68):** 79 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 2 declined (15, 44) · 2 open from the audit (12, 13) · 6 new and open (19, 46, 57, 59, 84, 93; 19, 46 and 57 deferred by the owner). Item 68 resolved (`b2d3375`): a copy runs in 26 statements whatever its size, and the destination's ancestors are written once, in id order. 1,000 files 5.09 s → 0.35 s, 5,000 files 37.5 s → 1.8 s; the largest copy inside the 5 s timeout went from about 950 files to about 10,000.
 
@@ -154,7 +156,7 @@
 
 ### What's left, in priority order
 
-*Updated 25 Dec (items 31–44 added 25 Oct, 45–57 on 30–31 Oct, 58–63 on 31 Oct–1 Nov, 64–77 on 1–8 Nov, 78–81 on 9 Nov, 82–93 on 12 Nov, 94–102 on 22 Nov, 103 on 2 Dec, 104–109 on 8 Dec, 110–111 on 13 Dec, 112 on 19 Dec). Listed in the order items were added; new items are marked **new**.*
+*Updated 27 Dec (items 31–44 added 25 Oct, 45–57 on 30–31 Oct, 58–63 on 31 Oct–1 Nov, 64–77 on 1–8 Nov, 78–81 on 9 Nov, 82–93 on 12 Nov, 94–102 on 22 Nov, 103 on 2 Dec, 104–109 on 8 Dec, 110–111 on 13 Dec, 112 on 19 Dec, 113–119 on 27 Dec). Listed in the order items were added; new items are marked **new**.*
 
 | # | Item | Score | What remains | Blocked on |
 |---|------|-------|--------------|------------|
@@ -260,8 +262,15 @@
 | 110 | ~~Rename checked no permission~~ | 30 | Resolved 2026-11-23 (`62e5c6a`): rename asserts write on the item first; no access or read only answers 403 | — |
 | 111 | ~~A refused move or rename answered 200~~ | 15 | Resolved 2026-11-23 (`85417f5`, `60efb6f`): refusals answer their real 4xx status | — |
 | 112 | ~~A move from several folders records one origin for every item~~ | — | Resolved 2026-12-26: `moveItems` records each item's own folder | — |
+| 113 | **new** An unknown `?layout=` in Trash answers 500 | 15 | Accept only the four real layouts in `trash.tsx` | — |
+| 114 | **new** Some quotas may still count uploads that never got a row | 20 | Count the affected users, then decide whether to recompute their quota from `Item` rows | — |
+| 115 | **new** Deleting a folder waits on storage | 20 | Time the storage removal on its own first; a 640-item folder took 20.8 s to delete | — |
+| 116 | **new** A real new-account sign-up was never tried with the session cache | 20 | Sign up with a fresh OAuth account and check the bucket and a first upload | — |
+| 117 | **new** Old test users and uploads are still in the dev data | 10 | Two PinTest users, five audit uploads, five test folders in Trash, one worktree, two branches | The owner's word |
+| 118 | **new** The old home overview is unused code | 10 | Delete `overview-components/` (17 files) | The owner's word |
+| 119 | **new** Page loaders repeat their cursor and filter code | 8 | One way to read the cursor, one `parseItemFilters` | Low priority since 9 Oct |
 
-Items marked *TASKS.md* are already root-caused in your backlog; this register scores them alongside new findings so they can be sequenced together.
+This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
 ## Prioritized register
 
@@ -379,6 +388,13 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 | 110 | ~~Rename checked no permission~~ | Code | 3 | 3 | 1 | **30** (High) | 1 h | Resolved 23 Nov |
 | 111 | ~~A refused move or rename answered 200~~ | Code | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 23 Nov |
 | 112 | ~~A move from several folders records one origin for every item~~ | Code | — | — | — | Not scored | — | Resolved 26 Dec |
+| 113 | An unknown `?layout=` in Trash answers 500 | Code | 1 | 2 | 1 | **15** (Low) | 0.5 h | New 27 Dec |
+| 114 | Some quotas may still count uploads that never got a row | Code | 2 | 3 | 2 | **20** (Medium) | 0.5 day | New 27 Dec |
+| 115 | Deleting a folder waits on storage | Architecture | 3 | 2 | 2 | **20** (Medium) | 0.5–1 day | New 27 Dec |
+| 116 | A real new-account sign-up was never tried with the session cache | Test | 2 | 2 | 1 | **20** (Medium) | 0.5 h | New 27 Dec |
+| 117 | Old test users and uploads are still in the dev data | Infrastructure | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
+| 118 | The old home overview is unused code | Code | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
+| 119 | Page loaders repeat their cursor and filter code | Code | 1 | 1 | 2 | **8** (Low) | 0.5 day | New 27 Dec |
 
 ## Details
 
@@ -438,7 +454,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 - **Resolved.**
   - **403 half:** fixed in `8ab1249` on 2026-09-12, which was *before* this audit, so the TASKS.md entry it was taken from was already stale. `toRouteError` throws `data(…, { status })`, which React Router's `sanitizeError` leaves alone, and `assertItemPermission` throws it with `FORBIDDEN`.
   - **Trash half:** fixed in `3e681bc` on 2026-09-24. The loader defaults `layout` to `'grid'`, the same `?? 'grid'` fallback the gallery uses; the commit notes there's no shared server-side layout parser to reuse. `af779ee` pins it with a test. That fix made the page load, but `GridLayout` still rendered nothing without `?layout=grid`, so `8cb73a7` (2026-09-25) writes the parameter into the URL.
-  - **Still open:** an unknown value such as `?layout=bogus` reaches Prisma unvalidated, a separate 400-vs-500 gap noted in `3e681bc`.
+  - **Still open:** an unknown value such as `?layout=bogus` reaches Prisma unvalidated, a separate 400-vs-500 gap noted in `3e681bc`. Now item 113.
 
 ### 4. No error tracking or structured logging
 
@@ -552,7 +568,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
     - **Fix:** a folder now contributes its own `inclusiveSize` to its parent's `inclusiveSize`, and a file its `size`. The update branch also reacts to `inclusiveSize` changes. The migration recounted every folder deepest level first; on the dev DB that corrected the 5 folders that were off, by 3,542,674 bytes in total.
     - **Test:** `item-size-trigger.test.ts` runs the 15 steps on real rows and compares every folder with a recount: 9 steps failed before the migration, 15 of 15 pass after.
     - **Not done: a statement-level trigger.** It rewrote 704 rows to restore the 639-item copy, where the row-level trigger rewrites 2,832. But a one-row insert went from 3.0 to 10.0 ms (medians, rolled-back runs), so it wasn't shipped. A version with a fast path for one-row statements is the open option.
-  - **Open: delete waits on S3.** Deleting the 640-item folder took 20.8 s; its database statement takes about 0.65 s (`EXPLAIN ANALYZE` on the other, identically shaped copy). So about 20 s is the S3 removal, which `/api/items` awaits before responding. That split is inferred from those two measurements, not timed directly. Tracked in TASKS.md since 9 Oct (`4d8e7f9`).
+  - **Open: delete waits on S3.** Deleting the 640-item folder took 20.8 s; its database statement takes about 0.65 s (`EXPLAIN ANALYZE` on the other, identically shaped copy). So about 20 s is the S3 removal, which `/api/items` awaits before responding. That split is inferred from those two measurements, not timed directly. Now item 115.
 - **Follow-up 2026-10-02 and 2026-10-03: uploads and timestamps around trash.** Not recorded at the time.
   - **Uploads into a trashed folder** (`1eac608`). `findOrCreateFolderPath` reused a folder with the right name and parent even if it was in trash. Re-uploading `app/prisma` filed all 64 files inside the trashed `prisma/`: nothing appeared where the user uploaded, and Trash showed the folder at double its size (4.4 → 8.8 MB). The lookup now skips trashed folders. Live-DB test `upload-into-trashed-folder-name`.
   - **Local time stored as UTC** (`32d1431`, `23eb94a`). The raw statements in `trashItems`/`restoreItems` and the batched activity insert wrote a bare `now()`. The DB session time zone is Asia/Jerusalem and the columns have none, so they stored local time that Prisma reads as UTC: `updatedAt` and activity times showed 3 hours ahead, some in the future. All three now write `now() AT TIME ZONE 'UTC'`; tests check the stamp against the clock.
@@ -581,7 +597,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
     - **Applied 2026-10-02** with the owner's go-ahead: 652 objects deleted (624 + 28) and 85 stale multipart uploads aborted (78 + 1 + 6), with 0 delete or abort failures.
     - A dry run straight afterwards found every object in all three buckets referenced (584, 170 and 27), with 0 orphans and 0 stale uploads.
     - All 534 `File` rows still have their object in S3, with 0 missing.
-    - `default-bucket` answers `AccessDenied` and fails each run; it belongs to the leftover PinTest users in TASKS.md.
+    - `default-bucket` answers `AccessDenied` and fails each run; it belongs to the leftover PinTest users, now item 117.
   - **No lifecycle rule:** Tigris rejects `AbortIncompleteMultipartUpload` with 400 "Lifecycle only supports expiration rule" (tested on the dev bucket, config restored). The sweep aborts stale uploads instead.
 
 ### 10. UI accessibility and responsive debt
@@ -710,6 +726,7 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
   - **Left:** 5 files still import `@radix-ui/*`: `item-card.tsx` and four under `components/ui/`. There are still three global stylesheets (`global.css`, `globals.css` and `theme.css`), and `framer-motion` is imported in 15 files.
   - **Re-checked 2026-10-25:** still 5 `@radix-ui/*` importers and the same three stylesheets.
   - **Re-checked 2026-12-25:** one global stylesheet is left, `app/styles/globals.css`. The same 5 files import `@radix-ui/*` (all `react-slot`), and `framer-motion` is imported in 11.
+  - **Unused shadcn components, kept on purpose** (from the old task list, checked 27 Dec): `calendar`, `carousel`, `chart`, `context-menu`, `drawer`, `form`, `input-otp`, `menubar` and `navigation-menu` have no importer outside `components/ui/`. They were kept in the purge of 14 Aug: what is never imported is never bundled, and `pnpm dlx shadcn@latest add <component>` brings one back. Delete them only if the folder becomes a maintenance problem.
 
 ### 17. Unfinished migrations left in place
 
@@ -725,6 +742,11 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
   - **Still open:** the seven workspace stubs, the unregistered `workspaces/create.tsx` (also one of the 11 baseline type errors), and five resources registered under both the flat and the nested item API routes.
 - **Status 2026-10-08: unchanged, now deferred.** The 4 Oct TASKS.md triage moved the workspace repointing to *Someday* ("workspace-only, so it waits per personal-first"). The stubs and `create.tsx` are still there, and `create.tsx` is still unregistered.
 - **Status 2026-11-01: one more decision moved here from item 22.** `createUploadedItem` never sets `workspaceId`, so a file uploaded into a workspace folder is the uploader's personal item (checked on `main`: its `INSERT` has no `workspaceId` column). The owner deferred deciding what it should be (inherit the folder's workspace, its owner, or both) until workspaces are built.
+- **2026-12-27: the four tasks of the old task list that belong here.** All deferred until after the personal stash; read again in the code today, all still open.
+  - **Point the workspace pages at their stash counterparts.** `folder` is done (`a33a241`), `gallery` too. `file`, `shares`, `favorites`, `collections`, `collection`, `trash` and `recent` are placeholders in `app/routes/workspaces/` whose loaders return `null`. Each needs an explicit `id` in `routes.ts` (a second `route()` on the same file derives the same id and fails the build), `params.workspaceId` passed into the action, and the placeholder deleted. `favorites`, `collections`, `collection`, `trash` and `recent` have no `id` at all, so they collide as soon as they are pointed elsewhere. Keep `workspace.tsx`, `settings.tsx`, `members.tsx` and `index.tsx`: the personal stash has no counterpart for them. Delete or register `create.tsx` (17 lines, unreachable).
+  - **Decide `workspaceMiddleware`.** Unregistered since `0828f99` (item 43): the layout loader reads the sidebar's workspaces itself, because the middleware ran its query on every `.data` request for a loader that never revalidates. `app/.server/middleware/workspace.ts` and `workspaceContext` stay for a workspace loader that wants the list without a second query. Register it on the workspace route once such a loader exists, or delete both.
+  - **Move the flat item API routes to the nested ones.** `shares`, `favorites`, `versions`, `invitations` and `comments/*` answer on a flat address and on `items/:itemId/…`. Move the remaining flat callers, then remove the flat registrations. `pins` and `locks` have only a flat address and aren't part of this.
+  - **Who owns a file uploaded into a workspace** (raised 3 Oct). Today the uploader becomes the item's owner and `workspaceId` is never set, so someone whose access to the folder is revoked keeps every file they put there. Decided by the owner on 27 Dec: it belongs to the workspace. The full rule is written out in [#77](https://github.com/dev-gvili/stashly/pull/77). Build it with workspace uploads.
 - **Re-checked 2026-12-25: unchanged.** The workspace stubs, the unregistered `create.tsx`, the five resources registered twice and the missing `workspaceId` in `insertUploadedItem` are all still there.
 - **Decided 2026-12-27 by the owner: the files belong to the workspace.** Not built; it comes with workspace uploads.
   - **The rule:** a member can upload, and delete what they uploaded, which goes to the workspace's Trash. Only the workspace's owner and admins can restore it or delete it for good, and they can delete anything. A member who is removed loses access to everything, their own uploads included, and the files stay. A member who chooses to leave can first save copies to their own drive.
@@ -969,7 +991,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
   - **Measured server-side 25 Oct** (a deleted script against the dev DB with a real dev session, calling `getSession` the way `authMiddleware` does): the first lookup returned `session_data` in its headers; with it, 5 lookups did **0** `session` table scans and returned the user with `bucket` and `rootId` 5/5, against **5** scans for 5 lookups with `disableCookieCache`.
   - **Re-measured in the browser 25 Oct** (`.claude/evidence/upload-audit-after.json`, same method as the baseline): request counts unchanged (18 and 54), rows written unchanged; `session` scans **12 → 0** for 10 MB, but **30 → 14** for 100 MB. The cookie had expired about 4.8 s into that upload, and the upload routes, outside the layout, dropped the refreshed cookie just as the middleware had before `c1dc745`, so every API call read the database until the next `.data` load. Inferred from timing; `pg_stat` gives totals only.
   - **API routes, 25 Oct:** `/api/s3/upload`, `/api/items`, `/api/quota` and `/api/thumbnails` now export `middleware = [authMiddleware]` and read the session from context instead of calling `getSession` themselves (owner's OK; CLAUDE.md's rule for `api/` routes updated). `auth-middleware.test.ts` (7): the refreshed cookie is forwarded, none is added while fresh, no session redirects before the route runs, and each of the four routes keeps the middleware. **Measured with an expired cookie** (tab idle 396 s against a 300 s cookie): a 10 MB upload did **1** `session` scan for 12 server requests (the first, `check-free-quota`, refreshed it).
-  - **Status 2026-10-25: resolved.** A real new-account sign-up (the `withOnboardingFields` path) was not tried; it has unit tests only.
+  - **Status 2026-10-25: resolved.** A real new-account sign-up (the `withOnboardingFields` path) was not tried; it has unit tests only. Now item 116.
 
 ### 36. The folder path is resolved again for every file of a folder upload
 
@@ -1339,7 +1361,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
   - **Speed.** Recognition is batched 8 lines a run, sorted by aspect ratio: 12.9 → 7.0 s of recognition on the file, total 23.5 → 17.6 s, 420 of 443 lines identical. Moving it into a worker took the warm total to 12.4 s, with 0 main-thread long tasks. A synthetic benchmark page had hidden the batching gain, so every number here comes from the real file.
   - **Hebrew.** PP-OCR has no Hebrew recognizer. A page whose `pageConfidence` is below 0.89 is re-read by GLM-OCR: 27 real English pages scored 0.92–0.997; synthetic Hebrew 0.649 and 0, Hebrew mixed with Latin 0.868. Empty, picture-shaped regions are left out: counting them sent an English cover (0.848) to GLM.
   - **GPU resets.** GLM-OCR hung this NVIDIA Turing twice (`DXGI_ERROR_DEVICE_HUNG`). Every cached model now drops itself on a lost device (`isDeviceLostError`), and the PaddleOCR worker restarts after any error. Before that, one reset failed every later OCR page and embedding in the tab.
-  - **Left open:** the 0.89 threshold has not met a real Hebrew scan; a page that does fall back can still reset the GPU; the recognizer copies 120–370 MB a page back from the GPU, which an argmax inside the model would remove (needs our own converted model); the server build carries two unused 26 MB copies of the ONNX Runtime WASM.
+  - **Left open (answered 2 Dec, item 103: a real 2-page Hebrew scan reads 0.71 and 0.69, well below it):** the 0.89 threshold has not met a real Hebrew scan; a page that does fall back can still reset the GPU; the recognizer copies 120–370 MB a page back from the GPU, which an argmax inside the model would remove (needs our own converted model); the server build carries two unused 26 MB copies of the ONNX Runtime WASM.
 - **Changed 2026-12-02:** Tesseract (Hebrew and English, on the CPU) replaced GLM-OCR as the engine for pages below 0.89, so a page that falls back can no longer reset the GPU (`app/workers/tesseract-ocr.ai.ts`; item 103).
 
 ### 55. A `/stash` reload reads millions of rows
@@ -1859,6 +1881,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Evidence:** the select-all phase work ran its benches on a local throwaway database, `stashly_p51` (the bench scripts refuse any other database). It isn't needed after the revert.
 - **Fix:** `DROP DATABASE stashly_p51` on the local Postgres.
 - **Status 2026-12-08: open.** A database mutation, so it waits for the owner's word (CLAUDE.md). Whether it still exists was not checked on 8 Dec.
+- **2026-12-27: open.** The computer it was made on is no longer available, so it may be gone already. Not checked.
 
 ### 110. Rename checked no permission
 
@@ -1883,6 +1906,71 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Evidence:** `moveItems` (`app/.server/item-actions.ts:452`) sets `sourceId = currentParentId || items[0]?.parentId`, then names that one folder as the origin (`fromParentId`, `fromParentName`) in the activity it writes and in the `from_folder_id` event, for every id in the move. When the items come from more than one folder (a search result, a selection across a collection), the folder the caller sent, or the first item's folder, is recorded for all of them. Anything built on the recorded origin is wrong for the rest, for example the Librarian's undo record (`docs/local-ai-features.md`). Read from the code only; not reproduced against the dev database.
 - **Fix:** read each item's own `parentId` in the transaction before the update (the items are already loaded there) and record the origin per item, or one activity per source folder.
 - **Status 2026-12-26: resolved.** `moveItems` reads each item's own `parentId` in the transaction and writes it to that item's activity; the client's `currentParentId` is no longer trusted for it. `items_moved.from_folder_id` is null when the items came from more than one folder. Reproduced first on a local Postgres 16 with every migration: three files from folders A, B and C were all recorded as from A, and are now recorded as from A, B and C. Rows written before the fix keep the wrong origin: nothing in them says which are wrong. Tests: `upload-folder-tree.test.ts`, and `move-origins.spec.ts` with real uploads.
+
+### 113. An unknown `?layout=` in Trash answers 500
+
+*Code debt · Impact 1 · Risk 2 · Effort 1 → **15** · est. 0.5 h · source: the old task list, moved here 27 Dec*
+
+- **Evidence:** `trash.tsx` puts the raw `?layout=` value into the `Thumbnail.view` filter, an enum of `list`, `grid`, `river` and `waterfall`. The gap was noted in `3e681bc` (item 3) and split into a task of its own on 23 Oct, when `65fe46b` fixed the other malformed parameters (item 28). **Run 27 Dec** on a local Postgres with every migration: the query with `view: 'bogus'` throws `PrismaClientValidationError` ("Invalid value for argument `view`. Expected ViewType"), and with `view: 'grid'` it runs. The page itself wasn't opened. No other loader passes the layout to a query.
+- **Fix:** check the value against `ViewType` before the query; an unknown one becomes a 400 like every other bad parameter, or `grid`.
+- **Status 2026-12-27: open.**
+
+### 114. Some quotas may still count uploads that never got a row
+
+*Code debt · Impact 2 · Risk 3 · Effort 2 → **20** · est. 0.5 day · source: the old task list, moved here 27 Dec*
+
+- **Evidence:** the commit message of `4d84ea9` records one session where 16 of 16 files the client counted as uploaded have **no `Item` row**: the bytes were stored and the quota charged. The cause is gone (the event loop was blocked, transactions timed out, and a sign-in redirect was parsed as JSON), and so are the bytes: on 2 Oct `scripts/sweep-s3-orphans.ts --apply` deleted 652 unreferenced objects and aborted 85 stale multipart uploads, 0 failures, and every bucket was fully referenced afterwards (item 9). The charge was never looked at.
+- **Fix:** compare each user's `Quota` with the sum of their `Item` rows. If any are off, decide whether to recompute them.
+- **Open question:** how many users are affected. Not investigated.
+- **Status 2026-12-27: open.** Nothing in the code or `scripts/` recomputes a quota yet.
+
+### 115. Deleting a folder waits on storage
+
+*Architecture debt · Impact 3 · Risk 2 · Effort 2 → **20** · est. 0.5–1 day · source: the old task list, moved here 27 Dec*
+
+- **Evidence:** deleting a 640-item folder took 20.8 s, of which the database statement is about 0.65 s (item 8). `/api/items` answers only after `removeStoredObjects` has finished (`item-actions.ts`, `deleteFromTrash`). The split is inferred from those two measurements, not timed directly.
+- **Fix:** time the storage removal on its own first. If it is the 20 s, answer once the rows are gone and remove the objects after; the orphan sweep (item 59) catches what a crash leaves behind.
+- **Status 2026-12-27: open.** Tracked in the task list since 9 Oct (`4d8e7f9`). Read again in the code on 27 Dec: the call is still awaited.
+
+### 116. A real new-account sign-up was never tried with the session cache
+
+*Test debt · Impact 2 · Risk 2 · Effort 1 → **20** · est. 0.5 h · source: the old task list, moved here 27 Dec*
+
+- **Evidence:** on sign-up, better-auth caches the session before onboarding writes `bucket`, `rootId` and `driveId`. `withOnboardingFields` fills them in (item 35) and has unit tests only.
+- **Fix:** sign up with a fresh OAuth account. Check that `fetch('/api/auth/get-session')` shows the real bucket at once, and that a first upload lands in it.
+- **Status 2026-12-27: open**, since 25 Oct. It needs a person with an account that has never signed in.
+
+### 117. Old test users and uploads are still in the dev data
+
+*Infrastructure debt · Impact 1 · Risk 1 · Effort 1 → **10** · est. 0.5 h · source: the old task list, moved here 27 Dec*
+
+- **Evidence:**
+  - **Two users**, "PinTest main" and "PinTest other", made on 18 Sep with 0 items and `bucket: "default-bucket"`, a bucket that answers `AccessDenied`. Every thumbnail ACL sweep fails on it, harmlessly (found 1 Oct).
+  - **From the 25 Oct upload audit:** five test uploads in the account it used (`audit-10MB.jpg`, `audit-100MB.jpg`, `audit-10MB-after.jpg`, `audit-100MB-after.jpg`, `audit-10MB-expired.jpg`), the worktree `x:\stashly-rebase-wt`, and the branches `backup/upload-quota-enforcement-pre-rebase` and `backup/main-pre-quota-rebase`.
+  - **From measuring items 43 and 44 on 30 Oct:** five folders, `p43-before-a`, `p43-before-b`, `p43-after-a`, `p43-after-b` and `p44-before`, holding 30 PNGs of about 470 bytes. They are in Trash at the owner's request; emptying Trash removes them for good.
+- **Fix:** delete the two rows, the uploads, the worktree and the branches, and empty Trash. **Only when the owner asks.**
+- **The cause of the two users is gone.** `pin-actions.test.ts` deleted its items in bulk, which used to abort on the size triggers before the users were deleted. **Run 27 Dec** on an empty database with every migration: 12 passed, and 0 users were left. The likely reason is the statement-level delete of 23 Nov (item 105).
+- **Status 2026-12-27: open.** Not checked today: whether these still exist. The computer they were made on is no longer available, so the worktree, the branches (neither is on GitHub) and the local rows may be gone with it.
+
+### 118. The old home overview is unused code
+
+*Code debt · Impact 1 · Risk 1 · Effort 1 → **10** · est. 0.5 h · source: the old task list, moved here 27 Dec*
+
+- **Evidence:** `app/components/views/overview-components/` holds 17 files. The home page stopped using it in `c48b31d`; on 27 Dec no file outside the folder imports it.
+- **Fix:** delete the folder. **Only when the owner says so.** Run the `dead-code-verification` skill first.
+- **The other half of the old task**, dropping the git stash "home overview rework", can't be checked: a stash lives only on the computer that made it, and that one is no longer available.
+- **Status 2026-12-27: open**, since 6 Nov.
+
+### 119. Page loaders repeat their cursor and filter code
+
+*Code debt · Impact 1 · Risk 1 · Effort 2 → **8** · est. 0.5 day · source: the old task list, moved here 27 Dec*
+
+- **Evidence:** found by the loader audit of 13 Sep, read again 27 Dec. Nothing here has to run before parallel loaders, so a plain function is enough and no middleware is needed.
+  - **The cursor is read four ways:** `favorites.tsx` and `pinned.tsx` use `getQueryParam(…) ?? undefined`, `shares.tsx` reads `searchParams` with `?? undefined`, `collection.tsx` takes it from the parsed parameters, and `file.tsx` uses `|| ''`, which turns a missing cursor into an empty string.
+  - **`parseSearchParams` with `buildItemFilters` is repeated in five loaders** (`all`, `collection`, `folder`, `search`, `trash`; `collections` and `gallery` parse on their own). Each sets different parameters first (`currentUserId` with `parentId`, `owner`, `status=trashed`), which is why one shared middleware can't own it.
+- **Fix:** one cursor helper, and `parseItemFilters(request, seed)`.
+- **Done from the same audit:** `toLibraryStats` (`app/utils/library-stats.ts`, 6 Nov, 5 tests) replaced 12 identical lines in `all.tsx` and `trash.tsx`; the bare `Error` that made a bad parameter a 500 was fixed by `65fe46b` (item 28).
+- **Status 2026-12-27: open, low priority.** Moved to Someday on 9 Oct after 26 days without a start.
 
 ## Changes since the audit
 
