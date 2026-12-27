@@ -1982,7 +1982,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 
 - **Evidence:** the owner asked for a real block after a session once migrated on its own and broke the whole database. Three locks went in on 27 Dec ([database-safety.md](database-safety.md)). Tried against a throwaway Postgres with both guards on, a script that put `DROP TABLE` together from pieces still dropped the table. Where hooks don't run (threads of a Claude project), a plain `psql` isn't stopped either.
 - **Fix:** the four proposals in [database-safety.md](database-safety.md#proposals-that-need-the-owner). The first closes the gap: a login for the app that can't drop, empty or alter a table. On the throwaway server Postgres itself then refused every one of those.
-- **Status 2026-12-27: open, waits on the owner.** Each proposal changes the env, a database or a setting. The app and its tests haven't run on such a login yet.
+- **Status 2026-12-27: open, waits on the owner.** Each proposal changes the env, a database or a setting. The login is ready and CI runs every test on it ([the app's own login](database-safety.md#the-apps-own-login)); no real database uses it yet.
 
 ### 121. A server that just started can lose its first database connection
 

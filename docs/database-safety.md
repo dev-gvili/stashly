@@ -94,27 +94,11 @@ reaches the user, also in auto mode.
 
 ## Proposals that need the owner
 
-Nothing here is done. Each one changes the env, a database or a setting.
+None of these is switched on. Each one changes the env, a database or a setting.
 
 1. **A login that can't drop anything.** This is the only layer that also stops the
-   first two gaps. The app gets a login that reads and writes rows; the login that
-   owns the tables is used for approved migrations only and isn't kept in `.env`.
-   Tried on the throwaway server: `migrate reset`, `db push`, `migrate deploy`,
-   `db execute`, `TRUNCATE`, `DROP` and `ALTER` were all refused by Postgres, and
-   inserting still worked. `DELETE` still works, because the app needs it. The app
-   and its tests haven't run on such a login yet.
-
-   ```sql
-   CREATE ROLE stashly_app LOGIN PASSWORD '…' NOSUPERUSER NOCREATEDB NOCREATEROLE;
-   GRANT USAGE ON SCHEMA public TO stashly_app;
-   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO stashly_app;
-   REVOKE INSERT, UPDATE, DELETE ON "_prisma_migrations" FROM stashly_app;
-   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO stashly_app;
-   -- As the login that runs the migrations, so new tables are covered too:
-   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO stashly_app;
-   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO stashly_app;
-   ```
-
+   first two gaps. It is ready, and no real database uses it yet: see
+   [the app's own login](#the-apps-own-login).
 2. **A daily copy of the dev database.** The copy in lock 2 is made only before an
    approved command, so it doesn't help against the gaps above.
 3. **Longer copies of the live database.** By Fly's documentation it copies every
@@ -127,3 +111,44 @@ Nothing here is done. Each one changes the env, a database or a setting.
 own service and no managed one on Fly. The preview runs on `stashly-postgres`, a Fly
 app the connected tools can't look into, so whether its daily copies are on wasn't
 checked. Nor was the dev database: it is on a computer that wasn't reachable.
+
+## The app's own login
+
+`stashly_app` reads and writes rows, and owns nothing. Postgres itself then refuses
+it every `DROP`, `TRUNCATE`, `ALTER` and migration, however the command is hidden.
+
+- [`prisma/app-login.sql`](../prisma/app-login.sql) makes it. It can be run again,
+  and it covers the tables a later migration makes.
+- [`prisma/app-login-check.sql`](../prisma/app-login-check.sql), run as that login,
+  tries ten ways to destroy or change something and fails when one is allowed, or
+  when a table can't be used.
+- **CI runs on it:** the migrations use the owning login, then every unit test, the
+  E2E tests and the production image use `stashly_app`. Code that needs more turns
+  red there.
+
+**What it doesn't stop:** `DELETE` and `UPDATE` of rows, because the app needs them.
+Copies are the answer to that. A `TRUNCATE` or `DROP` by someone who has the owning
+login isn't stopped either, so the switch is worth only as much as that login is
+kept away from the sessions.
+
+### What a switch changes
+
+| Where | Before | After |
+|---|---|---|
+| The database | One login that owns every table | `stashly_app` added; tables and data stay as they are |
+| `.env`, dev | `DATABASE_URL` with the owning login | `DATABASE_URL` with `stashly_app`. `DIRECT_DATABASE_URL` stays unset, or gets the same login |
+| The owning login, dev | In `.env` | Outside the repository, given to one approved command: `DIRECT_DATABASE_URL=… pnpm prisma migrate deploy` |
+| Fly, any app | `DATABASE_URL` with the owning login | `DATABASE_URL` with `stashly_app`. `DIRECT_DATABASE_URL` keeps the owning login, because the release step migrates with it |
+| PgBouncer | `DB_USER` and `DB_PASSWORD` of the owning login | Those of `stashly_app` |
+
+No new variable is needed. On Fly the running app can still read
+`DIRECT_DATABASE_URL`, so there the login protects against mistakes in queries and
+not against someone inside the server. `migrate dev` also needs a login that may
+create databases, so it is a command for the owning login too.
+
+### How to undo it
+
+Put the old `DATABASE_URL` back and restart the server. The login does nothing by
+itself; to remove it, as a superuser in that database:
+`DROP OWNED BY stashly_app; DROP ROLE stashly_app;`. It owns no table, so this takes
+away rights and no data.
