@@ -1,6 +1,7 @@
 import React from 'react'
-import { useSearchParams, useSubmit } from 'react-router'
+import { useFetcher, useSearchParams } from 'react-router'
 import type { ItemType } from '@/prisma/browser'
+import { useRefusal } from '@/hooks/useRefusal'
 import { getQueryParamArray, hasQueryParamValue } from '@/utils/query-params'
 
 /**
@@ -12,7 +13,9 @@ export const DRAG_ITEM_KEY = 'application/stashly-item-id'
  * Drag-and-drop handler for stash items. Files are draggable; folders are drop targets.
  * When a dragged item belongs to the current `selectedItems` URL selection, the entire
  * selection is moved to the target folder. Otherwise only the single item is moved.
- * Submits `intent: 'move_items'` to `/api/items` on drop.
+ * Submits `intent: 'move_items'` to `/api/items` on drop, through a fetcher: a
+ * refused navigation left the page for an empty one. `refusal` is the folder's
+ * to show.
  *
  * @param params.id - The item's ID.
  * @param params.type - Item type — only `'folder'` accepts drops.
@@ -36,7 +39,8 @@ export const DRAG_ITEM_KEY = 'application/stashly-item-id'
  * <div draggable onDragStart={handleDragStart} /> // no drop handlers needed
  */
 export function useItemDragDrop({ id, type }: { id: string; type: ItemType }) {
-  const submit = useSubmit()
+  const fetcher = useFetcher()
+  const refusal = useRefusal(fetcher.data)
   const [searchParams] = useSearchParams()
   const [isDragOver, setIsDragOver] = React.useState(false)
   const isFolder = type === 'folder'
@@ -73,17 +77,18 @@ export function useItemDragDrop({ id, type }: { id: string; type: ItemType }) {
       : [draggedItemId]
     const validItems = itemsToMove.filter((itemId) => itemId !== id)
     if (validItems.length === 0) return
-    submit(
+    fetcher.submit(
       {
         intent: 'move_items',
         selectedItems: validItems.join(','),
         targetFolderId: id,
       },
-      { method: 'POST', action: '/api/items', replace: true }
+      { method: 'POST', action: '/api/items' }
     )
   }
 
   return {
+    refusal,
     isDragOver,
     isFolder,
     handleDragStart: onDragStart,

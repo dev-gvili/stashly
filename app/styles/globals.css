@@ -613,6 +613,31 @@
 }
 
 /*
+ * A finger needs 44px. On a touch screen these grow the area that takes the
+ * press, not the drawing, by an invisible box over the control. The control must
+ * be positioned (`relative`), and nothing around it may clip.
+ * `touch-target` grows it up and down only, so neighbours in a tight row keep
+ * their own presses. Add `touch-target-wide` to one that stands alone.
+ */
+@utility touch-target {
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, var(--touch-width, 0px));
+      height: max(100%, 2.75rem);
+      translate: -50% -50%;
+    }
+  }
+}
+
+@utility touch-target-wide {
+  --touch-width: 2.75rem;
+}
+
+/*
  * Images gallery layouts. The browser lays the tiles out, so a width change
  * (the sidebar animating) costs no JavaScript. Set on the gallery body:
  * --gallery-gap (px) and --gallery-col (px, the size slider's column width).
@@ -1270,7 +1295,9 @@
   font-variant-ligatures: normal;
   font-size: 0.9em;
   background: var(--muted);
-  color: var(--md-ink-hue);
+  /* A step towards the text colour: on `--muted` the plain hue is 4.0:1 in
+     light, and small text needs 4.5:1. */
+  color: color-mix(in oklab, var(--md-ink-hue) 85%, var(--foreground));
   padding: 0.15em 0.4em;
   border-radius: var(--radius-xs);
 }

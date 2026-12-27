@@ -76,7 +76,7 @@ async function open(
   // panel): never shoot before React has attached to the page's own content.
   // Any element of it: an empty page has no button to look for.
   await page.waitForFunction(
-    () => [...document.querySelectorAll('main main *')].some((el) => Object.keys(el).some((k) => k.startsWith('__react'))),
+    () => [...document.querySelectorAll('main *')].some((el) => Object.keys(el).some((k) => k.startsWith('__react'))),
     undefined,
     { timeout: 20_000 }
   )
@@ -130,7 +130,7 @@ const hide = (locator: ReturnType<Page['locator']>) => locator.evaluate((el: HTM
 const greeting = (page: Page) => page.getByText(/^Good (morning|afternoon|evening) ·/)
 
 const heading = (text: string) => async (page: Page) => {
-  await expect(page.locator('main main').getByText(text).first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.locator('main').getByText(text).first()).toBeVisible({ timeout: 20_000 })
 }
 
 const TARGETS: Target[] = [

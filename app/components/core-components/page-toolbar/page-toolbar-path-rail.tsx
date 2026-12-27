@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import type { JSX, Ref } from 'react'
 import { Button } from '@/ui/button'
 import { Badge } from '@/ui/badge'
 import { Tooltip } from '@/ui/tooltip'
@@ -88,6 +88,8 @@ interface SelectionActionsProps extends BulkActions {
   shareDisabledReason?: string | null
   /** Set when Download can't run now (in progress, or folders selected). */
   downloadDisabledReason?: string | null
+  /** The group itself, for a message beside it. */
+  actionsRef?: Ref<HTMLDivElement>
 }
 
 /**
@@ -109,10 +111,12 @@ export function PathRailSelectionActions({
   onClear,
   shareDisabledReason,
   downloadDisabledReason,
+  actionsRef,
   ...actions
 }: SelectionActionsProps) {
   return (
     <div
+      ref={actionsRef}
       className={cn(
         'flex shrink-0 items-center gap-1 rounded-md bg-card pl-2',
         className
@@ -166,7 +170,7 @@ interface Props
   extends BulkActions,
     Pick<
       SelectionActionsProps,
-      'onAddToCollection' | 'onClear' | 'shareDisabledReason' | 'downloadDisabledReason'
+      'onAddToCollection' | 'onClear' | 'shareDisabledReason' | 'downloadDisabledReason' | 'actionsRef'
     > {
   itemCount: number
   context?: ToolbarContext
@@ -235,6 +239,8 @@ export function PageToolbarPathRail({
 
       <SelectAllCheckbox className="shrink-0" />
 
+      {/* The path is the title for the eye; a screen reader jumps by headings. */}
+      {crumbs && <h1 className="sr-only">{crumbs.at(-1)?.name}</h1>}
       {/* w-0: a nowrap path and badges still count their full length toward the
           page's minimum width (min-w-0 only lets them shrink in the row), so
           inside Radix ScrollArea's `display: table` the rail held the folder

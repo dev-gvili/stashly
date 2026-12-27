@@ -125,7 +125,7 @@ export function ErrorBoundary({
                 {stack.split('\n').map((line, index) => {
                   return (
                     <span key={index} className="w-full">
-                      <span className="font-stashly text-muted-foreground/40 ">
+                      <span className="font-stashly text-muted-foreground ">
                         {index}.{' '}
                       </span>
                       {line.trim()}
