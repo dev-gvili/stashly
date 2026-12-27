@@ -74,6 +74,7 @@ export const ACTION_INTENTS: ReadonlySet<string> = new Set([
   'revoke_all_links',
   'grant_permission',
   'revoke_permission',
+  'leave_item',
   'expire_permission',
   'add_member',
   'remove_member',

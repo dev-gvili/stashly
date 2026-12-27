@@ -2,62 +2,49 @@ import { describe, it, expect } from 'vitest'
 import { trimBreadcrumbs } from '../breadcrumbs'
 
 const OWNER = 'usr_owner'
-const RECIPIENT = 'usr_recipient'
+const GUEST = 'usr_guest'
 
-/** Root -> Photos -> Summer 2024, all owned by OWNER. */
-const chain = [
-  {
-    id: 'root',
-    name: 'Home',
-    parentId: null,
+/** Home -> Photos -> Summer 2024, all owned by OWNER; `open` says which the viewer can open. */
+const chain = (open: boolean[], workspaceId: string | null = null) =>
+  ['Home', 'Photos', 'Summer 2024'].map((name, i) => ({
+    id: name,
+    name,
+    parentId: ['Home', 'Photos'][i - 1] ?? null,
     type: 'folder' as const,
     ownerId: OWNER,
-  },
-  {
-    id: 'fld_photos',
-    name: 'Photos',
-    parentId: 'root',
-    type: 'folder' as const,
-    ownerId: OWNER,
-  },
-  {
-    id: 'fld_summer',
-    name: 'Summer 2024',
-    parentId: 'fld_photos',
-    type: 'folder' as const,
-    ownerId: OWNER,
-  },
-]
+    workspaceId,
+    open: open[i],
+  }))
+const names = (crumbs: { name: string }[]) => crumbs.map((c) => c.name)
 
 describe('trimBreadcrumbs', () => {
-  it('gives the owner the full chain', () => {
-    const out = trimBreadcrumbs(chain, OWNER)
-    expect(out.map((c) => c.name)).toEqual(['Home', 'Photos', 'Summer 2024'])
+  it('gives someone who can open all of it the full chain', () => {
+    expect(names(trimBreadcrumbs(chain([true, true, true]), OWNER))).toEqual(['Home', 'Photos', 'Summer 2024'])
   })
 
-  it('gives a non-owner only the target crumb', () => {
-    // Folder names leak information: a recipient of "Summer 2024" should not
-    // learn that it sits under "Photos" under this user's "Home".
-    const out = trimBreadcrumbs(chain, RECIPIENT)
-    expect(out.map((c) => c.name)).toEqual(['Summer 2024'])
+  it('starts at the folder that was shared', () => {
+    // Folder names leak information: a guest of "Photos" should not learn that
+    // it sits under this person's "Home".
+    expect(names(trimBreadcrumbs(chain([false, true, true]), GUEST))).toEqual(['Photos', 'Summer 2024'])
   })
 
-  it('decides on the target item, not the root', () => {
-    // A folder shared into someone else's tree: the ancestors belong to the
-    // owner, the target belongs to the viewer. The viewer owns what they were
-    // asked about, so they get the chain.
-    const mixed = [
-      { ...chain[0], ownerId: OWNER },
-      { ...chain[1], ownerId: OWNER },
-      { ...chain[2], ownerId: RECIPIENT },
-    ]
-    expect(trimBreadcrumbs(mixed, RECIPIENT)).toHaveLength(3)
+  it('gives only the target when nothing above it opens, even if the target itself is theirs', () => {
+    expect(names(trimBreadcrumbs(chain([false, false, true]), GUEST))).toEqual(['Summer 2024'])
+    expect(names(trimBreadcrumbs(chain([false, false, false]), GUEST))).toEqual(['Summer 2024'])
   })
 
-  it('strips ownerId so it never reaches a loader payload', () => {
-    const out = trimBreadcrumbs(chain, OWNER)
-    for (const crumb of out) {
-      expect(crumb).not.toHaveProperty('ownerId')
+  it('stops at the first closed folder, whatever is open above it', () => {
+    expect(names(trimBreadcrumbs(chain([true, false, true]), GUEST))).toEqual(['Summer 2024'])
+  })
+
+  it('keeps a workspace item’s rule: all of it for its owner, the item alone for others', () => {
+    expect(trimBreadcrumbs(chain([true, true, true], 'ws_1'), OWNER)).toHaveLength(3)
+    expect(names(trimBreadcrumbs(chain([true, true, true], 'ws_1'), GUEST))).toEqual(['Summer 2024'])
+  })
+
+  it('strips what decided it, so it never reaches a loader payload', () => {
+    for (const crumb of trimBreadcrumbs(chain([true, true, true]), OWNER)) {
+      expect(Object.keys(crumb).sort()).toEqual(['id', 'name', 'parentId', 'type'])
     }
   })
 

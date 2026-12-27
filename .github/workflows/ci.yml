@@ -76,6 +76,11 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # Reads only: fails when TASKS.md and the debt registers list different
+      # open items, or a line's link leads nowhere.
+      - name: Tasks match the debt registers
+        run: node .claude/scripts/check-tasks.mjs
+
       - name: Apply migrations to the CI database
         run: pnpm prisma migrate deploy
 
@@ -85,6 +90,33 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  # Reads only. Red when a pull request brings a migration that deletes data or
+  # edits an old one: the owner has to look before it is merged. It also sees the
+  # work of sessions whose hooks don't run (docs/database-safety.md). On main it
+  # only leaves a note, because the merge was the owner's answer.
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Migrations that need the owner
+        continue-on-error: ${{ github.event_name == 'push' }}
+        env:
+          # A pull request is checked merged with main, so its first parent is main.
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          if [ "$BASE" != "HEAD^1" ]; then git fetch -q --depth=1 origin "$BASE"; fi
+          node .claude/scripts/check-migrations.mjs "$BASE"
 
   # The Playwright specs in tests/e2e, against the dev server and a real
   # Postgres, the way they run locally (tech-debt item 20). Uploads and

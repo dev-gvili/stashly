@@ -1,7 +1,6 @@
 ---
 name: preflight
 description: Use before shipping to run the pre-push checks in order and report — "/preflight", "am I ready to push", "check before ship". Reports only; /stashly-ship does the commit and push. Stashly repo.
-disable-model-invocation: true
 ---
 
 # Preflight

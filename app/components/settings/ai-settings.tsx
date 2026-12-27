@@ -58,13 +58,13 @@ const ROWS = [
     key: 'shareScan',
     visual: <AiShareScanVector className={VECTOR} />,
     label: 'Scan before sharing',
-    description: 'Flags names, ID numbers and keys in new uploads. Downloads a 181 MB model',
+    description: 'Flags names, ID numbers and keys in new uploads. Downloads a 173 MB model',
   },
   {
     key: 'soundSearch',
     visual: <AiSoundSearchVector className={VECTOR} />,
     label: 'Sound search',
-    description: 'Find audio and video by how they sound, like rain or a dog barking, right from search. Downloads 160–190 MB, and 365 MB more to search in Hebrew',
+    description: 'Find audio and video by how they sound, like rain or a dog barking, right from search. Downloads 155–180 MB, and 350 MB more to search in Hebrew',
   },
 ] as const
 

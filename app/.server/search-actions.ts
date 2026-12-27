@@ -23,9 +23,10 @@ import {
 } from './item-actions'
 import { StashlyError, StashlyErrorCode } from '@/utils/api.errors'
 import {
+  accessibleItemIds,
   assertItemAccess,
   assertItemsAccess,
-  itemAccessWhere,
+  inOwnDriveSql,
 } from './permission-actions'
 import type {
   MediaMetadataInput,
@@ -766,7 +767,7 @@ export async function findReindexCandidates(
       ) AS "chunksBehind"
     FROM "Item" i
     LEFT JOIN "Search" s ON s."itemId" = i."id"
-    WHERE i."ownerId" = ${ownerId}
+    WHERE ${inOwnDriveSql(ownerId)}
       AND i."status" = 'normal'
       AND i."type" = 'file'
       AND lower(i."name") LIKE ANY (${TEXT_NAME_PATTERNS}::text[])
@@ -842,7 +843,7 @@ export async function reindexTextItem(
   itemId: string,
 ): Promise<ReindexResult | null> {
   const item = await prisma.item.findFirst({
-    where: { id: itemId, ownerId, status: 'normal', type: 'file' },
+    where: { id: itemId, drive: { ownerId }, status: 'normal', type: 'file' },
     select: {
       id: true,
       name: true,
@@ -1255,7 +1256,7 @@ export async function findUnembeddedChunks(
     FROM "SearchChunk" c
     JOIN "Item" i ON i."id" = c."itemId"
     WHERE c."vector" IS NULL
-      AND i."ownerId" = ${ownerId}
+      AND ${inOwnDriveSql(ownerId)}
       AND i.status = 'normal'
     ORDER BY c."createdAt" DESC
     LIMIT ${limit}
@@ -1491,7 +1492,7 @@ async function rankByKeyword(
       ) AS score
     FROM "Item" i
     LEFT JOIN "Search" s ON s."itemId" = i."id"
-    WHERE i."ownerId" = ${ownerId}
+    WHERE ${inOwnDriveSql(ownerId)}
       AND i."status" = 'normal'
       ${scopeFilter(scope)}
       AND (
@@ -1560,7 +1561,7 @@ async function rankByVector(
       FROM "SearchChunk" c
       JOIN "Item" i ON i."id" = c."itemId"
       WHERE c."vector" IS NOT NULL
-        AND i."ownerId" = ${ownerId}
+        AND ${inOwnDriveSql(ownerId)}
         AND i."status" = 'normal'
         -- A scope makes this an exact scan of the scope's chunks rather than
         -- an HNSW walk of the drive: the scope is small next to the drive, and
@@ -1744,7 +1745,7 @@ async function fetchMatchDetails(
         ) AS "offset"
       FROM "Item" i
       LEFT JOIN "Search" s ON s."itemId" = i."id"
-      WHERE i."ownerId" = ${ownerId}
+      WHERE ${inOwnDriveSql(ownerId)}
         AND i."id" = ANY(${ids}::text[])
     )
     SELECT h."id", h."nameHit", h."hitCount",
@@ -2276,7 +2277,7 @@ export async function getSearchIndexStats(ownerId: string): Promise<{
       COUNT(DISTINCT c."itemId") FILTER (WHERE c."vector" IS NOT NULL) AS "items"
     FROM "SearchChunk" c
     JOIN "Item" i ON i."id" = c."itemId"
-    WHERE i."ownerId" = ${ownerId}
+    WHERE ${inOwnDriveSql(ownerId)}
       AND i."status" = 'normal'
   `
 
@@ -2301,10 +2302,7 @@ export async function getIndexedItemIds(
 ): Promise<string[]> {
   if (itemIds.length === 0) return []
   const rows = await prisma.search.findMany({
-    where: {
-      itemId: { in: itemIds },
-      item: itemAccessWhere(userId, 'read'),
-    },
+    where: { itemId: { in: await accessibleItemIds(userId, itemIds, 'read') } },
     select: { itemId: true },
   })
   return rows.map((row) => row.itemId)
@@ -2317,7 +2315,7 @@ export async function getIndexedItemIds(
  * and not offered.
  */
 export async function getSearchableCoverage(ownerId: string, queueLimit = 3) {
-  const base = { ownerId, type: 'file' as const, status: 'normal' as const }
+  const base = { drive: { ownerId }, type: 'file' as const, status: 'normal' as const }
   const [totalFiles, searchableFiles, queueRows] = await Promise.all([
     prisma.item.count({ where: base }),
     prisma.item.count({ where: { ...base, search: { isNot: null } } }),
@@ -2373,7 +2371,7 @@ export async function findMetadataBackfillRows(
 ) {
   return prisma.item.findMany({
     where: {
-      ownerId,
+      drive: { ownerId },
       status: 'normal',
       type: 'file',
       size: { gt: 0 },

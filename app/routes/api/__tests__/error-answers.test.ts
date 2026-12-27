@@ -119,7 +119,10 @@ describe('locks, pins, comments and versions', () => {
 
   it('refuses to lock an item that is gone', async () => {
     const { action } = await import('../locks')
-    expect(await answer(action, form('/api/locks', { intent: 'lock', itemId: 'item_gone' }))).toEqual(refused('write'))
+    expect(await answer(action, form('/api/locks', { intent: 'lock', itemId: 'item_gone' }))).toEqual({
+      status: 403,
+      error: 'Only the owner can lock this',
+    })
   })
 
   it('answers 404 for a pin that is gone', async () => {

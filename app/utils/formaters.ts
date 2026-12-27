@@ -27,72 +27,34 @@ export function currency(locale = 'he-IL', currency = 'ILS', amount: number) {
   }).format(amount)
 }
 
-type UnitType =
-  | 'bit'
-  | 'byte'
-  | 'celsius'
-  | 'centimeter'
-  | 'day'
-  | 'degree'
-  | 'fahrenheit'
-  | 'fluid-ounce'
-  | 'foot'
-  | 'gallon'
-  | 'gigabit'
-  | 'gigabyte'
-  | 'gram'
-  | 'hectare'
-  | 'hour'
-  | 'inch'
-  | 'kilobit'
-  | 'kilobyte'
-  | 'kilogram'
-  | 'kilometer'
-  | 'liter'
-  | 'megabit'
-  | 'megabyte'
-  | 'meter'
-  | 'mile'
-  | 'mile-scandinavian'
-  | 'milliliter'
-  | 'millimeter'
-  | 'millisecond'
-  | 'minute'
-  | 'month'
-  | 'ounce'
-  | 'percent'
-  | 'petabyte'
-  | 'pound'
-  | 'second'
-  | 'stone'
-  | 'terabit'
-  | 'terabyte'
-  | 'week'
-  | 'yard'
-  | 'year'
-
-type StyleTypes = Intl.NumberFormatOptions['style']
+const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
 
 /**
- * format file size with a fix to display the correct letters when the file size is in GigaBytes and adding a space between the numbers and the letters
+ * Every size the app shows, in the units plans are named and seeded in:
+ * 1 KB = 1024 bytes, so a 15 GB plan reads "15 GB". One decimal below 10, none
+ * above it. Don't divide bytes by hand anywhere else: two ways of writing the
+ * same number is how one page came to say both 15 GB and 16 GB.
+ *
+ * @example
+ * formatSize('byte', 'unit', 15 * 1024 ** 3) // '15 GB'
+ * formatSize('byte', 'unit', 2_516_582) // '2.4 MB'
  */
 export function formatSize(
-  unit: UnitType = 'byte',
-  style: StyleTypes = 'unit',
+  _unit: 'byte' = 'byte',
+  _style: 'unit' = 'unit',
   amount: number | bigint = 0
 ) {
-  let formated = new Intl.NumberFormat('en', {
-    notation: 'compact',
-    style,
-    unit,
-    unitDisplay: 'narrow',
-  }).format(amount)
-  if (formated.endsWith('BB')) {
-    formated = formated.replace('BB', 'GB')
+  let value = Number(amount)
+  let unit = 0
+  // Rounded first: 1023.7 KB would print as "1024 KB".
+  while (Math.round(Math.abs(value)) >= 1024 && unit < SIZE_UNITS.length - 1) {
+    value /= 1024
+    unit++
   }
-  let regex = new RegExp(/([A-Z]{0,2}$)/)
-  formated = formated.replace(regex, ' $1')
-  return formated
+  const number = new Intl.NumberFormat('en', {
+    maximumFractionDigits: Math.abs(value) < 10 ? 1 : 0,
+  }).format(value)
+  return `${number} ${SIZE_UNITS[unit]}`
 }
 
 /**
@@ -305,8 +267,7 @@ export function itemMeta(item: Pick<StashItem, 'type' | 'size' | 'folder'>) {
  * can set them at different type sizes.
  *
  * @param size Raw byte count — `StashItem.size` is a `bigint`.
- * @returns `[value, unit]`, e.g. `['4.2', 'MB']`. The unit is `''` when
- *   `formatSize` returns no suffix.
+ * @returns `[value, unit]`, e.g. `['4.2', 'MB']`.
  *
  * @example
  * const [value, unit] = splitSize(item.size)
@@ -315,21 +276,6 @@ export function itemMeta(item: Pick<StashItem, 'type' | 'size' | 'folder'>) {
 export function splitSize(size: bigint | number): [string, string] {
   const [value, ...unitParts] = formatSize('byte', 'unit', size).split(' ')
   return [value, unitParts.join(' ')]
-}
-
-/**
- * Coarse `bigint` byte count → `18.4 MB`, for the workspace storage tiles.
- *
- * Kept separate from `formatSize`: this one is hand-rolled and rounds KB to a
- * whole number, so collapsing the two would visibly change what those tiles
- * render.
- */
-export function formatStorageBytes(bytes: bigint): string {
-  const n = Number(bytes)
-  if (n === 0) return '0 B'
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
-  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`
-  return `${(n / (1024 * 1024 * 1024)).toFixed(1)} GB`
 }
 
 /** Used/total as a 0–100 percentage, in integer arithmetic to stay bigint-safe. */
@@ -368,23 +314,6 @@ export function expiryLabel(link: SharedLink, state: LinkState) {
   return `expires ${toRelativeTime(link.expiresAt) ?? ''}`.trim()
 }
 
-const PLAN_SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
-
-/**
- * A plan's storage limit in binary units, the way plans are named and seeded
- * (15 GB = 15 × 1024³ bytes). `formatSize` is decimal and showed it as "16 GB".
- */
-function formatPlanSize(bytes: number): string {
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < PLAN_SIZE_UNITS.length - 1) {
-    value /= 1024
-    unit++
-  }
-  const amount = new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)
-  return `${amount} ${PLAN_SIZE_UNITS[unit]}`
-}
-
 /**
  * Settings → Plan & billing's plan line: "50 GB · free forever", or the price
  * and its billing interval, "500 GB · $80 / year". The interval is left out
@@ -399,7 +328,7 @@ export function formatPlanLine({
   price: { amountCents: number; currency: string } | null
   interval: { unit: string; count: number } | null
 }): string {
-  const size = formatPlanSize(storageLimit)
+  const size = formatSize('byte', 'unit', storageLimit)
   if (!price) return `${size} · free forever`
   const amount = new Intl.NumberFormat('en', {
     style: 'currency',

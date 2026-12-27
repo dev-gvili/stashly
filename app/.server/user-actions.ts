@@ -126,13 +126,25 @@ export async function searchUsersByQuery({
 /**
  * Permanently deletes a user record.
  * This is a destructive operation and cannot be undone.
+ *
+ * What they uploaded into someone else's drive is handed to that drive's owner
+ * first: it is theirs already, and deleting a user deletes the items they
+ * uploaded (`Item.owner` cascades), which would take work out of other
+ * people's folders.
  */
 export async function deleteUser(userId: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } })
   if (!user) {
     throw toRouteError(StashlyErrorCode.USER_NOT_FOUND, `User not found: ${userId}`)
   }
-  const deleted = await prisma.user.delete({ where: { id: userId } })
+  const deleted = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`
+      UPDATE "Item" i SET "ownerId" = d."ownerId" FROM "Drive" d
+      WHERE d."id" = i."driveId" AND i."ownerId" = ${userId} AND d."ownerId" <> ${userId}
+        AND i."workspaceId" IS NULL
+    `
+    return tx.user.delete({ where: { id: userId } })
+  })
   track(
     'account_deleted',
     {

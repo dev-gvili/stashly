@@ -387,19 +387,13 @@ function ItemDates({ item }: { item: StashItemPanel }) {
   )
 }
 
+const ROLE_LABEL: Record<string, string> = { owner: 'Owner', write: 'Can edit', read: 'Can view' }
+
 function Sharing({ item }: { item: StashItemPanel }) {
-  const allUsers = item.permissions.flatMap((p) =>
-    p.users.map((u) => ({ ...u, role: p.roles }))
-  )
-  if (!allUsers.length) {
-    return (
-      <p className="text-xs text-muted-foreground">Only you have access.</p>
-    )
-  }
   return (
     <div className="space-y-2">
-      {allUsers.map((u) => (
-        <UserAvatar key={u.id} name={u.name} image={u.image} role={u.role} />
+      {item.people.map((u) => (
+        <UserAvatar key={u.id} name={u.name} image={u.image} role={ROLE_LABEL[u.role] ?? u.role} />
       ))}
     </div>
   )
@@ -498,9 +492,9 @@ export function ItemPanel({
   const generatedText = generated?.itemId === item.id ? generated.text : null
   const description = item.description || generatedText
   const displayTitle =
+    // A song's title is its name. A PDF's or a Markdown file's is only what is
+    // written inside it ("about:blank"), and has a row of its own below.
     item.audio?.title ??
-    item.pdf?.title ??
-    item.markdown?.title ??
     item.name.replace(/\.[^.]+$/, '')
   return (
     <Sidebar
@@ -578,13 +572,17 @@ export function ItemPanel({
               {/* On-demand AI buttons: Caption and Depth map for an image (Caption
                   only while it has no description), Listen for a document,
                   Index sounds for audio and video. */}
-              <section>
-                <AiActions
-                  item={item}
-                  hasDescription={Boolean(description)}
-                  onGenerated={(text) => setGenerated({ itemId: item.id, text })}
-                />
-              </section>
+              {/* Each saves what it makes to the file, so not for someone who
+                  can only view it. */}
+              {item.role !== 'read' && (
+                <section>
+                  <AiActions
+                    item={item}
+                    hasDescription={Boolean(description)}
+                    onGenerated={(text) => setGenerated({ itemId: item.id, text })}
+                  />
+                </section>
+              )}
 
               {/* Details */}
               <section className="py-4">
@@ -634,7 +632,7 @@ export function ItemPanel({
               </section>
 
               {/* Sharing */}
-              {item.permissions.length > 0 && (
+              {item.people.length > 1 && (
                 <section className="py-4">
                   <SectionHead label="Shares" />
                   <Sharing item={item} />

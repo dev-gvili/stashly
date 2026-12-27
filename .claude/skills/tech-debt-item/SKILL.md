@@ -1,7 +1,6 @@
 ---
 name: tech-debt-item
 description: Use to add, update, resolve or decline one item in docs/tech-debt.md without reading the whole 1,668-line doc — "/tech-debt-item <n>", "strike item 81", "register a new tech-debt item", "mark #68 resolved". Stashly repo.
-disable-model-invocation: true
 ---
 
 # Tech-debt item
@@ -29,5 +28,7 @@ Use a neighbouring item of the same status as the template: read item 80 for a r
 Then update the **Now** line's date if it's older than today, and note the count of open items only if it's already stated there.
 
 ## After
+
+An added, resolved or declined item also changes its line in `TASKS.md` (the `task-management` skill), in the same commit.
 
 The doc is the source. Commit it (`/stashly-ship`), then run the `tech-debt-publisher` subagent. Don't read or edit the published page.

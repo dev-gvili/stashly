@@ -31,6 +31,7 @@ import { useCollectionOptions, type CollectionOption } from '@/hooks/useCollecti
 import { useFavorite } from '@/hooks/useFavorite'
 import { usePinItem } from '@/hooks/usePinItem'
 import type { StashItemPanel, StashPin } from '@/types/stash.types'
+import { itemAccess, type ItemRole } from '@/utils/item-access'
 import { LOST_REPLY_MESSAGE } from '@/utils/lost-reply'
 import { cn } from '@/utils/styles'
 import React from 'react'
@@ -60,7 +61,7 @@ type FileToolbarItem = Pick<StashItemPanel, 'id' | 'name' | 'favorites' | 'owner
  */
 export function FileHeaderTools() {
   const data = useRouteLoaderData('stash-file') as
-    | { item?: FileToolbarItem; src?: string; kind?: string | null }
+    | { item?: FileToolbarItem; role?: ItemRole; src?: string; kind?: string | null }
     | undefined
   if (!data?.item || !data.src) return null
   // Keyed by item: moving to the next file (sibling navigation) starts fresh
@@ -69,6 +70,7 @@ export function FileHeaderTools() {
     <FileActions
       key={data.item.id}
       item={data.item}
+      role={data.role}
       url={data.src}
       isVideo={data.kind === 'video'}
     />
@@ -137,8 +139,9 @@ function useTrashFile(item: FileToolbarItem) {
 
   const leave = () => {
     setLeaving(true)
-    // Someone else's folder may not be readable; a shared file came from Shares.
-    const parentId = item.owner.id === me ? (item.parentId ?? folderId) : null
+    // `parent` is null for a file shared by itself: its folder doesn't open for
+    // them, and they came from Shares.
+    const parentId = item.parent ? (item.parentId ?? folderId) : null
     navigate(
       parentId
         ? href('/:me/stash/folders/:folderId', { me, folderId: parentId })
@@ -213,19 +216,25 @@ function useAddToCollection(itemId: string) {
 
 function FileActions({
   item,
+  role,
   url,
   isVideo,
 }: {
   item: FileToolbarItem
+  role?: ItemRole
   url: string
   isVideo: boolean
 }) {
   const { trash, pending: trashing, error: trashError } = useTrashFile(item)
   const panel = useSidebar('item_panel')
-  const alreadyFavorited = item.favorites?.some((f) => f.favoritedBy.id === item.owner.id) ?? false
+  // A favorite and a pin are per user: `:me` is the signed-in user (meMiddleware checks it).
+  const { me = '' } = useParams()
+  const { canEdit, canMove, canTrash } = itemAccess(
+    { role, ownerId: item.owner.id, parent: item.parent },
+    me
+  )
+  const alreadyFavorited = item.favorites?.some((f) => f.favoritedBy.id === me) ?? false
   const { favorited, toggle } = useFavorite(item.id, alreadyFavorited)
-  // A pin is per user: `:me` is the signed-in user (meMiddleware checks it).
-  const { me } = useParams()
   const alreadyPinned = item.pins?.some((p) => p.pinnedById === me) ?? false
   const { pinned, toggle: togglePin, isPending: pinPending } = usePinItem(item.id, alreadyPinned)
   const [shareOpen, setShareOpen] = React.useState(false)
@@ -392,9 +401,11 @@ function FileActions({
                   <DetailsFillIcon className="size-5 text-current" /> Details
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem className={menuItem} onSelect={() => setShareOpen(true)}>
-                <ShareItemFillIcon className="size-5 text-current" /> Share
-              </DropdownMenuItem>
+              {canEdit && (
+                <DropdownMenuItem className={menuItem} onSelect={() => setShareOpen(true)}>
+                  <ShareItemFillIcon className="size-5 text-current" /> Share
+                </DropdownMenuItem>
+              )}
               {/* The two inline actions a phone hides, offered here instead. */}
               <DropdownMenuItem
                 className={cn(menuItem, 'md:hidden')}
@@ -415,38 +426,44 @@ function FileActions({
               >
                 <CollectionFillIcon className="size-5 text-current" /> Add to collection
               </DropdownMenuItem>
-              <RenameDialog
-                defaultName={item.name}
-                intent="rename_item"
-                extraData={{ itemId: item.id }}
-                action="/api/items"
-                title="Rename item"
-              >
+              {canEdit && (
+                <RenameDialog
+                  defaultName={item.name}
+                  intent="rename_item"
+                  extraData={{ itemId: item.id }}
+                  action="/api/items"
+                  title="Rename item"
+                >
+                  <DropdownMenuItem
+                    className={menuItem}
+                    onSelect={(e) => e.preventDefault()}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <RenameFillIcon className="text-current size-5!" /> Rename
+                  </DropdownMenuItem>
+                </RenameDialog>
+              )}
+              {canMove && (
                 <DropdownMenuItem
                   className={menuItem}
-                  onSelect={(e) => e.preventDefault()}
-                  onClick={(e) => e.stopPropagation()}
+                  onSelect={() => {
+                    setMoveError(null)
+                    setMoveOpen(true)
+                  }}
                 >
-                  <RenameFillIcon className="text-current size-5!" /> Rename
+                  <MoveFillIcon className="text-current size-5" /> Move
                 </DropdownMenuItem>
-              </RenameDialog>
-              <DropdownMenuItem
-                className={menuItem}
-                onSelect={() => {
-                  setMoveError(null)
-                  setMoveOpen(true)
-                }}
-              >
-                <MoveFillIcon className="text-current size-5" /> Move
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                variant="destructive"
-                className={menuItem}
-                disabled={trashing}
-                onSelect={trash}
-              >
-                <TrashFillIcon className="size-5 text-current" /> Trash
-              </DropdownMenuItem>
+              )}
+              {canTrash && (
+                <DropdownMenuItem
+                  variant="destructive"
+                  className={menuItem}
+                  disabled={trashing}
+                  onSelect={trash}
+                >
+                  <TrashFillIcon className="size-5 text-current" /> Trash
+                </DropdownMenuItem>
+              )}
             </>
           )}
         </DropdownMenuContent>

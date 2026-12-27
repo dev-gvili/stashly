@@ -8,6 +8,7 @@ import { searchFactory } from '@/utils/search'
 // See the note in permission-actions.ts: these .server modules form an import
 // cycle. Safe for the same reason — hoisted function declarations, called at
 // request time, never read at module scope.
+import { hasItemPermission, inOwnDriveSql } from './permission-actions'
 import { requireMembership, hasAtLeastRole } from './workspace-actions'
 
 // ---------------------------------------------------------------------------
@@ -243,7 +244,7 @@ export interface OverviewActivity {
  *
  * | context | who may see an item's activity |
  * | --- | --- |
- * | personal | the item owner only |
+ * | personal | the owner of the drive it sits in |
  * | workspace | the item owner, or a workspace admin (or workspace owner) |
  *
  * Users an item is merely *shared with* see nothing in either context — sharing
@@ -275,8 +276,8 @@ export async function activityScopeFor(
 }
 
 /**
- * The filter for an activity list a person asked for: one item's, when
- * `activityScopeFor` entitles them to it, or else everything on their own items.
+ * The filter for an activity list a person asked for: one item's, when it is
+ * theirs to see, or else everything in their drive, guests' files included.
  *
  * @throws `FORBIDDEN` (403) when the item is missing or its activity isn't theirs to see.
  *
@@ -285,12 +286,15 @@ export async function activityScopeFor(
  * const page = await searchActivities({ ...filter, take: 20, strategy: 'cursor' })
  */
 export async function activityFilterFor(userId: string, itemId?: string) {
-  if (!itemId) return { ownerId: { equals: userId } }
+  if (!itemId) return { driveOwnerId: { equals: userId } }
   const item = await prisma.item.findUnique({
     where: { id: itemId },
     select: { ownerId: true, workspaceId: true },
   })
-  const scope = item && (await activityScopeFor(userId, item.workspaceId ?? undefined))
+  if (item && !item.workspaceId && (await hasItemPermission(userId, itemId, 'owner'))) {
+    return { itemId: { equals: itemId } }
+  }
+  const scope = item?.workspaceId && (await activityScopeFor(userId, item.workspaceId))
   if (!item || !scope || ('ownerId' in scope && scope.ownerId !== item.ownerId)) {
     throw toRouteError(StashlyErrorCode.FORBIDDEN, "You do not have access to this item's activity")
   }
@@ -322,7 +326,12 @@ export async function getRecentActivityForUser({
   limit?: number
 }): Promise<OverviewActivity[]> {
   const scope = await activityScopeFor(userId, workspaceId)
-  const owner = 'ownerId' in scope ? Prisma.sql`AND i."ownerId" = ${scope.ownerId}` : Prisma.empty
+  const owner =
+    scope.workspaceId === null
+      ? Prisma.sql`AND ${inOwnDriveSql(userId)}`
+      : 'ownerId' in scope
+        ? Prisma.sql`AND i."ownerId" = ${scope.ownerId}`
+        : Prisma.empty
   const space =
     scope.workspaceId === null
       ? Prisma.sql`AND i."workspaceId" IS NULL`

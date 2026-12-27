@@ -1,6 +1,11 @@
 ---
 name: stashly-ui-conventions
-description: Stashly UI and component conventions — icons, ItemCard/DataTable, dialogs, dropdowns, cards, filters, pagination, surface/z-index layering, and Tailwind styling. Load before writing or editing any component under app/components in the Stashly repo, or when styling UI.
+description: 'Load before changing anything people see in Stashly: any component, page, icon, dialog, menu, card, table, filter, pagination or layout, even one class. When a colour, corner, text size or shadow changes, load stashly-design-tokens too.'
+metadata:
+  clues: >-
+    jsx className= *ClassName= cva( SVGProps
+  classes: >-
+    {bg,text,border,ring,rounded,p,px,py,pt,pb,pl,pr,m,mx,my,mt,mb,ml,mr,gap,gap-x,gap-y,space-x,space-y,w,h,size,min-w,max-w,min-h,max-h,z,inset,grid-cols,col-span}-* {items,justify,self}-{start,center,end,between,stretch,baseline}
 ---
 
 # Stashly UI Conventions
@@ -12,6 +17,8 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 **Icons**: All icons live in `app/components/icons.tsx`. Always grep it before using any icon. **Do NOT use `lucide-react` directly** — if a needed icon is missing from `icons.tsx`, stop and notify the user so they can add it first.
 
 **Custom components**: Reusable UI components go in `app/components/core-components/`. Route-level views go in `app/components/views/`.
+
+**`NOT CONNECTED YET, don't delete`**: a comment that starts this way marks a control that is built but hidden behind a `…_CONNECTED` constant, because nothing answers it yet. It is not dead code. To hide another one, mark it the same way and add it to "Hidden until connected" in `docs/ui-debt.md`.
 
 **Hooks location**: All hooks go in `app/hooks/` — never co-locate them inside `app/components/` subdirectories, even if tightly coupled to one component family.
 
@@ -33,7 +40,7 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 
 ## Data, navigation & pagination
 
-**`formatSize` signature**: Three args — `formatSize('byte', 'unit', Number(value))`.
+**`formatSize` signature**: Three args — `formatSize('byte', 'unit', Number(value))`. It is the only way to write a size: 1 KB = 1024 bytes, as plans are stored, so never divide bytes by hand.
 
 **Type-safe navigation**: Use `href()` from `react-router` for route links: `href('/:me/stash/collections/:collectionId', { me, collectionId })`.
 
@@ -46,6 +53,8 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 ## ItemCard & DataTable
 
 **Header vs Toolbar**: `app-header.tsx` — sticky top bar with the primary New button, the search/filter/sort field, layout toggle, notifications and color mode. The page toolbar is `PageToolbarPathRail` (`core-components/page-toolbar/`, drawn by `StashPageToolbar`) — back, path, stats badges, and the bulk-action group when a selection exists. The old bottom bar `app-toolbar.tsx` was deleted on 15 Nov 2026.
+
+**An item in someone else's drive carries a `role`** (`withRoles(session.user, items)` in the loader; none means it is theirs). `useItemAccess()` in a card, or `itemAccess(item, userId)`, says what to offer: `isOwner`, `canEdit`, `canMove`, `canTrash`. The server refuses the rest anyway, and `useRefusalNotice` says why where a control has no room to.
 
 **`DataTable` styling**: Accepts a `className` prop applied to the `<Table>` element — use it for background/border/rounding (e.g. `className="bg-card rounded-md"`).
 
@@ -70,7 +79,7 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 </ItemCard.Actions>
 ```
 
-Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`, `Rename`, `Details`, `Favorite`, `Pin`, `Lock`, `Share`, `Invite`, `Activity`, `Trash`, `Restore`, `Delete`, `RemoveFromCollection`. They read the current item from `useItemCard()`, so they only work inside an `ItemCard`. Menu contents render inside a Radix `DropdownMenuContent` (not force-mounted), so a closed menu costs no DOM.
+Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`, `Rename`, `Details`, `Favorite`, `Pin`, `Lock`, `Share`, `Invite`, `Activity`, `Leave`, `Trash`, `Restore`, `Delete`, `RemoveFromCollection`, and `Default`, the whole menu, to add a row to. They read the current item from `useItemCard()`, so they only work inside an `ItemCard`. Menu contents render inside a Radix `DropdownMenuContent` (not force-mounted), so a closed menu costs no DOM.
 
 ## Layout, surface & z-index
 
@@ -83,6 +92,10 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 **`Card` component pattern**: Always override Card defaults — never use a bare `<Card>` without explicit classes. Full pattern: `<Card className="border border-input rounded-md surface-glass bg-card p-0 overflow-hidden">`. `CardHeader`: `flex items-baseline px-4 py-4`. `CardTitle`: `text-sm uppercase font-stashly`. `CardDescription`: `text-sm text-muted-foreground`. `CardContent`: `p-4`. **Tile cards are a second, deliberate pattern** (collection, home and file cards, the overview panels in `overview-components/`): `rounded-2xl border border-border/50 bg-card` with `overflow-hidden`, and a `border-b border-border/50` between cover and body. Use it for browsable tiles, the panel pattern for page sections. Don't mix them in one grid.
 
 **Touch has no hover**: Tailwind's `hover:` / `group-hover:` rules don't apply on a touch screen, so a control revealed by hover also needs its `pointer-coarse:` twin (`pointer-coarse:flex!`, `:visible` or `:opacity-100`). The item cards, `DataTable` rows and the Gallery tile do this.
+
+**A page with no list view** passes `always` to `GridLayout` (without it `?layout=list` draws nothing) (Trash and Shares do). List it in `PAGES_WITHOUT_LAYOUTS` (`layout-toggle.tsx`) too, so the header has no layout switch there.
+
+**`ScrollArea` grows to its widest content.** Radix lays the content out as a table, and the sideways part is hidden, so one long word cuts off every line on a phone. Where content can be wide, add `[&_[data-slot=scroll-area-viewport]>div]:block!` (the Markdown page, the share dialog, the Move window).
 
 **Page margins on a phone**: `app-content.tsx` and the header bring 8px on both sides (`max-md:pl-2`, `pr-2`); from `md` up the sidebar's gutter is the left one. A page adds its own padding evenly, not to one side.
 

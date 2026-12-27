@@ -1,9 +1,11 @@
 // PreToolUse (Edit|Write|MultiEdit, Bash|PowerShell): keep generated and
 // sensitive files as they are. Exit 2 = refuse and tell Claude why. The env is
 // the owner's (27 Dec 2026): a change there asks them first, in the session, and
-// goes through only on their yes.
+// goes through only on their yes. So are the files that enforce skills before code,
+// or a session could loosen its own rules.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { readClues } from './skill-detect.mjs'
 
 let input = {}
 try {
@@ -12,17 +14,24 @@ try {
   process.exit(0)
 }
 
-function askOwner(what) {
-  const permissionDecisionReason = `${what} The env changes only with the owner's approval: say which variable is added, changed or removed, and why.`
+const ENV = "The env changes only with the owner's approval: say which variable is added, changed or removed, and why."
+const GUARD = "The skill guard changes only with the owner's approval: say what it will let through, or stop, that it didn't before."
+const GUARD_FILE = /(?:^|\/)\.claude\/(?:hooks\/(?:skill-\w+|protect-paths)\.mjs|settings(?:\.local)?\.json)$/
+
+function askOwner(what, rule = ENV) {
+  const permissionDecisionReason = `${what} ${rule}`
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason } }))
   process.exit(0)
 }
 
 const command = String(input.tool_input?.command ?? '')
 if (command) {
-  // A shell write to an env file: a redirect, tee, sed -i, rm, or PowerShell's own.
-  const writes = /(?:>|\btee\b[^|;&\n]*\s|\bsed\b[^|;&\n]*\s-\w*i[^|;&\n]*\s|\brm\b[^|;&\n]*\s|\b(?:Set|Add|Clear)-Content\b[^|;&\n]*\s|\bOut-File\b[^|;&\n]*\s|\bRemove-Item\b[^|;&\n]*\s)\s*["']?[^\s"'|;&>]*(?<![\w-])\.env(?:\.\w+)?["']?(?=[\s;&|)]|$)/
-  if (writes.test(command)) askOwner('This command changes an env file.')
+  // A shell write to a file: a redirect, tee, sed -i, rm, or PowerShell's own.
+  const WRITE = String.raw`(?:>|\btee\b[^|;&\n]*\s|\bsed\b[^|;&\n]*\s-\w*i[^|;&\n]*\s|\brm\b[^|;&\n]*\s|\b(?:Set|Add|Clear)-Content\b[^|;&\n]*\s|\bOut-File\b[^|;&\n]*\s|\bRemove-Item\b[^|;&\n]*\s)\s*["']?[^\s"'|;&>]*`
+  const writes = (file) => new RegExp(String.raw`${WRITE}${file}["']?(?=[\s;&|)]|$)`).test(command)
+  if (writes(String.raw`(?<![\w-])\.env(?:\.\w+)?`)) askOwner('This command changes an env file.')
+  if (writes(String.raw`(?:\bskill-(?:guard|detect)\.mjs|\bprotect-paths\.mjs|\.claude[\\/]settings(?:\.local)?\.json|\.git[\\/](?:worktrees[\\/][\w.-]+[\\/])?skill-guard\S*)`))
+    askOwner('This command changes the skill guard or its notes.', GUARD)
   if (/\bgit\b[^|;&\n]*\scommit\b/.test(command)) {
     let files = ''
     try {
@@ -32,6 +41,7 @@ if (command) {
       process.exit(0)
     }
     if (/(?:^|\/)\.env\.example$/m.test(files)) askOwner('This commit changes .env.example.')
+    if (files.split('\n').some((f) => GUARD_FILE.test(f))) askOwner('This commit changes the skill guard.', GUARD)
   }
   process.exit(0)
 }
@@ -52,3 +62,18 @@ for (const [re, why] of rules) {
   }
 }
 if (/(?:^|\/)\.env\.example$/.test(file)) askOwner('This edits .env.example.')
+if (GUARD_FILE.test(file)) askOwner('This edits the skill guard.', GUARD)
+if (/(?:^|\/)\.claude\/skills\/[^/]+\/SKILL\.md$/.test(file)) {
+  // The text of a skill is free to change; the clues that call for it are not.
+  const { content, old_string, new_string, edits, replace_all } = input.tool_input
+  let before = ''
+  try {
+    before = readFileSync(input.tool_input.file_path, 'utf8')
+  } catch {}
+  let after = content ?? before
+  for (const e of edits ?? (content === undefined ? [{ old_string, new_string, replace_all }] : [])) {
+    if (e.old_string) after = e.replace_all ? after.split(e.old_string).join(e.new_string) : after.replace(e.old_string, () => e.new_string)
+  }
+  const clues = (text) => JSON.stringify(readClues(text))
+  if (before && clues(before) !== clues(after)) askOwner('This edits the clues that call for a skill.', GUARD)
+}

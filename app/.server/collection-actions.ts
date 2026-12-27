@@ -12,11 +12,11 @@ import { prisma } from '@/services/db'
 import { z } from 'zod'
 import {
   grantItemPermission,
+  accessibleItemIds,
   hasItemPermission,
   getItemPermissions,
   assertItemPermission,
   itemAccessSql,
-  itemAccessWhere,
 } from '@/services/permission-actions'
 import { findFirstItem, updateItemOpenedAt } from '@/services/item-actions'
 import { requireAtLeastRole } from '@/services/workspace-actions'
@@ -597,11 +597,11 @@ async function assertWritableCollection(userId: string, collectionId: string) {
       id: collectionId,
       type: ItemType.collection,
       status: { not: 'trashed' },
-      ...itemAccessWhere(userId, 'write'),
     },
     select: { id: true },
   })
-  if (!collection) {
+  // A workspace collection also needs membership, which the check above skips.
+  if (!collection || (await accessibleItemIds(userId, [collectionId], 'write')).length === 0) {
     throw toRouteError(StashlyErrorCode.COLLECTION_NOT_FOUND, 'Collection not found')
   }
 }
@@ -622,11 +622,14 @@ export async function addItemToCollection(
   await assertWritableCollection(userId, collectionId)
   // Read access in the item's scope (membership for a workspace item), and
   // not in trash; no row is refused like no access.
-  const item = await prisma.item.findFirst({
-    where: { id: itemId, status: { not: 'trashed' }, ...itemAccessWhere(userId, 'read') },
-    select: { type: true },
-  })
-  if (!item) {
+  const [[readable], item] = await Promise.all([
+    accessibleItemIds(userId, [itemId], 'read'),
+    prisma.item.findFirst({
+      where: { id: itemId, status: { not: 'trashed' } },
+      select: { type: true },
+    }),
+  ])
+  if (!readable || !item) {
     throw toRouteError(
       StashlyErrorCode.FORBIDDEN,
       'You do not have read access to this item'
@@ -929,18 +932,7 @@ export async function getCollectionItems(
     WHERE cm."collectionId" = ${collectionId}
       -- A collection holds files only; the add-to-collection picker offers nothing else.
       AND i."type" = 'file'
-      AND (
-        i."ownerId" = ${userId}
-        OR EXISTS (
-          SELECT 1
-          FROM "Permission" p
-          JOIN "_PermissionToUser" pu ON pu."A" = p.id
-          WHERE pu."B" = ${userId}
-            AND p."itemId" = i.id
-            AND p."deletedAt" IS NULL
-            AND (p."expiresAt" IS NULL OR p."expiresAt" > (now() AT TIME ZONE 'UTC'))
-        )
-      )
+      AND ${itemAccessSql(userId, 'read')}
       ${after.where}
     ${collectionOrderBy(sortKeys)}
     LIMIT ${limit + 1}
@@ -1036,24 +1028,9 @@ export async function getCollectionCovers(
   return covers
 }
 
-/**
- * SQL fragment: the item at `alias` is readable by `userId` — owned, or shared
- * through a live (undeleted, unexpired) permission. Shared by the cover queries
- * so both fail closed the same way.
- */
+/** SQL fragment: the item at `alias` is readable by `userId`, by the one rule (`itemAccessSql`). */
 function readableBy(userId: string, alias: string) {
-  return Prisma.sql`(
-    ${Prisma.raw(alias)}."ownerId" = ${userId}
-    OR EXISTS (
-      SELECT 1
-      FROM "Permission" p
-      JOIN "_PermissionToUser" pu ON pu."A" = p.id
-      WHERE pu."B" = ${userId}
-        AND p."itemId" = ${Prisma.raw(alias)}.id
-        AND p."deletedAt" IS NULL
-        AND (p."expiresAt" IS NULL OR p."expiresAt" > (now() AT TIME ZONE 'UTC'))
-    )
-  )`
+  return itemAccessSql(userId, 'read', Prisma.raw(alias))
 }
 
 /** One tile of a mosaic cover: a member's thumbnail, or its kind when it has none. */
@@ -1168,9 +1145,7 @@ export async function listCollectionPermissions(
     )
   }
 
-  const isOwner = item.ownerId === userId
-  const canWrite =
-    isOwner || (await hasItemPermission(userId, collectionId, 'write'))
+  const canWrite = await hasItemPermission(userId, collectionId, 'write')
   if (!canWrite) {
     throw toRouteError(
       StashlyErrorCode.FORBIDDEN,
@@ -1199,9 +1174,10 @@ export async function grantCollectionPermission(
     )
   }
 
-  const isOwner = item.ownerId === actingUserId
-  const canWrite =
-    isOwner || (await hasItemPermission(actingUserId, collectionId, 'write'))
+  const [isOwner, canWrite] = await Promise.all([
+    hasItemPermission(actingUserId, collectionId, 'owner'),
+    hasItemPermission(actingUserId, collectionId, 'write'),
+  ])
   if (!canWrite) {
     throw toRouteError(
       StashlyErrorCode.FORBIDDEN,

@@ -148,7 +148,7 @@ function backfillWhere(ownerId: string, featureId: AiBackfillFeatureId): Prisma.
   const { version, where } = BACKFILL_WORK[featureId]
   return {
     ...where,
-    ownerId,
+    drive: { ownerId },
     status: 'normal',
     type: 'file',
     createdAt: { lt: new Date(Date.now() - AI_BACKFILL_MIN_AGE_MS) },

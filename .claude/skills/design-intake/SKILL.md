@@ -1,7 +1,6 @@
 ---
 name: design-intake
 description: Use to turn a design source — a published artifact URL, a mockup HTML file, or a Claude Design project — into a one-page implementation spec before any code is written. Called by ui-port; also "/design-intake <url or path>". Stashly repo.
-disable-model-invocation: true
 ---
 
 # Design intake
