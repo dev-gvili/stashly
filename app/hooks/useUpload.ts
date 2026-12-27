@@ -3,7 +3,7 @@ import { toMediaFile } from '@/utils/converters'
 import { startFileHash } from '@/utils/file-hash'
 import { normalizeFile } from '@/utils/sniff'
 import { shallowEqual, useSelector } from '@xstate/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigation } from 'react-router'
 import { UploadActorContext } from '@/machines/upload/upload.context'
 import { addCreatedToStats, reviveCardItem, type RawStats } from '@/utils/pagination'
@@ -357,6 +357,27 @@ export function useUploadFileIds() {
         .reverse(),
     shallowEqual
   )
+}
+
+/**
+ * Ids of the queue's failed files, whose rows are taller: they show the reason.
+ * Changes only when a file fails or a failed one leaves the list.
+ *
+ * @example
+ * const failed = useFailedUploadIds()
+ * const height = failed.has(id) ? 88 : 56
+ */
+export function useFailedUploadIds(): ReadonlySet<string> {
+  const upload = UploadActorContext.useActorRef()
+  const ids = useSelector(
+    upload,
+    (s) =>
+      Array.from(s.context.mediaFiles.values())
+        .filter((f) => (f.status === 'failed' || f.status === 'itemFailed') && !s.context.dismissed.has(f.id))
+        .map((f) => f.id),
+    shallowEqual
+  )
+  return useMemo(() => new Set(ids), [ids])
 }
 
 /**

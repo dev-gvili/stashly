@@ -20,6 +20,8 @@ interface FilesEmptyStateProps {
   variant?: keyof typeof COPY
   /** Where the upload buttons put files; the current folder for `folder`. */
   folderId?: string
+  /** A folder the viewer may only look in: no upload buttons. */
+  readOnly?: boolean
   className?: string
 }
 
@@ -32,8 +34,19 @@ interface FilesEmptyStateProps {
 export const FilesEmptyState = ({
   variant = 'stash',
   folderId,
+  readOnly = false,
   className,
 }: FilesEmptyStateProps) => {
+  if (readOnly) {
+    return (
+      <GenericEmptyState
+        description="Files added to this folder show up here."
+        title={COPY[variant].title}
+        icon={<EmptyFolderVector />}
+        className={className}
+      />
+    )
+  }
   return (
     <GenericEmptyState
       description={COPY[variant].description}

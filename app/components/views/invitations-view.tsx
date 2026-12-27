@@ -219,7 +219,7 @@ export function InvitationsView({
       {/* List pane */}
       <div className="flex flex-col h-[calc(100vh-4rem)] min-h-0 p-0 w-92 rounded-md border border-input bg-card items-stretch gap-2 overflow-hidden justify-around">
         <div className="flex shrink-0 items-center justify-between px-3 pt-3">
-          <p className="font-stashly text-sm font-semibold">Invitations</p>
+          <h1 className="font-stashly text-sm font-semibold">Invitations</h1>
           <Button size="sm" onClick={() => setNewOpen(true)}>
             <AddIcon className="mr-1.5 size-4" />
             New
@@ -240,7 +240,7 @@ export function InvitationsView({
             <TabsTrigger value="received" className="flex-1 rounded-md" asChild>
               <Button
                 variant="ghost"
-                className="flex items-center gap-1.5 data-[state=active]:bg-accent! data-[state=active]:text-primary"
+                className="flex items-center gap-1.5 data-[state=active]:bg-accent! data-[state=active]:text-accent-foreground data-[state=active]:[&_svg]:text-primary"
               >
                 <InboxReciveFillIcon className="size-4" />
                 Received
@@ -254,7 +254,7 @@ export function InvitationsView({
             <TabsTrigger value="sent" className="flex-1" asChild>
               <Button
                 variant="ghost"
-                className="flex items-center gap-1.5 data-[state=active]:bg-accent data-[state=active]:text-primary"
+                className="flex items-center gap-1.5 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground data-[state=active]:[&_svg]:text-primary"
               >
                 <InboxSentFillIcon className="size-5" />
                 Sent
@@ -272,6 +272,12 @@ export function InvitationsView({
           </div>
 
           <TabsContent value={tab} className="min-h-0 ">
+            {/* The detail pane says this on a computer; a phone has no room for it. */}
+            {(tab === 'received' ? receivedEntries : sent).length === 0 && (
+              <p className="px-2 py-10 text-center font-stashly text-sm text-muted-foreground md:hidden">
+                No invitations {tab} yet
+              </p>
+            )}
             {tab === 'received' ? (
               <ScrollArea type="hidden" className="h-full space-y-4">
                 {filteredReceived.map((entry) => (

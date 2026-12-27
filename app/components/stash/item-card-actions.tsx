@@ -1,10 +1,14 @@
 // app/components/stash/item-card-actions.tsx
 import React from 'react'
-import { useFetcher, href } from 'react-router'
+import { useFetcher, useNavigate, href } from 'react-router'
 import { useItemCard } from '@/hooks/useItemCard'
+import { useItemAccess } from '@/hooks/useItemAccess'
+import { useFreshReply, useRefusal } from '@/hooks/useRefusal'
 import { usePinItem } from '@/hooks/usePinItem'
 import { useFavorite } from '@/hooks/useFavorite'
 import { useLockItem } from '@/hooks/useLockItem'
+import { useDownloadItems } from '@/hooks/useDownloadItems'
+import { useItemUrl } from '@/hooks/useItemUrl'
 import useConfirm from '@/hooks/useConfirm'
 import { toFavorite } from '@/utils/converters'
 import { cn } from '@/utils/styles'
@@ -40,7 +44,27 @@ import {
   TrashFillIcon,
   UnlockFillIcon,
 } from '@/components/icons'
+import { RefusalNote } from '@/components/core-components/refusal-note'
+import { LeaveItemDialog } from '@/components/core-components/leave-item-dialog'
 import { RenameDialog } from '@/components/core-components/rename-dialog'
+
+// -- What the rows share -----------------------------------------------------
+
+/**
+ * The menu's rows unmount when it closes, before the server has answered. So
+ * they send through the menu's own fetcher, which stays with the card, and the
+ * menu's button says why when an action is refused.
+ */
+const MenuContext = React.createContext<{
+  submit: (fields: Record<string, string>, action: string) => void
+  showRefusal: (reply: unknown) => void
+} | null>(null)
+
+function useMenu() {
+  const menu = React.useContext(MenuContext)
+  if (!menu) throw new Error('A card menu row must be inside <Actions>')
+  return menu
+}
 
 // -- Group primitive ---------------------------------------------------------
 
@@ -84,27 +108,57 @@ const Item = React.forwardRef<
 >
 Item.displayName = 'Actions.Item'
 
-// -- Stateless sub-components ------------------------------------------------
+// -- Sub-components ----------------------------------------------------------
 
+/** Opens the item's page, as a click on its card does. */
 function Preview(props: ItemProps) {
+  const { id, type, parentId, user, searchParams } = useItemCard()
+  const navigate = useNavigate()
+  const itemUrl = useItemUrl()
   return (
-    <Item {...props}>
+    <Item
+      {...props}
+      onClick={(e) => {
+        e.stopPropagation()
+        const to = itemUrl({ type, id, parentId: parentId || '', ownerId: user.id })
+        navigate(`${to}?layout=${searchParams.get('layout') ?? 'grid'}`)
+        props.onClick?.(e)
+      }}
+    >
       <PreviewIcon className="text-current" />
       Preview
     </Item>
   )
 }
 
+/** Saves the file, as the selection toolbar does. A folder can't be downloaded yet. */
 function Download(props: ItemProps) {
+  const { id, type } = useItemCard()
+  const { download, isDownloading } = useDownloadItems()
+  const { showRefusal } = useMenu()
   return (
-    <Item {...props}>
+    <Item
+      {...props}
+      disabled={type !== 'file' || isDownloading}
+      onClick={(e) => {
+        e.stopPropagation()
+        void download([id]).then(showRefusal)
+        props.onClick?.(e)
+      }}
+    >
       <DownloadFillIcon className="text-current" />
       Download
     </Item>
   )
 }
 
+// NOT CONNECTED YET, don't delete. Hidden until the server can copy an item
+// (`/api/items` has no copy action); then give the row an onClick and set this
+// to true. docs/ui-debt.md, item 34.
+const COPY_CONNECTED: boolean = false
+
 function Copy(props: ItemProps) {
+  if (!COPY_CONNECTED) return null
   return (
     <Item {...props}>
       <CopyFillIcon className="text-current" />
@@ -176,7 +230,13 @@ function Rename(props: ItemProps) {
   )
 }
 
+// NOT CONNECTED YET, don't delete. Hidden until a card can open the details
+// panel (`ItemPanel` is on the file page only); then give the row an onClick and
+// set this to true. docs/ui-debt.md, item 34.
+const DETAILS_CONNECTED: boolean = false
+
 function Details(props: ItemProps) {
+  if (!DETAILS_CONNECTED) return null
   return (
     <Item {...props}>
       <DetailsFillIcon className="text-current" />
@@ -197,7 +257,7 @@ function Favorite(props: ItemProps) {
       {...props}
       disabled={isPending}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
         toggle()
         props.onClick?.(e)
@@ -222,7 +282,7 @@ function Pin(props: ItemProps) {
       {...props}
       disabled={isPending}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
         toggle()
         props.onClick?.(e)
@@ -246,7 +306,7 @@ function Lock(props: ItemProps) {
       {...props}
       disabled={isPending}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
         toggle()
         props.onClick?.(e)
@@ -264,10 +324,18 @@ function Lock(props: ItemProps) {
 
 // -- Share -------------------------------------------------------------------
 
+// NOT CONNECTED YET, don't delete. A collection has no Share until the page
+// behind a share link can show one (`share-visit-actions.ts` answers
+// "unsupported"); then set this to true. docs/ui-debt.md, item 35.
+const COLLECTION_LINKS_CONNECTED: boolean = false
+
 function Share(props: ItemProps) {
   const [open, setOpen] = React.useState(false)
   const { id, name, type, parentId } = useItemCard()
+  const { canEdit } = useItemAccess()
   const itemType = type === 'folder' ? 'folder' : 'file'
+  if (!canEdit) return null
+  if (type === 'collection' && !COLLECTION_LINKS_CONNECTED) return null
 
   return (
     <>
@@ -355,7 +423,7 @@ function Activity(props: ItemProps) {
 // -- Trash -------------------------------------------------------------------
 
 function Trash(props: ItemProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id } = useItemCard()
 
   return (
@@ -364,12 +432,9 @@ function Trash(props: ItemProps) {
       {...props}
       className={cn('mt-2 items-start hover:cursor-pointer', props.className)}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
-        fetcher.submit(
-          { intent: 'trash_item', selectedItem: id },
-          { method: 'POST', action: href('/api/items') }
-        )
+        submit({ intent: 'trash_item', selectedItem: id }, href('/api/items'))
         props.onClick?.(e)
       }}
     >
@@ -382,19 +447,15 @@ function Trash(props: ItemProps) {
 // -- Restore -----------------------------------------------------------------
 
 function Restore(props: ItemProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id } = useItemCard()
 
   return (
     <Item
       {...props}
       onClick={(e) => {
-        e.preventDefault()
         e.stopPropagation()
-        fetcher.submit(
-          { intent: 'restore_item', selectedItem: id },
-          { method: 'POST', action: href('/api/items') }
-        )
+        submit({ intent: 'restore_item', selectedItem: id }, href('/api/items'))
         props.onClick?.(e)
       }}
     >
@@ -407,14 +468,11 @@ function Restore(props: ItemProps) {
 // -- Delete ------------------------------------------------------------------
 
 function Delete(props: ItemProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id, name } = useItemCard()
   const onDelete = React.useCallback(() => {
-    fetcher.submit(
-      { intent: 'delete_item', selectedItem: id },
-      { method: 'POST', action: href('/api/items') }
-    )
-  }, [id, fetcher])
+    submit({ intent: 'delete_item', selectedItem: id }, href('/api/items'))
+  }, [id, submit])
   const { open } = useConfirm(onDelete)
 
   return (
@@ -422,7 +480,6 @@ function Delete(props: ItemProps) {
       variant="destructive"
       {...props}
       onClick={(e) => {
-        e.preventDefault()
         e.stopPropagation()
         open({
           variant: 'destructive',
@@ -440,6 +497,34 @@ function Delete(props: ItemProps) {
   )
 }
 
+// -- Leave -------------------------------------------------------------------
+
+/** Gives up what someone shared, with a copy first for whoever wants one. */
+function Leave(props: ItemProps) {
+  const [open, setOpen] = React.useState(false)
+  const { id, name } = useItemCard()
+
+  return (
+    <>
+      <Item
+        variant="destructive"
+        {...props}
+        className={cn('mt-2 items-start hover:cursor-pointer', props.className)}
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          setOpen(true)
+          props.onClick?.(e)
+        }}
+      >
+        <MinusFillIcon className="text-current" />
+        <span className="text-nowrap shrink-0">Leave</span>
+      </Item>
+      <LeaveItemDialog open={open} onOpenChange={setOpen} itemId={id} itemName={name} />
+    </>
+  )
+}
+
 // -- RemoveFromCollection ----------------------------------------------------
 
 interface RemoveFromCollectionProps extends ItemProps {
@@ -450,14 +535,14 @@ function RemoveFromCollection({
   collectionId,
   ...props
 }: RemoveFromCollectionProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id, name } = useItemCard()
   const onRemove = React.useCallback(() => {
-    fetcher.submit(
+    submit(
       { intent: 'remove_item_from_collection', itemId: id, collectionId },
-      { method: 'POST', action: href('/api/collections') }
+      href('/api/collections')
     )
-  }, [id, collectionId, fetcher])
+  }, [id, collectionId, submit])
   const { open } = useConfirm(onRemove)
 
   return (
@@ -466,7 +551,6 @@ function RemoveFromCollection({
       {...props}
       className={cn('mt-2 items-center hover:cursor-pointer', props.className)}
       onClick={(e) => {
-        e.preventDefault()
         e.stopPropagation()
         open({
           variant: 'destructive',
@@ -486,6 +570,26 @@ function RemoveFromCollection({
 
 // -- Root --------------------------------------------------------------------
 
+/**
+ * Keeps the last Favorite, Pin and Lock answers after the menu closes and its
+ * rows unmount. A list doesn't take in reloaded rows (`usePagination`), so
+ * without this the next opening offered the action just done. It also passes on why
+ * one was refused, which comes after the menu closed.
+ */
+function ToggleMemory({
+  itemId,
+  onReply,
+}: {
+  itemId: string
+  onReply: (reply: unknown) => void
+}) {
+  useFreshReply(
+    [useFavorite(itemId).reply, usePinItem(itemId).reply, useLockItem(itemId).reply],
+    onReply
+  )
+  return null
+}
+
 interface ActionsRootProps extends React.ComponentPropsWithoutRef<
   typeof Button
 > {
@@ -494,8 +598,19 @@ interface ActionsRootProps extends React.ComponentPropsWithoutRef<
 
 function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   const fetcher = useFetcher()
-  const { id, name, status, searchParams } = useItemCard()
+  const { id, name, searchParams } = useItemCard()
   const hasChildren = React.Children.count(children) > 0
+  const [wasOpened, setWasOpened] = React.useState(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const refusal = useRefusal(fetcher.data)
+  const menu = React.useMemo(
+    () => ({
+      submit: (fields: Record<string, string>, action: string) =>
+        void fetcher.submit(fields, { method: 'POST', action }),
+      showRefusal: refusal.show,
+    }),
+    [fetcher.submit, refusal.show]
+  )
 
   // Selection lives in the page URL, but every card mounts its own Actions, so
   // a `window` listener per card fires once per rendered card on a single
@@ -533,17 +648,23 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   }, [ownsDeleteShortcut, selectedKey, fetcher])
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={(open) => open && setWasOpened(true)}>
+      {/* Only once opened: a long list mounts nothing extra. */}
+      {wasOpened && <ToggleMemory itemId={id} onReply={refusal.show} />}
+      <RefusalNote anchor={triggerRef} {...refusal} />
       <DropdownMenuTrigger
         onClick={(e) => e.stopPropagation()}
         asChild
         aria-label={`Actions for ${name}`}
+        // Some cards show this button on hover only: it stays for its message.
+        data-refused={refusal.message ? '' : undefined}
         {...triggerProps}
       >
         <Button
+          ref={triggerRef}
           size="icon-sm"
           variant="outline"
-          className="border-none! ring-2 ring-input p-1 size-6! rounded-sm"
+          className="touch-target-wide border-none! ring-2 ring-input p-1 size-6! rounded-sm"
         >
           <MoreMenuFillIcon className="size-4! has-[data-state=open]:text-primary" />
         </Button>
@@ -557,7 +678,7 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
       >
         <ScrollArea className="h-full pr-2" type="hidden">
           <section className="max-h-80 space-y-2">
-            {hasChildren ? children : <DefaultMenu status={status} />}
+            <MenuContext value={menu}>{hasChildren ? children : <DefaultMenu />}</MenuContext>
           </section>
         </ScrollArea>
       </DropdownMenuContent>
@@ -565,7 +686,13 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   )
 }
 
-function DefaultMenu({ status }: { status: string }) {
+/**
+ * The card's whole menu. In a folder someone else shared, only what the viewer
+ * may do: the server refuses the rest.
+ */
+function DefaultMenu() {
+  const { status } = useItemCard()
+  const { isOwner, canEdit, canMove, canTrash } = useItemAccess()
   if (status === 'trashed') {
     return (
       <>
@@ -585,20 +712,25 @@ function DefaultMenu({ status }: { status: string }) {
         <Favorite />
         <Pin />
       </Group>
-      <Group label="Access">
-        <Share />
-        <Lock />
-      </Group>
-      <Group label="Organize">
-        <Copy />
-        <Move />
-        <Rename />
-      </Group>
+      {canEdit && (
+        <Group label="Access">
+          <Share />
+          {isOwner && <Lock />}
+        </Group>
+      )}
+      {/* No heading over nothing: a viewer has only Copy here. */}
+      {(COPY_CONNECTED || canMove || canEdit) && (
+        <Group label="Organize">
+          <Copy />
+          {canMove && <Move />}
+          {canEdit && <Rename />}
+        </Group>
+      )}
       <Group label="Information">
         <Activity />
         <Details />
       </Group>
-      <Trash />
+      {canTrash && <Trash />}
     </>
   )
 }
@@ -606,6 +738,7 @@ function DefaultMenu({ status }: { status: string }) {
 // -- Public API --------------------------------------------------------------
 
 export const Actions: typeof ActionsRoot & {
+  Default: typeof DefaultMenu
   Group: typeof Group
   Item: typeof Item
   Preview: typeof Preview
@@ -620,11 +753,13 @@ export const Actions: typeof ActionsRoot & {
   Share: typeof Share
   Invite: typeof Invite
   Activity: typeof Activity
+  Leave: typeof Leave
   Trash: typeof Trash
   Restore: typeof Restore
   Delete: typeof Delete
   RemoveFromCollection: typeof RemoveFromCollection
 } = Object.assign(ActionsRoot, {
+  Default: DefaultMenu,
   Group,
   Item,
   Preview,
@@ -639,6 +774,7 @@ export const Actions: typeof ActionsRoot & {
   Share,
   Invite,
   Activity,
+  Leave,
   Trash,
   Restore,
   Delete,

@@ -7,6 +7,7 @@ import { ListLayout } from '@/components/views/list-view'
 import { itemVariants } from '@/components/views/variants'
 import { usePagination } from '@/hooks/usePagination'
 import { getFavoritedItems } from '@/services/item-actions'
+import { withRoles } from '@/services/permission-actions'
 import { getQueryParam } from '@/utils/query-params'
 import { motion } from 'framer-motion'
 import { redirect, type ShouldRevalidateFunction } from 'react-router'
@@ -54,7 +55,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const url = new URL(request.url)
   const cursor = getQueryParam(url.searchParams, 'cursor') ?? undefined
 
-  return getFavoritedItems({ userId: session.user.id, cursor })
+  const page = await getFavoritedItems({ userId: session.user.id, cursor })
+  return { ...page, items: await withRoles(session.user, page.items) }
 }
 
 export default function Favorites() {
@@ -64,6 +66,14 @@ export default function Favorites() {
 
   return (
     <div className="w-full relative space-y-4">
+      {/* The empty state says it all; its page still needs a name to be read out. */}
+      <h1
+        className={
+          items.length > 0 ? 'font-stashly text-3xl font-semibold tracking-tighter' : 'sr-only'
+        }
+      >
+        Favorites
+      </h1>
       <SelectionProvider items={items.map((i) => i.id)}>
         {/* No empty grid: it appears after hydration (`?layout=` is written
             then) and would move the empty state. */}

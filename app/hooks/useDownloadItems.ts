@@ -35,18 +35,20 @@ async function fetchBytes(file: DownloadFile): Promise<Uint8Array> {
  * The signed URLs come from `POST /api/items` with intent `download_urls`,
  * which checks read access for every id.
  *
+ * `download` answers `{ error }` when it failed, so a menu row that is gone by
+ * then can still have the reason shown.
+ *
  * @example
  * const { download, isDownloading } = useDownloadItems()
- * <Button disabled={isDownloading} onClick={() => download(selectedIds)}>Download</Button>
+ * const refusal = useRefusal()
+ * <Button disabled={isDownloading} onClick={async () => refusal.show(await download(selectedIds))}>Download</Button>
  */
 export function useDownloadItems() {
   const [isDownloading, setIsDownloading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
-  const download = useCallback(async (itemIds: string[]) => {
+  const download = useCallback(async (itemIds: string[]): Promise<{ error: string } | undefined> => {
     if (itemIds.length === 0) return
     setIsDownloading(true)
-    setError(null)
     try {
       const body = new FormData()
       body.set('intent', 'download_urls')
@@ -78,11 +80,11 @@ export function useDownloadItems() {
         `stashly-${files.length}-files.zip`
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Download failed')
+      return { error: e instanceof Error ? e.message : 'Download failed' }
     } finally {
       setIsDownloading(false)
     }
   }, [])
 
-  return { download, isDownloading, error }
+  return { download, isDownloading }
 }

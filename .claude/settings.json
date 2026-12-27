@@ -1,5 +1,24 @@
 {
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/scripts/handoff.mjs\" start",
+            "shell": "bash",
+            "timeout": 30,
+            "statusMessage": "Reading the shared handoff"
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -45,9 +64,33 @@
           },
           {
             "type": "command",
+            "command": "node .claude/hooks/protect-paths.mjs",
+            "shell": "bash",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "node .claude/hooks/bugfix-commit-gate.mjs",
             "shell": "bash",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "^(?:Bash|PowerShell|Monitor|Edit|Write|MultiEdit)$|^mcp__.*(?:[Pp]risma|[Ss]prite|[Pp]ostgres|[Ss]ql|database|fly_io|desktop-commander|command|exec|process)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/db-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       },
@@ -59,11 +102,65 @@
             "command": "node .claude/hooks/protect-paths.mjs",
             "shell": "bash",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 15,
+            "statusMessage": "Checking that the skills are loaded"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 10
           }
         ]
       }
     ],
     "PostToolUse": [
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-guard.mjs\"",
+            "shell": "bash",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/skill-guard.mjs\"",
+            "if": "Read(**/SKILL.md)",
+            "shell": "bash",
+            "timeout": 10
+          }
+        ]
+      },
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
@@ -80,11 +177,61 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/scripts/handoff.mjs\" nudge",
+            "shell": "bash",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/scripts/handoff.mjs\" autosave",
+            "shell": "bash",
+            "timeout": 120,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/scripts/handoff.mjs\" autosave --now",
+            "shell": "bash",
+            "timeout": 120,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/scripts/handoff.mjs\" autosave --now",
+            "shell": "bash",
+            "timeout": 120
+          }
+        ]
       }
     ],
     "Stop": [
       {
         "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/scripts/handoff.mjs\" autosave --now",
+            "shell": "bash",
+            "timeout": 120,
+            "async": true
+          },
           {
             "type": "command",
             "command": "node .claude/hooks/stop-docs-nudge.mjs",

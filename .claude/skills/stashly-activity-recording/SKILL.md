@@ -1,6 +1,12 @@
 ---
 name: stashly-activity-recording
-description: Stashly activity recording — the fire-and-forget createActivity pattern, per-file record*Activity helpers, ItemAction action types, pins/favorites wiring, openedAt tracking, and StashlyPrefixMap. Load when adding activity tracking, a new action kind, or working on pins/favorites in the Stashly repo.
+description: 'Load when changing Stashly''s activity feed or history, what is recorded as an action, pinned items, favourites or "last opened", and lists built from them, such as Recent and suggestions.'
+metadata:
+  clues: >-
+    createActivity searchActivities getRecentActivityForUser record*Activit* recordCollectionDelete recordBucketEmptied
+    formatActivity* activityScopeFor {prisma,tx,client}.{activity,itemAction,activityTime,pinItem,favorite}. StashlyPrefixMap
+    updateItemOpenedAt pinItem unpinItem reorderPin getPinnedItems {add,remove}Favorite*
+    {Upload,Rename,Delete,Move,Share,Restore,Edit,Copy,Version,Permission}Action
 ---
 
 # Stashly Activity Recording
@@ -25,7 +31,7 @@ description: Stashly activity recording — the fire-and-forget createActivity p
 
 **Favorites**: mirrors the pinned-items pattern. Business logic lives in `app/.server/item-actions.ts` (`addFavorite`/`addFavorites`/`removeFavorite`); the resource route is `/api/favorites` (POST `intent: favorite|unfavorite|favorite_items`). Favorite/Unfavorite is surfaced via the `useFavorite` hook (`app/hooks/useFavorite.ts`) for optimistic toggling, used in both `ItemCard.Actions` and the standalone `Favorite` heart button. `favorite_items` bulk-favorites a comma-separated `selectedItems` list for the toolbar's multi-select action.
 
-**Favorites require read access.** `addFavorite` calls `assertItemAccess` and `addFavorites` calls `assertItemsAccess` (all-or-nothing), so an item id the user can't read is a 403 — otherwise anyone holding an id could favorite another user's file and read it off their Favorites page. `getFavoritedItems` and the usage metric filter with `itemAccessWhere(userId, 'read')` (`permission-actions.ts`), so a favorite whose share was later revoked drops off the list. `removeFavorite` deliberately has **no** check: the row is the user's own, and losing access to the item must not trap it.
+**Favorites require read access.** `addFavorite` calls `assertItemAccess` and `addFavorites` calls `assertItemsAccess` (all-or-nothing), so an item id the user can't read is a 403 — otherwise anyone holding an id could favorite another user's file and read it off their Favorites page. `getFavoritedItems` and the usage metric take the ids `accessibleItemIds(userId, …, 'read')` returns (`permission-actions.ts`), so a favorite whose share was later revoked drops off the list. `removeFavorite` deliberately has **no** check: the row is the user's own, and losing access to the item must not trap it.
 
 ## Activity action types
 

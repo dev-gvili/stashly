@@ -58,7 +58,8 @@ Built from the repo-root `Dockerfile` and deployed with the repo-root
 ## Preview app
 
 `https://stashly-preview.fly.dev` is one shared copy of the app that shows the
-pull request updated last (`fly.preview.toml`, `.github/workflows/preview.yml`).
+last push to `main` or to a pull request (`fly.preview.toml`,
+`.github/workflows/preview.yml`). A pull request is deployed merged with `main`.
 It has its own database, `stashly_preview`, on `stashly-postgres`, and its own
 login, which has no rights on production's tables. It connects to Postgres
 directly, because PgBouncer is set up for one database.

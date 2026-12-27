@@ -44,6 +44,7 @@ import { ButtonGroup } from '@/ui/button-group'
 import { DropArea, FileList, Trigger } from '@/components/upload'
 import { INVITE_CAPTION } from '@/components/views/invitations/invite-form-fields'
 import { segmentedControlItemVariants } from '@/ui/segmented-control'
+import type { ItemRole } from '@/utils/item-access'
 
 export function AppHeader() {
   const { folderId, fileId } = useParams()
@@ -51,6 +52,7 @@ export function AppHeader() {
   const layoutData = useRouteLoaderData('layout') as
     | { notifications?: Notification[]; user?: { rootId?: string } }
     | undefined
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
   const { pathname } = useLocation()
   const isImagesPage = pathname.endsWith('/images')
   const matches = useMatches()
@@ -61,6 +63,8 @@ export function AppHeader() {
   // At the stash root there's no `:folderId` in the URL; fall back to the
   // user's root folder so New Folder (and uploads) have a real destination.
   const rootId = layoutData?.user?.rootId
+  // A folder the viewer may only look in: nothing can be added to it.
+  const folder = useRouteLoaderData('stash-folder') as { role?: ItemRole } | undefined
   return (
     <header
       className={cn(
@@ -112,7 +116,16 @@ export function AppHeader() {
         // clipped (x only, so focus rings above and below survive) until the
         // narrower layouts take over.
         <div className="flex min-w-0 flex-1 gap-2 items-center overflow-x-clip">
-          <StashlyUpload folderId={folderId} rootId={rootId} />
+          {folder?.role !== 'read' && (
+            <StashlyUpload folderId={folderId} onNewFolder={() => setNewFolderOpen(true)} />
+          )}
+          {/* Outside the menu: when the server refuses because the folder is
+              look-only by now, the menu goes and the reason stays. */}
+          <NewFolderDialog
+            open={newFolderOpen}
+            onOpenChange={setNewFolderOpen}
+            folderId={folderId ?? rootId}
+          />
           {/* Search, filter and sort in one field (⌘K opens it too). It
               replaced the classic search / Filter / Sort controls as the only
               option (owner's call, 13 Nov). */}
@@ -205,10 +218,10 @@ const NEW_TILE = cn(
 
 function StashlyUpload({
   folderId,
-  rootId,
+  onNewFolder,
 }: {
   folderId: string | undefined
-  rootId: string | undefined
+  onNewFolder: () => void
 }) {
   const hasUploads = useUploadFileIds().length > 0
   const counts = useUploadCounts()
@@ -216,7 +229,6 @@ function StashlyUpload({
   const stats = uploadStats(counts)
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
-  const [newFolderOpen, setNewFolderOpen] = useState(false)
   if (location.pathname.includes('files')) {
     return null
   }
@@ -229,7 +241,7 @@ function StashlyUpload({
               only on New"). Icon only once the header is narrow. */}
           <Button
             aria-label="New and upload"
-            className="relative shrink-0 gap-1.5 rounded-md hover:cursor-pointer data-[state=open]:bg-primary/90 @max-md/header:size-9 @max-md/header:px-0"
+            className="touch-target-wide shrink-0 gap-1.5 rounded-md hover:cursor-pointer data-[state=open]:bg-primary/90 @max-md/header:size-9 @max-md/header:px-0"
           >
             <UploadFillIcon aria-hidden className="size-5!" />
             <span className="@max-md/header:hidden">New</span>
@@ -266,7 +278,7 @@ function StashlyUpload({
               type="button"
               onClick={() => {
                 setMenuOpen(false)
-                setNewFolderOpen(true)
+                onNewFolder()
               }}
               className={NEW_TILE}
             >
@@ -352,11 +364,6 @@ function StashlyUpload({
           </DropArea>
         </PopoverContent>
       </Popover>
-      <NewFolderDialog
-        open={newFolderOpen}
-        onOpenChange={setNewFolderOpen}
-        folderId={folderId ?? rootId}
-      />
     </ButtonGroup>
   )
 }

@@ -1,6 +1,6 @@
 ---
-name: new-stage
-description: Scaffold a new file viewer stage that conforms to the existing stage pattern (audio, video, text, and similar). Use when adding support for a new file type to the viewer, when asked to "add a stage", "create a viewer for <format>", or when a file category renders no preview because no stage exists for it. Do not use for modifying existing stages, panels, or facets.
+name: stashly-file-viewer-stage
+description: 'Load when a file type has no viewer in Stashly and needs one: it adds a new stage to the file page ("add a stage", "create a viewer for <format>"). To change a viewer that exists, load stashly-ui-conventions instead.'
 ---
 
 # New Viewer Stage

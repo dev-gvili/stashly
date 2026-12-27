@@ -473,7 +473,7 @@ export function PdfStage({ item, src }: { item: StashItemPdf; src: string }) {
           >
             <DropdownIcon className="size-5 rotate-180 text-muted-foreground" />
           </Button>
-          <span className="px-1 font-stashly text-xs tabular-nums text-muted-foreground">
+          <span className="px-1 font-stashly text-xs tabular-nums whitespace-nowrap text-muted-foreground">
             {currentPage} / {numPages}
           </span>
           <Button

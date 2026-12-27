@@ -1,18 +1,22 @@
 # Stashly UI debt register
 
-*Every page, phone and desktop, dark and light · 25 Dec 2026*
+*Every page, phone and desktop, dark and light · 25 Dec 2026, every item checked again on 27 Dec*
 
 ## Summary
 
-**24 open items:** 1 critical · 10 important · 11 minor · 2 cosmetic. Items 2, 3, 4, 5 and 7 were fixed on 26 Dec 2026 ([#60](https://github.com/dev-gvili/stashly/pull/60)), and items 6 and 8 after it; their details below describe what was found. The owner decides the order of the rest.
+**16 open items:** 4 important · 9 minor · 3 cosmetic. Two of them are partly done, and two (34, 35) are [hidden until they are connected](#hidden-until-connected). 27 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the rest are marked "Fixed (27 Dec)". The details below describe what was found. The owner decides the order of the rest.
 
-The app looks good on a desktop. The phone is where it broke most: file cards lost their menu, list view was blank, and pages touched the edge of the screen (all three fixed). The other pattern is controls that promise something that isn't there: share links, notification switches, two storage actions and a trash clean-up.
+**The second look, 27 Dec.** Every item was opened again in the app, fixed ones too. The twelve fixes from #60, #63 and #70 hold. Items 33 to 42 are new. Item 32 was larger than described, and so was 27.
 
-**Not covered:** iPhone Safari, a real phone (Chromium at phone size was used), sign-in and onboarding, uploads in progress, a full Trash, workspaces with content, right-to-left text, and a browser with a working GPU.
+The app looks good on a desktop. The phone is where it broke most: file cards lost their menu, list view was blank, and pages touched the edge of the screen (all fixed). The other pattern is controls that promise something that isn't there. What is left of it: workspace pages (17) and workspace addresses (40). Two rows in a card's menu (34) and links nobody can open (35) are hidden until they work.
+
+**Not covered:** iPhone Safari, a real phone (Chromium at phone size was used), onboarding, workspaces with files in them, right-to-left text, and a browser with a working GPU.
 
 ## How it was checked
 
 The production build with a demo account: 43 real files in seven folders. 35 pages were opened at 390 and 1440 px, in dark and light, 140 views in all. Each view was measured (overflow, size of controls, contrast, names for screen readers). Every page was then looked at in phone-dark and desktop-light screenshots. Menus and dialogs were clicked through with scripts.
+
+On 27 Dec: the production build again, 46 pages at 390 and 1440 px. Object storage was a local stand-in and AI models couldn't be downloaded, so search by meaning was not checked. The end-to-end tests run against the real storage.
 
 **Evidence** says how each item is known. *Seen*: on screen. *Measured*: a number from the page. *Code*: read in the code, not reproduced.
 
@@ -20,43 +24,68 @@ The production build with a demo account: 43 real files in seven folders. 35 pag
 
 **Priority = (Bother + Reach) × (6 − Effort)**, each 1 to 5. *Bother* is how much it hurts when you meet it, *Reach* how many people meet it, *Effort* how big the fix is. 32 and up is critical, 25 to 31 important, 16 to 24 minor, below that cosmetic. A cheap fix scores high on purpose. The numbers are a judgement: change any of them and the order follows.
 
+This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it.
+
 Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its item 10 is keyboard and screen-reader access). The older reviews are in [design-critique/](design-critique/).
 
 ## Register
 
 | # | Item | Type | Where | Bother | Reach | Effort | Priority | Level | Status |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | A share link opens nothing | Broken | Share dialog | 5 | 4 | 1 | 45 | Critical | Open |
+| 1 | A share link opens nothing | Broken | Share dialog | 5 | 4 | 1 | 45 | Critical | Fixed (#63) |
 | 2 | File cards have no menu or checkbox on a phone | Missing | Folder, Favorites, collection | 5 | 5 | 2 | 40 | Critical | Fixed (#60) |
 | 3 | Phone pages touch the left edge | Layout | Header, All, folder, Favorites, Collections, Storage | 3 | 5 | 1 | 40 | Critical | Fixed (#60) |
 | 4 | List view is blank | Broken | Folder, Favorites, Pinned | 5 | 4 | 2 | 36 | Critical | Fixed (#60) |
 | 5 | Move and Add to collection do nothing on the file page | Broken | File page, More menu | 5 | 4 | 2 | 36 | Critical | Fixed (#60) |
-| 6 | Trash promises a clean-up that doesn't exist | Wording | Trash | 3 | 4 | 1 | 35 | Critical | Fixed |
+| 6 | Trash promises a clean-up that doesn't exist | Wording | Trash | 3 | 4 | 1 | 35 | Critical | Fixed (#63) |
 | 7 | Document previews show the middle of the page | Layout | Every file card | 3 | 4 | 1 | 35 | Critical | Fixed (#60) |
-| 8 | Folder cards are huge on a phone | Mobile | All, folder, Pinned | 3 | 5 | 2 | 32 | Critical | Fixed |
-| 9 | Notification switches change nothing | Broken | Settings, Notifications | 3 | 3 | 1 | 30 | Important | Open |
-| 10 | The menu stays open after Lock or Favorite | Missing feedback | Card menu | 2 | 4 | 1 | 30 | Important | Open |
-| 11 | Lists and bullets lose their marks | Broken | Markdown page | 3 | 3 | 1 | 30 | Important | Open |
-| 12 | Pages without a title | Consistency | All, Favorites, Pinned | 2 | 4 | 1 | 30 | Important | Open |
-| 13 | Storage is 15 GB and 16 GB on one page | Wording | Plan & billing, Storage, sidebar | 2 | 4 | 1 | 30 | Important | Open |
-| 14 | Touch targets are small | Accessibility | Every page | 2 | 5 | 2 | 28 | Important | Open |
-| 15 | An empty Invitations page on a phone | Missing feedback | Invitations | 3 | 2 | 1 | 25 | Important | Open |
-| 16 | The file panel shows the PDF's inner title | Wording | File page, side panel | 2 | 3 | 1 | 25 | Important | Open |
+| 8 | Folder cards are huge on a phone | Mobile | All, folder, Pinned | 3 | 5 | 2 | 32 | Critical | Fixed (#63) |
+| 9 | Notification switches change nothing | Broken | Settings, Notifications | 3 | 3 | 1 | 30 | Important | Fixed |
+| 10 | The menu stays open after Lock or Favorite | Missing feedback | Card menu | 2 | 4 | 1 | 30 | Important | Fixed |
+| 11 | Lists and bullets lose their marks | Broken | Markdown page | 3 | 3 | 1 | 30 | Important | Fixed |
+| 12 | Pages without a title | Consistency | All, Favorites, Pinned | 2 | 4 | 1 | 30 | Important | Fixed |
+| 13 | Storage is 15 GB and 16 GB on one page | Wording | Plan & billing, Storage, sidebar | 2 | 4 | 1 | 30 | Important | Fixed (27 Dec) |
+| 14 | Touch targets are small | Accessibility | Every page | 2 | 5 | 2 | 28 | Important | Fixed (27 Dec) |
+| 15 | An empty Invitations page on a phone | Missing feedback | Invitations | 3 | 2 | 1 | 25 | Important | Fixed (27 Dec) |
+| 16 | The file panel shows the PDF's inner title | Wording | File page, side panel | 2 | 3 | 1 | 25 | Important | Fixed (27 Dec) |
 | 17 | Workspace pages are placeholders | Missing | Workspaces | 4 | 1 | 1 | 25 | Important | Open |
-| 18 | Small slips | Cosmetic | Several | 1 | 4 | 1 | 25 | Important | Open |
-| 19 | A refused action says nothing | Missing feedback | Cards, toolbar, new folder, share, collections | 4 | 4 | 3 | 24 | Minor | Open |
+| 18 | Small slips | Cosmetic | Several | 1 | 4 | 1 | 25 | Important | Partly (27 Dec) |
+| 19 | A refused action says nothing | Missing feedback | Cards, toolbar, new folder, share, collections | 4 | 4 | 3 | 24 | Minor | Fixed (27 Dec) |
 | 20 | The phone header is crowded | Mobile | Every page | 3 | 5 | 3 | 24 | Minor | Open |
 | 21 | The floating bar covers the text | Layout | Markdown page | 3 | 3 | 2 | 24 | Minor | Open |
 | 22 | Search shows AI notices that contradict each other | Wording | Search | 3 | 3 | 2 | 24 | Minor | Open |
-| 23 | The layout switch shows where it does nothing | Consistency | Settings, Trash when empty, Storage, Shares when empty | 2 | 4 | 2 | 24 | Minor | Open |
-| 24 | Storage offers actions that don't exist | Wording | Storage | 2 | 2 | 1 | 20 | Minor | Open |
-| 25 | Low contrast in light mode | Accessibility | AI roadmap, demo, Search, Invitations | 2 | 2 | 1 | 20 | Minor | Open |
+| 23 | The layout switch shows where it does nothing | Consistency | Settings, Trash when empty, Storage, Shares when empty | 2 | 4 | 2 | 24 | Minor | Partly (27 Dec) |
+| 24 | Storage offers actions that don't exist | Wording | Storage | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
+| 25 | Low contrast in light mode | Accessibility | AI roadmap, demo, Search, Invitations | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
 | 26 | Half a settings tab on a phone | Mobile | Settings | 2 | 3 | 2 | 20 | Minor | Open |
-| 27 | Page structure for screen readers | Accessibility | All, folder, Favorites, Pinned, file page | 2 | 2 | 1 | 20 | Minor | Open |
-| 28 | The 404 page has no way out | Missing | 404 | 2 | 2 | 1 | 20 | Minor | Open |
+| 27 | Page structure for screen readers | Accessibility | All, folder, Favorites, Pinned, file page | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
+| 28 | The 404 page has no way out | Missing | 404 | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
 | 29 | The current folder name is cut on a phone | Mobile | File page, Settings | 2 | 4 | 3 | 18 | Minor | Open |
 | 30 | Practice pages can be opened by address | Consistency | `/stash/demo`, `/stash/ai/studio`, `/stash/videos` | 2 | 1 | 1 | 15 | Cosmetic | Open |
 | 31 | Fully rounded corners are still in 32 files | Consistency | Several | 1 | 3 | 3 | 12 | Cosmetic | Open |
+| 32 | A Markdown page's lines are cut off on a phone | Mobile | Markdown page | 3 | 3 | 1 | 30 | Important | Fixed (27 Dec) |
+| 33 | Preview and Download in a card's menu do nothing | Broken | Card menu | 5 | 5 | 1 | 50 | Critical | Fixed (27 Dec) |
+| 34 | Copy and Details in a card's menu do nothing | Broken | Card menu | 3 | 4 | 2 | 28 | Important | Open, hidden |
+| 35 | The share dialog makes links nobody can open | Broken | Share dialog | 4 | 2 | 1 | 30 | Important | Open, hidden |
+| 36 | Trash and Shares are blank in list view | Broken | Trash, Shares | 5 | 3 | 1 | 40 | Critical | Fixed (27 Dec) |
+| 37 | The notifications panel runs off a phone | Mobile | Header | 3 | 4 | 1 | 35 | Critical | Fixed (27 Dec) |
+| 38 | The Move window cuts off the arrow into a folder | Mobile | Move | 4 | 3 | 1 | 35 | Critical | Fixed (27 Dec) |
+| 39 | Browser tabs don't say which page they are | Consistency | Most pages | 2 | 4 | 2 | 24 | Minor | Open |
+| 40 | Workspace addresses that don't exist | Wording | New workspace, workspace page | 2 | 1 | 1 | 15 | Cosmetic | Open |
+| 41 | A failed upload gives its reason only on hover | Missing feedback | New panel | 4 | 2 | 2 | 24 | Minor | Fixed (27 Dec) |
+| 42 | Small slips, second round | Cosmetic | Sign-in, Storage | 1 | 3 | 1 | 20 | Minor | Open |
+| 43 | "Add to collection" shows the error screen after a lost request | Broken | Selection toolbar, file page | 4 | 1 | 2 | 20 | Minor | Open, parked |
+
+## Hidden until connected
+
+**Not dead code: don't delete it.** These parts are built, but nothing answers them yet, so the app doesn't show them (the owner's decision, 27 Dec). Each has a comment that starts with `NOT CONNECTED YET, don't delete`: `grep -rn "NOT CONNECTED YET" app` lists them all. To bring one back, build what is missing, set its constant to `true`, and update the test group "what is not connected yet is not offered" in `ui-debt.spec.ts`.
+
+| Item | Part | Where in the code | What is missing |
+|---|---|---|---|
+| 34 | Copy in a card's menu | `COPY_CONNECTED`, `item-card-actions.tsx` | A copy action in `/api/items`, and an `onClick` on the row |
+| 34 | Details in a card's menu | `DETAILS_CONNECTED`, `item-card-actions.tsx` | A way to open the file page's panel (`ItemPanel`) from a card, and an `onClick` on the row |
+| 35 | "Can upload" in a folder's Share | `UPLOAD_LINKS_CONNECTED`, `share-dialog.tsx`; `createUploadLink`, `share-actions.ts` | A page where a visitor with such a link adds files (`share-visit-actions.ts` answers "unsupported") |
+| 35 | Share on a collection | `COLLECTION_LINKS_CONNECTED`, `item-card-actions.tsx` | A page that shows a shared collection (`share-visit-actions.ts` answers "unsupported") |
 
 ## Details
 
@@ -73,6 +102,8 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 The dialog creates and copies `/s/<id>` (`share-dialog.tsx:176`), but `app/routes.ts` has no such page. `docs/sharing-and-invitations.md` says so too.
 
 **Fix:** Until the page exists, say in the dialog that links aren't available yet, or hide that part. The effort counts only this; building the page is its own project.
+
+**27 Dec:** links to view or edit a file or folder open. The other kinds don't: item 35.
 
 ### 2. File cards have no menu or checkbox on a phone
 
@@ -170,6 +201,8 @@ The plan says 15 GB, the usage line says "27 MB / 16 GB". The same number of byt
 
 **Fix:** Use one way everywhere.
 
+**27 Dec:** fixed. `formatSize` writes every size with 1 KB = 1024 bytes, the way plans are named and stored, so 15 GB reads 15 GB. The workspace page's own formatter and two more are gone. File sizes read a little smaller than before (2.1 MB is now 2 MB); the files didn't change.
+
 ### 14. Touch targets are small
 
 **Important · Accessibility · Every page · evidence: measured · fix: a small change**
@@ -178,13 +211,17 @@ Header buttons are 36 px. In AI & privacy, 8 of 25 controls are under 24 px in o
 
 **Fix:** Enlarge the tappable area without changing the drawing.
 
+**27 Dec:** unchanged, 8 of 24.
+
+**27 Dec:** fixed. On a touch screen an invisible box around each small control takes the press (`touch-target` in `globals.css`), and everything is drawn as before. On ten pages at 390 px, header buttons, checkboxes, a card's menu and the settings switches now take 44 px. Controls in a tight row grow up and down only, so none covers its neighbour. Still shorter: tabs inside a track that scrolls sideways (38 px), and links that are cut to one line.
+
 ### 15. An empty Invitations page on a phone
 
 **Important · Missing feedback · Invitations · evidence: seen · fix: a few lines**
 
 Desktop says "No invitations received yet" in the right column. A phone hides that column, so the page is blank.
 
-**Fix:** Show the same message inside the list.
+**Fix:** The same message now shows inside the list on a phone.
 
 ### 16. The file panel shows the PDF's inner title
 
@@ -192,7 +229,7 @@ Desktop says "No invitations received yet" in the right column. A phone hides th
 
 A file named "Bank statement.pdf" is headed "about:blank", the title stored inside the PDF.
 
-**Fix:** Use the file's name as the heading. The inner title already has its own row.
+**Fix:** The heading is the file's name, for a PDF and a Markdown file. The inner title has its own row. A song keeps its title.
 
 ### 17. Workspace pages are placeholders
 
@@ -202,21 +239,25 @@ A file named "Bank statement.pdf" is headed "about:blank", the title stored insi
 
 **Fix:** Hide the links for now. Building the pages is its own project (personal stash first).
 
+**27 Dec:** the workspace page itself is a design trial too: "3 layout variants, drag to reorder" on a fixed canvas that a phone shows half of.
+
 ### 18. Small slips
 
 **Important · Cosmetic · Several · evidence: seen · fix: a few lines**
 
 The search box on a phone shows the ⌘K key. "1 / 3" breaks into two lines in the PDF bar. The initials in the sidebar use a serif font.
 
-**Fix:** Three one-line fixes.
+**Fix:** Two are done. The search field in the header had already lost its key and Home's has now, and "1 / 3" stays on one line. Left: the initials (`user-menu.tsx` and `item-panel.tsx`, `font-sans` to `font-stashly`). They are in 12 comparison pictures of `visual.spec.ts`, which have to be replaced from a CI report in the same change.
 
 ### 19. A refused action says nothing
 
-**Minor · Missing feedback · Cards, toolbar, new folder, share, collections · evidence: code · fix: a day's work**
+**Minor · Missing feedback · Cards, toolbar, new folder, share, collections · evidence: seen · fix: a day's work**
 
-When the server refuses (no access, name taken), cards and the toolbar show nothing, the new-folder dialog closes as if it worked, and Collections replaces the whole page. Read in the code during the 25 Dec error-message review, not reproduced on screen.
+When the server refuses (no access, name taken), cards and the toolbar show nothing, the new-folder dialog closes as if it worked, and Collections replaces the whole page. Reproduced on 27 Dec: with write access taken away, Lock and Trash on a card were both answered 403 and the screen said nothing.
 
 **Fix:** One inline message by the control that failed, with the text the server already sends. No toasts (owner's rule).
+
+**27 Dec:** fixed. A card, the selection toolbar, the file page, the gallery's pin and a collection's menu show the server's reason beside the control that was pressed (`RefusalNote`, `useRefusal`), until the next press or Escape. New folder, Rename, Move, Add items and a collection's name window stay open with what was typed, and close only when the server says yes. A folder that refuses a dropped file says so itself. `/api/collections` answers a refusal instead of throwing it, which is what replaced the page. This also took the place of the "OK" window that Trash had. Not covered: Storage's "Empty bucket", the duplicates page and the notifications panel.
 
 ### 20. The phone header is crowded
 
@@ -248,7 +289,7 @@ Without a usable GPU the page says "WebGPU available" and "WebGPU unavailable" t
 
 Grid and list buttons appear in the header of pages that have no layout.
 
-**Fix:** Show it only on pages that support it.
+**Fix:** Settings, Storage, Trash, Invitations and the AI pages no longer show it. Shares still does, because the switch is in its comparison pictures (`visual.spec.ts`), and so do the unfinished workspace pages and the 404 page.
 
 ### 24. Storage offers actions that don't exist
 
@@ -256,15 +297,17 @@ Grid and list buttons appear in the header of pages that have no layout.
 
 Archive and Compress are always disabled, and "est. save 5%" is a fixed text, not a measurement (`storage.tsx:416-427`).
 
-**Fix:** Remove both rows until they are built. The made-up 5% breaks the Data Honesty rule.
+**Fix:** Both rows are gone until they are built, and so is an Export button that was always disabled. The made-up 5% broke the Data Honesty rule.
 
 ### 25. Low contrast in light mode
 
 **Minor · Accessibility · AI roadmap, demo, Search, Invitations · evidence: measured · fix: a few lines**
 
-Amber text on the AI roadmap is 1.9:1, "0 passages indexed" 3.5:1, the selected Invitations tab 3.9:1. Small text needs 4.5:1.
+Amber text on the AI roadmap is 1.9:1, "0 passages indexed" 3.5:1, the selected Invitations tab 3.9:1. Small text needs 4.5:1. On 27 Dec inline code on a Markdown page measured 4.0:1 as well.
 
 **Fix:** Darker values for these states, through the tokens.
+
+**27 Dec:** fixed. Fourteen pages were measured in both modes and no text is under 4.5:1. Status text on the AI roadmap uses the darker `-foreground` tokens that already existed, faded grey text is plain muted text, the selected Invitations tab has dark text with an indigo icon, and inline code is a step darker.
 
 ### 26. Half a settings tab on a phone
 
@@ -280,7 +323,11 @@ The tab row is cut in the middle of a word ("earance") with no sign that it scro
 
 These lists have no main heading, and the Markdown page has two `main` areas.
 
-**Fix:** One `h1` and one `main` per page. Comes free with the page titles above.
+**27 Dec:** All, Favorites and Pinned have a heading since item 12. A folder still has none, and neither do file pages on a phone. Every page has two `main` areas, not only Markdown: `SidebarInset` (`ui/sidebar.tsx`) and `app-content.tsx` each draw one, one inside the other.
+
+**Fix:** One `h1` and one `main` per page.
+
+**27 Dec:** fixed. Every page has one `main` and one `h1`, checked on 21 pages at both sizes. Where the page shows its name another way (a folder's path, an empty list, a file), the heading is there for screen readers only. A Markdown document's own headings are left as they were written.
 
 ### 28. The 404 page has no way out
 
@@ -288,7 +335,7 @@ These lists have no main heading, and the Markdown page has two `main` areas.
 
 It explains the problem and offers no button.
 
-**Fix:** A "Back to my stash" button.
+**Fix:** It has a "Back to my stash" button.
 
 ### 29. The current folder name is cut on a phone
 
@@ -313,3 +360,107 @@ None is linked. AI Studio shows an invented transcript and runs off the phone sc
 `rounded-full` breaks the owner's rule of 13 Nov. Some uses are round by design (dots, spinners).
 
 **Fix:** Check each use; replace the ones that aren't meant to be round.
+
+### 32. A Markdown page's lines are cut off on a phone
+
+**Important · Mobile · Markdown page · evidence: measured · fix: a few lines**
+
+One long word inside `code`, like a path, makes the whole page as wide as itself. At 390 px the text was 415 px wide in a 362 px frame, so the end of each line is cut off until you scroll sideways. Found on 27 Dec 2026 while fixing item 11.
+
+**27 Dec:** code words were one of three causes. Tables and code blocks widened the page too, and breaking the words alone left it 485 px wide on one document and 923 px on another. The scroll area lays its content out as a table, which grows to its widest part.
+
+**Fix:** The page is as wide as the screen, long words break, and a table scrolls sideways in its own box, as a code block does.
+
+### 33. Preview and Download in a card's menu do nothing
+
+**Critical · Broken · Card menu · evidence: seen · fix: a few lines**
+
+Four of the twelve rows had nothing behind them, on a phone and on a desktop: Preview, Download, Copy and Details. A tap closed the menu and that was all. Download worked only from the selection bar and the file page.
+
+**Fix:** Preview opens the item, as a tap on the card does. Download saves the file with the same code as the selection bar. It is off for a folder, which can't be downloaded yet.
+
+### 34. Copy and Details in a card's menu do nothing
+
+**Important · Broken · Card menu · evidence: seen · fix: a small change**
+
+The other two rows of item 33 (`item-card-actions.tsx`). Nothing in the app makes a copy yet: `/api/items` has no such action. Details has a panel on the file page only.
+
+**Fix:** The owner decides: hide both until they are built, or open the file page's panel from Details and build Copy as its own project.
+
+**27 Dec:** the owner chose to hide both. The code stays: see [Hidden until connected](#hidden-until-connected).
+
+### 35. The share dialog makes links nobody can open
+
+**Important · Broken · Share dialog · evidence: seen · fix: a few lines**
+
+"Can upload" on a folder, and any link to a collection, make a link that answers "This kind of link can't be opened yet". "Can edit" promises "Edit and comment"; the page it opens only shows and downloads the file.
+
+**Fix:** Hide "Can upload" and links to collections until those pages exist, and say what "Can edit" really gives.
+
+**27 Dec:** the owner chose to hide both kinds. The code stays: see [Hidden until connected](#hidden-until-connected). Links made earlier are unchanged. No button makes a link to a collection today: only a pinned collection's card had Share, and no button pins one. The "Can edit" wording is still open.
+
+### 36. Trash and Shares are blank in list view
+
+**Critical · Broken · Trash, Shares · evidence: seen · fix: a few lines**
+
+Item 4 on the two pages it left out: with `?layout=list`, a Trash or a Shares page with items in it drew nothing.
+
+**Fix:** Both always show cards, and Trash has no layout switch any more (item 23). A real list for Trash is a feature of its own: its folders open inside Trash, not where the list's links go.
+
+### 37. The notifications panel runs off a phone
+
+**Critical · Mobile · Header · evidence: measured · fix: a few lines**
+
+The panel was 448 px wide on a 390 px screen, so "Mark all read" and the end of each line were off the screen.
+
+**Fix:** It is never wider than the screen.
+
+### 38. The Move window cuts off the arrow into a folder
+
+**Critical · Mobile · Move · evidence: seen · fix: a few lines**
+
+One long folder name widened every row, and the arrow that opens a folder was cut off. Subfolders were hard to reach on a phone. Same cause as item 32.
+
+**Fix:** The row is as wide as the window and the name is shortened.
+
+### 39. Browser tabs don't say which page they are
+
+**Minor · Consistency · Most pages · evidence: seen · fix: a small change**
+
+A folder, a file, Favorites, Storage and most other pages are all titled "Stashly", so open tabs and the browser's history look alike. The Gallery's tab showed the account's id and the path; that part is fixed.
+
+**Fix:** Name the page or the file in the title, in one form everywhere. Three forms are in use now.
+
+### 40. Workspace addresses that don't exist
+
+**Cosmetic · Wording · New workspace, workspace page · evidence: seen · fix: a few lines**
+
+The dialog shows "stashly.app/ws/" before the name, and the workspace page shows "stashly.app/" and the name. The app has no such address.
+
+**Fix:** Remove both until short addresses exist.
+
+### 41. A failed upload gives its reason only on hover
+
+**Minor · Missing feedback · New panel · evidence: seen · fix: a small change**
+
+The row says "Failed" beside an empty square. The reason is a tooltip on that word, which a touch screen never shows, and there is no "Try again".
+
+**Fix:** Show the reason in the row. A retry button is a separate decision.
+
+**27 Dec:** fixed. The reason is in the row, up to two lines, and the row is taller for it. A signed-out upload says to sign in again instead of naming an address. There is still no "Try again": that is a separate decision.
+
+### 42. Small slips, second round
+
+**Minor · Cosmetic · Sign-in, Storage · evidence: seen · fix: a few lines**
+
+At 390 px "Microsoft" touches the edge of its sign-in button, and the last two columns of Storage's "By type" table are off to the right with no sign that it scrolls.
+
+**Fix:** Two small ones.
+
+### 43. "Add to collection" shows the error screen after a lost request
+
+**Minor · Broken · Selection toolbar, file page · evidence: code · fix: a small change**
+
+The list of collections is loaded from the Collections page's own address, not from `/api/` (`app/hooks/useCollectionOptions.ts`). When that request gets no answer, `keepPageOnLostReply` takes it for a move to another page and shows the error screen. The same effect asks again whenever it is idle without data, so an empty answer would repeat with no pause. Parked by the owner on 24 Dec.
+
+**Fix:** Give the menu an `/api/collections` list to load, and load it once each time it opens.

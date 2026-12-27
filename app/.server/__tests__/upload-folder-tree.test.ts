@@ -2,11 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import pg from 'pg'
 import { prisma } from '@/services/db'
 import {
+  addFavorites,
   copyItem,
   createFolder,
   createUploadedItem,
   getCardItems,
   moveItems,
+  recordItemActivities,
   getFolderContent,
   resolveUploadFolders,
   trashItems,
@@ -706,6 +708,69 @@ describe('an upload racing a trash of its folder', () => {
     expect(await prisma.item.count({ where: { parentId: sub } })).toBe(0)
   })
 
+  /**
+   * The activity insert after an upload takes FOR KEY SHARE on each folder it
+   * names, in the foreign-key check. It took them parent first, as the tree was
+   * made, while a trash takes them FOR UPDATE in id order: with a child whose id
+   * sorts first, each held the folder the other waited for (CI, 26 Dec 2026).
+   */
+  it('an upload activity and a trash take their folders in one order', async () => {
+    const withLead = (lead: string) => uid('Item').replace('_', `_${lead}`) as ReturnType<typeof uid>
+    const root = await makeFolder('activity-order', rootId)
+    const parent = await makeFolder('x', root, 'normal', withLead('z'))
+    const child = await makeFolder('y', parent, 'normal', withLead('0'))
+    const recorded = () => prisma.activity.count({ where: { itemId: { in: [parent, child] } } })
+    // Something else holds the parent, so the trash takes the child and waits there.
+    await blocker.query('BEGIN')
+    await blocker.query(`SELECT 1 FROM "Item" WHERE "id" = $1 FOR KEY SHARE`, [parent])
+    let trash: Promise<unknown> | undefined
+    try {
+      trash = trashItems([root], ownerId).then(
+        () => 'trashed',
+        (error) => error
+      )
+      await untilBlocked('%"Held"%FOR UPDATE%')
+      recordItemActivities('upload', [
+        { id: parent, uploadId: '' },
+        { id: child, uploadId: '' },
+      ])
+      await sleep(300)
+    } finally {
+      await blocker.query('COMMIT')
+    }
+
+    expect(await trash).toBe('trashed')
+    await expect.poll(recorded, { timeout: 3000 }).toBe(2)
+  })
+
+  /** The same rule for favorites: they were inserted in the order they were picked. */
+  it('favoriting several folders and a trash take them in one order', async () => {
+    const withLead = (lead: string) => uid('Item').replace('_', `_${lead}`) as ReturnType<typeof uid>
+    const root = await makeFolder('favorite-order', rootId)
+    const last = await makeFolder('x', root, 'normal', withLead('z'))
+    const first = await makeFolder('y', root, 'normal', withLead('0'))
+    // Something else holds the last folder, so the trash takes the first and waits there.
+    await blocker.query('BEGIN')
+    await blocker.query(`SELECT 1 FROM "Item" WHERE "id" = $1 FOR KEY SHARE`, [last])
+    let trash: Promise<unknown> | undefined
+    let favoriting: Promise<unknown> | undefined
+    try {
+      trash = trashItems([root], ownerId).then(
+        () => 'trashed',
+        (error) => error
+      )
+      await untilBlocked('%"Held"%FOR UPDATE%')
+      favoriting = addFavorites([last, first], ownerId).catch((error) => error)
+      await sleep(300)
+    } finally {
+      await blocker.query('COMMIT')
+    }
+
+    expect({ trash: await trash, favoriting: await favoriting }).toEqual({ trash: 'trashed', favoriting: 2 })
+    const saved = await prisma.favorite.findMany({ where: { itemId: { in: [last, first] } } })
+    expect(saved.map((f) => [f.itemId, f.favoritedById]).sort()).toEqual([[first, ownerId], [last, ownerId]])
+  })
+
   async function makeFile(name: string, parentId: string) {
     const id = uid('Item')
     await prisma.item.create({
@@ -1019,13 +1084,42 @@ describe('moveItems', () => {
     expect((await totalsOf(rootId)).size).toBe(rootBefore.size)
   })
 
-  it('lets a collaborator with write on the items and the destination move them in the owner’s drive', async () => {
-    const from = await makeFolder('collab-move-from', rootId)
-    const to = await makeFolder('collab-move-to', rootId)
+  it('records each item’s own folder as its origin when one move gathers from several (item 112)', async () => {
+    const a = await makeFolder('origin-a', rootId)
+    const b = await makeFolder('origin-b', rootId)
+    const to = await makeFolder('origin-to', rootId)
+    const fromA = await makeFile('from-a.txt', a, 1n)
+    const alsoFromA = await makeFile('also-from-a.txt', a, 1n)
+    const fromB = await makeFile('from-b.txt', b, 1n)
+    const ids = [fromA, alsoFromA, fromB]
+
+    await moveItems(ids, to, ownerId)
+
+    // The activity is written after the move answers.
+    const moves = () =>
+      prisma.activity.findMany({
+        where: { itemId: { in: ids }, action: { move: { isNot: null } } },
+        select: { itemId: true, action: { select: { move: true } } },
+      })
+    await expect.poll(async () => (await moves()).length, { timeout: 5_000 }).toBe(3)
+    const origins = new Map((await moves()).map((m) => [m.itemId, m.action?.move]))
+    expect(origins.get(fromA)).toMatchObject({ fromParentId: a, fromParentName: 'origin-a', toParentId: to })
+    expect(origins.get(alsoFromA)).toMatchObject({ fromParentId: a, fromParentName: 'origin-a', toParentId: to })
+    expect(origins.get(fromB)).toMatchObject({ fromParentId: b, fromParentName: 'origin-b', toParentId: to })
+  })
+
+  it('lets a collaborator move items inside a folder they can edit, in the owner’s drive', async () => {
+    const shared = await makeFolder('collab-move', rootId)
+    const from = await makeFolder('collab-move-from', shared)
+    const to = await makeFolder('collab-move-to', shared)
     const file = await makeFile('collab-moved.txt', from, 5n)
+    // Write on the item and on the destination, each on its own, is no way to
+    // take the item from the people `from` is shared with.
     await grant(file, strangerId, 'write')
     await grant(to, strangerId, 'write')
+    await expect(moveItems([file], to, strangerId)).rejects.toMatchObject({ status: 403 })
 
+    await grant(shared, strangerId, 'write')
     await moveItems([file], to, strangerId)
 
     expect(await prisma.item.findUniqueOrThrow({ where: { id: file } })).toMatchObject({

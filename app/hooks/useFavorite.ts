@@ -35,7 +35,8 @@ type FavoriteResponse = { favorited?: boolean; error?: string }
  * </DropdownMenuItem>
  */
 export function useFavorite(itemId: string, initiallyFavorited = false) {
-  const fetcher = useFetcher<FavoriteResponse>()
+  // Keyed by item: the answer lasts while anything showing this item uses the hook.
+  const fetcher = useFetcher<FavoriteResponse>({ key: `favorite:${itemId}` })
 
   const favorited =
     fetcher.formData?.get('intent') === 'favorite'
@@ -56,5 +57,7 @@ export function useFavorite(itemId: string, initiallyFavorited = false) {
     favorited,
     toggle,
     isPending: fetcher.state !== 'idle',
+    /** The last answer, for `useRefusal`. */
+    reply: fetcher.data,
   }
 }

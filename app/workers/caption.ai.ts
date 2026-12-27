@@ -10,8 +10,10 @@
  * Best-effort, like OCR: without WebGPU's `shader-f16` (the vision encoder is
  * fp16) it captions nothing and says why, and the image stays findable by name.
  * A worker that reports any error, or crashes, is ended; the next image
- * starts a fresh one on a fresh GPU device. After 60 s unused the worker is
- * ended too, which gives back all of its GPU memory.
+ * starts a fresh one on a fresh GPU device. One that goes silent for
+ * `CAPTION_SILENCE_MS` is ended the same way: a job that never settles would
+ * hold the queue, and every later AI job in the tab, forever. After 60 s
+ * unused the worker is ended too, which gives back all of its GPU memory.
  */
 import { detectAiDevice } from '@/ai/capabilities'
 import { CAPTION_MODEL } from '@/ai/features/caption/models'
@@ -23,6 +25,13 @@ import type { CaptionRequest, CaptionResponse, CaptionTiming } from './caption.w
 
 /** How long the model stays loaded after its last caption. Same as the embedding model. */
 export const CAPTION_IDLE_RELEASE_MS = 60_000
+
+/**
+ * How long the worker may stay silent before it is ended. Download progress
+ * counts as a sign of life, so this only has to cover loading the model and
+ * writing one caption: 26 s on an Intel integrated GPU (26 Dec 2026).
+ */
+export const CAPTION_SILENCE_MS = 180_000
 
 export type CaptionResult =
   /** `caption` is null when the model said too little to keep. */
@@ -140,14 +149,26 @@ export async function captionImage(
       const started = performance.now()
       const target = getWorker()
       const id = nextRequestId++
+      let silence: ReturnType<typeof setTimeout> | undefined
+      const restartSilence = () => {
+        clearTimeout(silence)
+        silence = setTimeout(
+          () => endWorker(target, new Error('Caption worker stopped answering')),
+          CAPTION_SILENCE_MS
+        )
+      }
       const reply = await new Promise<Reply>((resolve, reject) => {
-        pending.set(id, { resolve, reject, onProgress: options.onProgress })
-        target.postMessage({
-          id,
-          image,
-          wantsProgress: options.onProgress !== undefined,
-        } satisfies CaptionRequest)
-      })
+        pending.set(id, {
+          resolve,
+          reject,
+          onProgress: (progress) => {
+            restartSilence()
+            options.onProgress?.(progress)
+          },
+        })
+        restartSilence()
+        target.postMessage({ id, image, wantsProgress: true } satisfies CaptionRequest)
+      }).finally(() => clearTimeout(silence))
       lastUsedAt = Date.now()
       return {
         status: 'captioned' as const,

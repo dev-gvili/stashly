@@ -3,7 +3,7 @@ import { isSearchIndexSubmission } from '@/utils/revalidation'
 import { isReloadingAfterLostReply } from '@/utils/lost-reply'
 // <head> via `precedence`), so the ligature font never ships on non-markdown
 // pages. Code blocks use 'JetBrains Mono Variable' — see `.markdown-stage code`.
-import { searchActivities } from '@/services/activity-actions'
+import { activityFilterFor, searchActivities } from '@/services/activity-actions'
 import { AudioStage } from '@/components/views/item-page/audio-stage'
 import { ImageStage } from '@/components/views/item-page/image-stage'
 import { ItemPanel } from '@/components/views/item-page/item-panel'
@@ -23,8 +23,10 @@ import {
   loadMarkdownDocument,
   loadTextDocument,
 } from '@/services/item-actions'
+import { listItemPermissionsForUser } from '@/services/permission-actions'
 import { getPresignedUrl } from '@/services/s3'
 import type { StashItemPanel } from '@/types/stash.types'
+import { toErrorInfo } from '@/utils/api.errors'
 import { StashlyPrefixMap } from '@/utils/converters'
 import { detectMediaKind, type MediaKind } from '@/utils/media-kind'
 import { cn } from '@/utils/styles'
@@ -97,50 +99,54 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
         decodeURIComponent(params.fileId)
       )) ?? params.fileId)
 
-  const [allCrumbs, acts, item, siblings] = await Promise.all([
+  const [crumbs, acts, item, siblings, access] = await Promise.all([
     breadcrumbs(fileId, session.user.id),
-    searchActivities({
-      ownerId: { equals: session.user.id },
-      itemId: { equals: fileId },
-      take: 20,
-      include: {
-        time: true,
-        item: true,
-        action: {
-          include: {
-            create: true,
-            rename: true,
-            move: true,
-            delete: true,
-            restore: true,
-            copy: true,
-            share: true,
-            version: true,
-            comment: true,
-            permission: true,
-            upload: true,
-            pin: true,
-            edit: true,
-            collection: true,
-            favorite: true,
-            bucket: true,
+    // The file's owners see its history; for anyone else it is empty.
+    activityFilterFor(session.user.id, fileId).then((filter) =>
+      searchActivities({
+        ...filter,
+        take: 20,
+        include: {
+          time: true,
+          item: true,
+          action: {
+            include: {
+              create: true,
+              rename: true,
+              move: true,
+              delete: true,
+              restore: true,
+              copy: true,
+              share: true,
+              version: true,
+              comment: true,
+              permission: true,
+              upload: true,
+              pin: true,
+              edit: true,
+              collection: true,
+              favorite: true,
+              bucket: true,
+            },
           },
+          access: true,
         },
-        access: true,
-      },
-      cursor: new URL(request.url)?.searchParams?.get('cursor') || '',
-      orderBy: { time: { observedAt: 'desc' } },
-      strategy: 'cursor',
+        cursor: new URL(request.url)?.searchParams?.get('cursor') || '',
+        orderBy: { time: { observedAt: 'desc' } },
+        strategy: 'cursor',
+      })
+    ).catch((e) => {
+      if (toErrorInfo(e).status !== 403) throw e
+      return { data: [] }
     }),
     getFileItem(session.user.id, fileId, params.folderId),
     // Media items in the same folder, for the prev/next stage navigation. For
-    // non-media files (or folders the user doesn't own) the current item just
+    // non-media files (or folders the user can't open) the current item just
     // won't be in the list and the nav stays hidden.
     getMediaSiblings(session.user.id, params.folderId),
+    // Who can open it, and what the viewer may do: the panel and the toolbar.
+    listItemPermissionsForUser(session.user.id, fileId),
   ])
-
-  const crumbs =
-    item.ownerId === session.user.id ? allCrumbs : allCrumbs.slice(-1)
 
   const kind = detectMediaKind(item)
   const src =
@@ -183,7 +189,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       ? getStoredNarration(session.user.id, item.id, item.name).catch(() => null)
       : null
 
-  return { item, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap, narration }
+  return { item, access, role: access.role, crumbs, activities: acts.data, src, siblings, kind, markdownDoc, textDoc, depthMap, narration }
 }
 
 export default function FilePage({ loaderData, params }: Route.ComponentProps) {
@@ -193,9 +199,9 @@ export default function FilePage({ loaderData, params }: Route.ComponentProps) {
   if (!kind) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-8 text-muted-foreground">
-        <p className="font-stashly text-sm">
+        <h1 className="font-stashly text-sm">
           {item.name} — viewer not yet implemented for this file type
-        </p>
+        </h1>
       </div>
     )
   }
@@ -212,6 +218,8 @@ export default function FilePage({ loaderData, params }: Route.ComponentProps) {
         'absolute inset-0 grid h-screen min-h-0 w-full grid-cols-[minmax(0,1fr)_auto] gap-2 pb-10'
       )}
     >
+      {/* Here and not in the details panel, which a phone and a closed panel don't show. */}
+      <h1 className="sr-only">{item.name}</h1>
       {kind === 'pdf' || kind === 'markdown' || kind === 'text' ? (
         // A document gets Echo's player floating over its bottom-right corner once
         // there is a narration to play. Floating, not stacked: the stages size
@@ -295,9 +303,15 @@ function Stage({
 /** Narrows the loader item to the subset ItemPanel renders. */
 function buildPanelItem({
   item,
+  access,
   activities,
   src,
 }: Route.ComponentProps['loaderData']): StashItemPanel {
+  const people = [
+    ...(access.owner ? [{ ...access.owner, role: 'owner' }] : []),
+    ...access.permissions.flatMap((p) => p.users.map((user) => ({ ...user, role: p.roles }))),
+    ...access.inherited.map(({ user, role }) => ({ ...user, role })),
+  ]
   return {
     id: item.id,
     name: item.name,
@@ -324,7 +338,9 @@ function buildPanelItem({
     video: item.video,
     image: item.image,
     favorites: item.favorites,
-    permissions: item.permissions,
+    // Shared twice, here and through a folder: once in the list.
+    people: people.filter((p, i) => people.findIndex((q) => q.id === p.id) === i),
+    role: access.role,
     collections: item.memberships.map((m) => m.collection),
     activities,
   }

@@ -54,7 +54,7 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [ownerId, strangerId] } } })
 }, 120_000) // the 22,000-item test leaves rows the wipe takes longer than 10 s to remove
 
-describe('trash requires write access', () => {
+describe('only the owner trashes an item, or whoever uploaded it and can still edit it', () => {
   it('refuses a user with no access: 403, item untouched', async () => {
     const item = await makeItem('not-yours')
     await expect(trashItem(item, strangerId)).rejects.toMatchObject({ errorCode: 'FORBIDDEN', status: 403 })
@@ -68,8 +68,17 @@ describe('trash requires write access', () => {
     expect(await statusOf(item)).toBe('normal')
   })
 
-  it('allows a user granted write access', async () => {
+  it('refuses a user with write access: editing is not deleting', async () => {
     const item = await makeItem('shared-write')
+    await grant(strangerId, item, 'write')
+    await expect(trashItem(item, strangerId)).rejects.toMatchObject({ errorCode: 'FORBIDDEN', status: 403 })
+    expect(await statusOf(item)).toBe('normal')
+  })
+
+  it('allows the user who uploaded it, while they can edit it', async () => {
+    const item = await makeItem('uploaded-here')
+    await prisma.item.update({ where: { id: item }, data: { ownerId: strangerId } })
+    await expect(trashItem(item, strangerId)).rejects.toMatchObject({ errorCode: 'FORBIDDEN', status: 403 })
     await grant(strangerId, item, 'write')
     await trashItem(item, strangerId)
     expect(await statusOf(item)).toBe('trashed')

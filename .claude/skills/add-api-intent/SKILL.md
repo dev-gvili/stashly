@@ -1,7 +1,6 @@
 ---
 name: add-api-intent
 description: Use to add one new `intent` to an existing Stashly API action route — the Zod discriminated-union member, parse handling, action function with inline permissions, and a test — "/add-api-intent <route> <intent>". Extends existing files; creates none unless unavoidable. Stashly repo.
-disable-model-invocation: true
 ---
 
 # Add an API intent

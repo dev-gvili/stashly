@@ -27,7 +27,7 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     cors: true,
-    allowedHosts: ['*', 'localhost:80', '.ngrok-free.app', '.ngrok-free.dev'],
+    allowedHosts: ['*', 'localhost:80'],
     host: true,
     // React Router typegen rm -rf's and rewrites these; on Windows a scandir
     // mid-delete yields UNKNOWN (not ENOENT), which chokidar re-emits and

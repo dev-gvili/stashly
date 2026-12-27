@@ -55,7 +55,8 @@ async function call(
     if (result instanceof Response) return { status: result.status, body: await result.json() }
     const wrapped = result as { type?: string; data?: Answer['body']; init?: { status?: number } }
     if (wrapped.type !== 'DataWithResponseInit') return { status: 200, body: result as Answer['body'] }
-    return { status: wrapped.init?.status ?? 200, body: wrapped.data ?? {} }
+    // A resource route's `data()` goes out as JSON, which throws on a BigInt.
+    return { status: wrapped.init?.status ?? 200, body: await Response.json(wrapped.data ?? {}).json() }
   } catch (thrown) {
     const { status, message } = toErrorInfo(thrown)
     return { status: status ?? 500, body: { error: message } }
@@ -258,25 +259,59 @@ describe('/api/comments and /api/versions', () => {
     expect((await prisma.item.findUniqueOrThrow({ where: { id: itemId } })).updatedAt).toEqual(before.updatedAt)
     expect((await call(versions.action, writer, { params, form: create })).status).toBe(201)
   })
+
+  it('restores a version, answering with sizes as numbers', async () => {
+    const form = { intent: 'restore_version', versionId }
+    expect(await call(versions.action, writer, { params: { itemId }, form })).toMatchObject({
+      status: 200,
+      body: {
+        success: true,
+        result: { restored: { id: itemId, size: 0, inclusiveSize: 0 }, version: { id: versionId, size: null } },
+      },
+    })
+  })
+
+  it('makes, lists and reads a version, with its size as a number', async () => {
+    const params = { itemId }
+    const form = { intent: 'create_version', label: 'sized', size: '1500' }
+    const made = await call(versions.action, writer, { params, form })
+    expect(made).toMatchObject({ status: 201, body: { version: { label: 'sized', size: 1500 } } })
+    const id = made.body.version.id as string
+
+    const { versions: listed } = (await call(versions.loader, reader, { params })).body
+    expect(listed.find((v: { id: string }) => v.id === id).size).toBe(1500)
+    expect((await call(versions.loader, reader, { params: { itemId, versionId: id } })).body.version.size).toBe(1500)
+  })
 })
 
 describe('/api/locks', () => {
   const lock = (as: string) => call(locks.action, as, { form: { intent: 'lock', itemId } })
 
-  it('needs write access to lock an item', async () => {
+  it('is the owner’s: a writer can’t lock', async () => {
     expect((await lock(stranger)).status).toBe(403)
     expect((await lock(reader)).status).toBe(403)
+    expect((await lock(writer)).status).toBe(403)
     expect(await prisma.lockedItem.count({ where: { itemId } })).toBe(0)
-    expect((await lock(writer)).body).toEqual({ locked: true })
+    expect((await lock(owner)).body).toEqual({ locked: true })
   })
 
   it('drops an item from the list once its share is gone', async () => {
+    // A lock an editor made before only the owner could.
+    await prisma.lockedItem.update({ where: { itemId }, data: { lockedById: writer } })
     const mine = async () => (await call(locks.loader, writer, { query: '?intent=list' })).body.items
     expect(await mine()).toHaveLength(1)
     const shares = { itemId, users: { some: { id: writer } } }
     await prisma.permission.updateMany({ where: shares, data: { deletedAt: new Date() } })
     expect(await mine()).toEqual([])
     await prisma.permission.updateMany({ where: shares, data: { deletedAt: null } })
+  })
+
+  it('lets the owner take off a lock someone else left', async () => {
+    const unlock = (as: string) => call(locks.action, as, { form: { intent: 'unlock', itemId } })
+    await unlock(reader)
+    expect(await prisma.lockedItem.count({ where: { itemId } })).toBe(1)
+    await unlock(owner)
+    expect(await prisma.lockedItem.count({ where: { itemId } })).toBe(0)
   })
 })
 

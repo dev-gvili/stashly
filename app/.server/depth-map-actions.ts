@@ -1,7 +1,7 @@
 import { HeadObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
 import { prisma } from '@/services/db'
 import { log } from '@/services/log'
-import { itemAccessWhere } from '@/services/permission-actions'
+import { accessibleItemIds } from '@/services/permission-actions'
 import { getPresignedUrl, s3 } from '@/services/s3'
 import {
   THUMBNAIL_CACHE_CONTROL,
@@ -108,7 +108,7 @@ export const DEPTH_LIST_MAX_PAGES = 10
  * each map and its colour copy, keyed by item id. Items without both objects
  * are left out.
  *
- * One item read (read access, through `itemAccessWhere`, and the file's
+ * One item read (read access, through `accessibleItemIds`, and the file's
  * bucket) plus one `ListObjectsV2` walk of the `depth/` prefix per bucket,
  * at most `DEPTH_LIST_MAX_PAGES` pages. Each object's last-modified time goes
  * into its signed file name, so a map made again isn't served from the cache.
@@ -125,7 +125,7 @@ export async function getGalleryDepthMaps(
 ): Promise<GalleryDepthMaps> {
   if (itemIds.length === 0) return {}
   const items = await prisma.item.findMany({
-    where: { id: { in: itemIds }, ...itemAccessWhere(userId, 'read') },
+    where: { id: { in: await accessibleItemIds(userId, itemIds, 'read') } },
     select: { id: true, file: { select: { bucket: true } } },
   })
   const byBucket = new Map<string, Set<string>>()

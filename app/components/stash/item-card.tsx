@@ -1,5 +1,7 @@
 // ItemCard.tsx
+import { itemAccess } from '@/utils/item-access'
 import { Favorite } from '@/components/favorite'
+import { RefusalNote } from '@/components/core-components/refusal-note'
 import { FolderIcon } from '@/components/icons'
 import { ItemCategoryVector } from '@/components/states/vectors/category-vectors'
 import { ItemCardContext, useItemCard } from '@/hooks/useItemCard'
@@ -539,6 +541,7 @@ const ItemCardRoot = ({
   const { size, ...rest } = props
 
   const {
+    refusal,
     isDragOver,
     isFolder,
     handleDragStart,
@@ -546,6 +549,8 @@ const ItemCardRoot = ({
     handleDragLeave,
     handleDrop,
   } = useItemDragDrop({ id: rest.id, type: rest.type })
+
+  const cardRef = React.useRef<HTMLDivElement>(null)
 
   const value = React.useMemo(
     () => ({
@@ -582,10 +587,11 @@ const ItemCardRoot = ({
   return (
     <ItemCardContext.Provider value={value}>
       <Comp
+        ref={cardRef}
         data-slot="item-card"
         data-item-status={props.status}
         data-item-type={props.type}
-        draggable
+        draggable={itemAccess(props, user.id).canMove}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
@@ -635,6 +641,7 @@ const ItemCardRoot = ({
         )}
         {children}
       </Comp>
+      <RefusalNote anchor={cardRef} {...refusal} />
     </ItemCardContext.Provider>
   )
 }

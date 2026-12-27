@@ -532,7 +532,7 @@ export async function listShareTargets(
     }),
     prisma.item.findMany({
       where: {
-        ownerId: userId,
+        drive: { ownerId: userId },
         type: { in: ['file', 'folder'] },
         status: 'normal',
       },
@@ -582,6 +582,35 @@ export async function listShareTargets(
 // ---------------------------------------------------------------------------
 
 /**
+ * What an invitation to a personal item may offer: view or edit, never owner,
+ * which is whoever's drive the item sits in. And only the owner changes what
+ * someone already has, so an editor can't invite a person who is in, or
+ * themselves.
+ */
+async function assertCanInvite(
+  senderId: string,
+  itemId: string,
+  recipients: RecipientInput[]
+): Promise<void> {
+  if (recipients.some(({ role }) => role !== 'read' && role !== 'write')) {
+    throw toRouteError(StashlyErrorCode.INVALID_INPUT, 'People can be invited to view or to edit')
+  }
+  if (await hasItemPermission(senderId, itemId, 'owner')) return
+  const known = await prisma.user.findMany({
+    where: { email: { in: recipients.map((r) => r.email) } },
+    select: { id: true, email: true },
+  })
+  for (const person of known) {
+    if (await hasItemPermission(person.id, itemId, 'read')) {
+      throw toRouteError(
+        StashlyErrorCode.CONFLICT,
+        `${person.email} already has access, and only the owner can change it`
+      )
+    }
+  }
+}
+
+/**
  * Send invitations to multiple recipients to access an item.
  *
  * Creates one Invitation with N InvitationRecipient records + N Permission
@@ -590,7 +619,8 @@ export async function listShareTargets(
  *
  * @throws {StashlyError} NOT_FOUND if the item doesn't exist.
  * @throws {StashlyError} FORBIDDEN if the sender lacks write access on the item.
- * @throws {StashlyError} CONFLICT if a pending invitation for any email+item already exists.
+ * @throws {StashlyError} CONFLICT if a pending invitation for any email+item already exists,
+ *   or an editor invites someone who already has access.
  */
 export async function sendItemInvitation(
   senderId: string,
@@ -600,25 +630,21 @@ export async function sendItemInvitation(
 ): Promise<InvitationWithDetails> {
   const item = await prisma.item.findUnique({
     where: { id: itemId },
-    select: { id: true, ownerId: true },
+    select: { id: true, workspaceId: true },
   })
   if (!item) {
     throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Item not found')
   }
-
-  const isOwner = item.ownerId === senderId
-  if (!isOwner) {
-    const canWrite = await hasItemPermission(senderId, itemId, 'write')
-    if (!canWrite) {
-      throw toRouteError(
-        StashlyErrorCode.FORBIDDEN,
-        'You do not have permission to invite others to this item'
-      )
-    }
+  if (!(await hasItemPermission(senderId, itemId, 'write'))) {
+    throw toRouteError(
+      StashlyErrorCode.FORBIDDEN,
+      'You do not have permission to invite others to this item'
+    )
   }
+  const emails = recipients.map((r) => r.email)
+  if (item.workspaceId === null) await assertCanInvite(senderId, itemId, recipients)
 
   // Check for existing pending invitations for any of these emails+item
-  const emails = recipients.map((r) => r.email)
   const existing = await prisma.invitationRecipient.findFirst({
     where: {
       email: { in: emails },
@@ -948,6 +974,14 @@ export async function acceptInvitation(
     })
     throw toRouteError(StashlyErrorCode.GONE, 'Invitation has expired')
   }
+  // An invitation is worth what its sender may still give: someone who was
+  // removed since must not let anyone in.
+  if (
+    invitation.itemId &&
+    !(await hasItemPermission(invitation.senderId, invitation.itemId, 'write'))
+  ) {
+    throw toRouteError(StashlyErrorCode.GONE, 'This invitation is no longer valid')
+  }
 
   const result = await prisma.$transaction(async (tx) => {
     // Item invitation: connect user to the permission
@@ -1110,12 +1144,25 @@ export async function undoInvitationResponse(
 }
 
 /**
- * Cancel a single pending recipient of an invitation (sender only).
+ * An invitation is canceled by whoever sent it, or by the owner of the item it
+ * is for, who must be able to stop one an editor sent.
+ */
+async function assertCanCancel(
+  invitation: { senderId: string; itemId: string | null },
+  userId: string
+): Promise<void> {
+  if (invitation.senderId === userId) return
+  if (invitation.itemId && (await hasItemPermission(userId, invitation.itemId, 'owner'))) return
+  throw toRouteError(StashlyErrorCode.FORBIDDEN, 'Only the sender or the owner can cancel an invitation')
+}
+
+/**
+ * Cancel a single pending recipient of an invitation (its sender, or the item's owner).
  *
  * Soft-deletes the associated Permission record for item invitations.
  *
  * @throws {StashlyError} NOT_FOUND if the recipient doesn't exist.
- * @throws {StashlyError} FORBIDDEN if the caller is not the sender.
+ * @throws {StashlyError} FORBIDDEN for anyone else.
  * @throws {StashlyError} GONE if the recipient is not pending.
  */
 export async function cancelInvitationRecipient(
@@ -1132,12 +1179,7 @@ export async function cancelInvitationRecipient(
       'Invitation recipient not found'
     )
   }
-  if (recipient.invitation.senderId !== senderId) {
-    throw toRouteError(
-      StashlyErrorCode.FORBIDDEN,
-      'Only the sender can cancel an invitation'
-    )
-  }
+  await assertCanCancel(recipient.invitation, senderId)
   if (recipient.status !== 'pending') {
     throw toRouteError(
       StashlyErrorCode.GONE,
@@ -1171,12 +1213,12 @@ export async function cancelInvitationRecipient(
 }
 
 /**
- * Cancel an entire invitation (sender only).
+ * Cancel an entire invitation (its sender, or the item's owner).
  *
  * Cancels all pending recipients and soft-deletes their Permission records.
  *
  * @throws {StashlyError} NOT_FOUND if the invitation doesn't exist.
- * @throws {StashlyError} FORBIDDEN if the caller is not the sender.
+ * @throws {StashlyError} FORBIDDEN for anyone else.
  */
 export async function cancelInvitation(
   invitationId: string,
@@ -1186,12 +1228,7 @@ export async function cancelInvitation(
   if (!invitation) {
     throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Invitation not found')
   }
-  if (invitation.senderId !== senderId) {
-    throw toRouteError(
-      StashlyErrorCode.FORBIDDEN,
-      'Only the sender can cancel an invitation'
-    )
-  }
+  await assertCanCancel(invitation, senderId)
 
   const pendingRecipients = invitation.recipients.filter(
     (r) => r.status === 'pending'

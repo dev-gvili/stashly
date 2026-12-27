@@ -1,7 +1,6 @@
 ---
 name: db-call-count
 description: Use to count and time the database queries a Stashly route or action runs, by adding a temporary Prisma query counter — "how many queries does this make", "count DB calls", "is this N+1". Always removes the counter afterwards. Stashly repo.
-disable-model-invocation: true
 ---
 
 # DB call count

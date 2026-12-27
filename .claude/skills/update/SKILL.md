@@ -1,6 +1,6 @@
 ---
 name: update
-description: Sync tasks and refresh memory from your current activity. Use when pulling new assignments from your project tracker into TASKS.md, triaging stale or overdue tasks, filling memory gaps for unknown people or projects, or running a comprehensive scan to catch todos buried in chat and email.
+description: Sync tasks and refresh memory from your current activity. Use when pulling new assignments from your project tracker into the debt registers and TASKS.md, triaging stale or overdue tasks, filling memory gaps for unknown people or projects, or running a comprehensive scan to catch todos buried in chat and email.
 argument-hint: "[--comprehensive]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[--comprehensive]"
 
 > If you see unfamiliar placeholders or need to check which tools are connected, see [CONNECTORS.md](../../CONNECTORS.md).
 
-Keep your task list and memory current. Two modes:
+Keep your task list and memory current. Load the `task-management` skill first: `TASKS.md` only points to `docs/tech-debt.md`, `docs/ui-debt.md` and `docs/roadmap.md`, so read it here, and write every new, changed or finished item in its register with the matching line in `TASKS.md`. Two modes:
 
 - **Default:** Sync tasks from external tools, triage stale items, check memory for gaps
 - **`--comprehensive`:** Deep scan chat, email, calendar, docs — flag missed todos and suggest new memories
@@ -24,7 +24,7 @@ Keep your task list and memory current. Two modes:
 
 ### 1. Load Current State
 
-Read `TASKS.md` and `memory/` directory. If they don't exist, suggest `/productivity:start` first.
+Read `TASKS.md` and `memory/` directory, and open the register entry of any task you triage: the dates and reasons are there. If they don't exist, suggest `/productivity:start` first.
 
 ### 2. Sync Tasks from External Sources
 
@@ -38,10 +38,10 @@ If no sources are available, skip to Step 3.
 
 | External task | TASKS.md match? | Action |
 |---------------|-----------------|--------|
-| Found, not in TASKS.md | No match | Offer to add |
+| Found, not in TASKS.md | No match | Offer to add to its register |
 | Found, already in TASKS.md | Match by title (fuzzy) | Skip |
 | In TASKS.md, not in external | No match | Flag as potentially stale |
-| Completed externally | In Active section | Offer to mark done |
+| Completed externally | In Active section | Offer to close it in its register |
 
 Present diff and let user decide what to add/complete.
 
@@ -49,10 +49,10 @@ Present diff and let user decide what to add/complete.
 
 Review Active tasks in TASKS.md and flag:
 - Tasks with due dates in the past
-- Tasks in Active for 30+ days
-- Tasks with no context (no person, no project)
+- Tasks in Active for 30+ days (the date is in the register entry)
+- Tasks whose register entry says too little to start on
 
-Present each for triage: Mark done? Reschedule? Move to Someday?
+Present each for triage: Close it? Reschedule? Move to Someday? Write the answer in the register entry.
 
 ### 4. Decode Tasks for Memory Gaps
 
@@ -124,7 +124,7 @@ From your activity, these look like todos you haven't captured:
 
 1. From chat (Jan 18):
    "I'll send the updated mockups by Friday"
-   → Add to TASKS.md?
+   → Add it to a register and TASKS.md?
 
 2. From meeting "Phoenix Standup" (Jan 17):
    You have a recurring meeting but no Phoenix tasks active
@@ -132,7 +132,7 @@ From your activity, these look like todos you haven't captured:
 
 3. From email (Jan 16):
    "I'll review the API spec this week"
-   → Add to TASKS.md?
+   → Add it to a register and TASKS.md?
 ```
 
 Let user pick which to add.

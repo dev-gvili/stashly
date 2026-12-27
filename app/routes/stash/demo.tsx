@@ -100,7 +100,7 @@ function AppHeader({
           <span className="text-xs font-bold tracking-[0.35em] uppercase text-muted-foreground">
             Stashly
           </span>
-          <span className="text-border/60 text-xs leading-none">/</span>
+          <span aria-hidden className="text-border/60 text-xs leading-none">/</span>
           <span className="text-xs font-bold tracking-[0.35em] uppercase text-primary">
             Local AI
           </span>
@@ -108,7 +108,7 @@ function AppHeader({
 
         <div className="flex items-center gap-3 text-xs font-bold tracking-[0.18em] uppercase">
           {modelName && (
-            <span className="hidden sm:block text-muted-foreground/50 truncate max-w-36">
+            <span className="hidden sm:block text-muted-foreground truncate max-w-36">
               {modelName}
             </span>
           )}
@@ -133,7 +133,7 @@ function AppHeader({
                   ? 'text-destructive-foreground'
                   : isProcessing
                     ? 'text-primary'
-                    : 'text-muted-foreground/60'
+                    : 'text-muted-foreground'
               }
             >
               {STATE_LABELS[stateValue] ?? 'STANDBY'}
@@ -163,7 +163,7 @@ function UploadIdleState({ isError }: { isError: boolean }) {
         >
           {isError ? 'Upload failed — try again' : 'Drop audio or video'}
         </p>
-        <p className="text-xs tracking-[0.18em] uppercase text-muted-foreground/40">
+        <p className="text-xs tracking-[0.18em] uppercase text-muted-foreground">
           Runs entirely on your device
         </p>
       </div>
@@ -192,7 +192,7 @@ function UploadLoadingState({
         Object.entries(progress).map(([file, p]) => (
           <div key={file} className="w-full space-y-1.5">
             <div className="flex justify-between items-center">
-              <span className="text-xs tracking-wider text-muted-foreground/60 truncate max-w-44">
+              <span className="text-xs tracking-wider text-muted-foreground truncate max-w-44">
                 {file.split('/').pop()}
               </span>
               <span className="text-xs font-bold text-primary tabular-nums">
@@ -214,7 +214,7 @@ function UploadDetectingState() {
         <p className="text-xs font-bold tracking-[0.28em] uppercase text-primary">
           Detecting Language
         </p>
-        <p className="text-xs tracking-wider text-muted-foreground/50">
+        <p className="text-xs tracking-wider text-muted-foreground">
           Analyzing audio fingerprint
         </p>
       </div>
@@ -267,13 +267,13 @@ function UploadTranscribingState({
           Transcribing
         </p>
         {transcriptProgress ? (
-          <p className="text-xs tracking-wider text-muted-foreground/50">
+          <p className="text-xs tracking-wider text-muted-foreground">
             {transcriptProgress.currentChunk} / {transcriptProgress.totalChunks} chunks
             {transcriptProgress.timeProcessed > 0 &&
               ` · ${formatTime(transcriptProgress.timeProcessed)} processed`}
           </p>
         ) : audioDuration > 0 ? (
-          <p className="text-xs tracking-wider text-muted-foreground/50">
+          <p className="text-xs tracking-wider text-muted-foreground">
             {formatTime(audioDuration)} audio file
           </p>
         ) : null}
@@ -395,17 +395,17 @@ function MetadataStrip({
   gpuShort: string | null
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tracking-[0.15em] text-muted-foreground/50 uppercase animate-in fade-in duration-300 pb-4 border-b border-border/20">
-      <span className="normal-case text-muted-foreground/70 truncate max-w-56">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tracking-[0.15em] text-muted-foreground uppercase animate-in fade-in duration-300 pb-4 border-b border-border/20">
+      <span className="normal-case text-muted-foreground truncate max-w-56">
         {fileInfo.name}
       </span>
-      <span className="text-border/40">·</span>
+      <span aria-hidden className="text-border/40">·</span>
       <span>{fileInfo.size}</span>
-      <span className="text-border/40">·</span>
+      <span aria-hidden className="text-border/40">·</span>
       <span>{formatTime(fileInfo.duration)}</span>
       {detectedLanguage && (
         <>
-          <span className="text-border/40">·</span>
+          <span aria-hidden className="text-border/40">·</span>
           <span className="flex items-center gap-1">
             <LanguageIcon className="w-3 h-3" />
             <span className="capitalize">{detectedLanguage.language}</span>
@@ -501,11 +501,11 @@ function TranscriptCard({
         </div>
       </ScrollArea>
       <div className="flex items-center gap-3 px-4 py-2 border-t border-border/30">
-        <span className="text-xs tracking-[0.18em] uppercase text-muted-foreground/35">
+        <span className="text-xs tracking-[0.18em] uppercase text-muted-foreground">
           {wordCount.toLocaleString()} words
         </span>
-        <span className="text-border/30">·</span>
-        <span className="text-xs tracking-[0.18em] uppercase text-muted-foreground/35">
+        <span aria-hidden className="text-border/30">·</span>
+        <span className="text-xs tracking-[0.18em] uppercase text-muted-foreground">
           ~{approxTokens.toLocaleString()} tokens
         </span>
       </div>
@@ -525,7 +525,7 @@ function SummaryCard({
   return (
     <div className="border border-border/50 animate-in slide-in-from-bottom-3 fade-in duration-400">
       <div className="flex items-center justify-between px-4 py-2 border-b border-border/50">
-        <span className="text-xs font-bold tracking-[0.3em] uppercase text-muted-foreground/50">
+        <span className="text-xs font-bold tracking-[0.3em] uppercase text-muted-foreground">
           Summary
         </span>
         <Button
@@ -533,7 +533,7 @@ function SummaryCard({
           title="Copy Summary"
           variant="ghost"
           size="icon-sm"
-          className="text-muted-foreground/50 hover:text-foreground"
+          className="text-muted-foreground hover:text-foreground"
         >
           <CopyIcon className="size-3.5!" />
         </Button>
@@ -541,7 +541,7 @@ function SummaryCard({
       <div className="px-4 py-4">
         <p
           dir={detectedLanguage?.language === 'he' ? 'rtl' : 'ltr'}
-          className="text-sm text-muted-foreground/80 leading-relaxed whitespace-pre-wrap"
+          className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap"
         >
           {summary}
         </p>
@@ -561,7 +561,7 @@ function KeywordsTagsGrid({
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 animate-in slide-in-from-bottom-3 fade-in duration-400">
       {keywords.length > 0 && (
         <div className="space-y-2.5">
-          <span className="text-xs font-bold tracking-[0.3em] uppercase text-muted-foreground/50">
+          <span className="text-xs font-bold tracking-[0.3em] uppercase text-muted-foreground">
             Keywords
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -575,7 +575,7 @@ function KeywordsTagsGrid({
       )}
       {generatedTags.length > 0 && (
         <div className="space-y-2.5">
-          <span className="text-xs font-bold tracking-[0.3em] uppercase text-muted-foreground/50">
+          <span className="text-xs font-bold tracking-[0.3em] uppercase text-muted-foreground">
             Tags
           </span>
           <div className="flex flex-wrap gap-1.5">
@@ -680,7 +680,8 @@ export default function App() {
     <div className="min-h-screen bg-background text-foreground font-stashly">
       <AppHeader modelName={context.modelName} stateValue={stateValue} isProcessing={isProcessing} />
 
-      <main className="max-w-4xl mx-auto px-6 py-12 space-y-8">
+      <div className="max-w-4xl mx-auto px-6 py-12 space-y-8">
+        <h1 className="sr-only">Local AI demo</h1>
         <div className="space-y-3">
           <UploadZone
             stateValue={stateValue}
@@ -697,7 +698,7 @@ export default function App() {
                 onClick={handleCancel}
                 variant="ghost"
                 size="sm"
-                className="text-xs font-bold tracking-[0.25em] uppercase text-muted-foreground/50 hover:text-destructive-foreground gap-1.5 h-7"
+                className="text-xs font-bold tracking-[0.25em] uppercase text-muted-foreground hover:text-destructive-foreground gap-1.5 h-7"
               >
                 <RemoveIcon className="w-3 h-3" />
                 Cancel
@@ -749,7 +750,7 @@ export default function App() {
         {(context.keywords.length > 0 || context.generatedTags.length > 0) && (
           <KeywordsTagsGrid keywords={context.keywords} generatedTags={context.generatedTags} />
         )}
-      </main>
+      </div>
     </div>
   )
 }

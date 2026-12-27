@@ -14,14 +14,14 @@ Initialize the task and memory systems, then open the unified dashboard.
 ### 1. Check What Exists
 
 Check the working directory for:
-- `TASKS.md` — task list
+- `TASKS.md` — list of open tasks, each pointing to its entry in `docs/tech-debt.md`, `docs/ui-debt.md` or `docs/roadmap.md`
 - `CLAUDE.md` — working memory
 - `memory/` — deep memory directory
 - `dashboard.html` — the visual UI
 
 ### 2. Create What's Missing
 
-**If `TASKS.md` doesn't exist:** Create it with the standard template (see task-management skill). Place it in the current working directory.
+**If `TASKS.md` doesn't exist:** Create it at the repo root with one line for each open item in the registers (the `task-management` skill has the format).
 
 **If `dashboard.html` doesn't exist:** Copy it from `${CLAUDE_PLUGIN_ROOT}/skills/dashboard.html` to the current working directory.
 
@@ -33,7 +33,7 @@ Check the working directory for:
 
 **Remote, sandboxed, cloud, or Cowork session:** do NOT use `open` or `xdg-open` — the agent runs in a VM and shell open commands won't reach the user's browser. Instead, tell the user: "Dashboard is ready at `dashboard.html`. Open it from your file browser to get started."
 
-The dashboard reads and writes `TASKS.md` through the browser's File System Access API, so tell the user to click **Connect folder** and pick the directory that holds `TASKS.md`. In browsers without that API (Firefox, Safari) it falls back to loading a file and downloading the edited copy.
+A task ticked or added on the dashboard changes `TASKS.md` alone, so make the same change in its register (`task-management`). The dashboard reads and writes `TASKS.md` through the browser's File System Access API, so tell the user to click **Connect folder** and pick the directory that holds `TASKS.md`. In browsers without that API (Firefox, Safari) it falls back to loading a file and downloading the edited copy.
 
 ### 4. Orient the User
 

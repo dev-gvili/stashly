@@ -1,6 +1,7 @@
 import { sessionContext } from '@/.server/middleware/context'
 import { GridLayout } from '@/components/views/grid-view'
 import { FileCardDetail } from '@/components/core-components/file-card-variants'
+import { ItemCard } from '@/components/stash/item-card'
 import { FolderCardTab } from '@/components/views/folder-card-components/folder-card-tab'
 import { getItemsSharedWithUser } from '@/services/share-actions'
 import type { Route } from './+types/shares'
@@ -25,6 +26,14 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   return getItemsSharedWithUser(session.user.id, { cursor, limit: 50 })
 }
 
+/** A shared item's menu: what they may do with it, and a way out of it. */
+const SharedItemMenu = () => (
+  <>
+    <ItemCard.Actions.Default />
+    <ItemCard.Actions.Leave />
+  </>
+)
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -37,18 +46,22 @@ export default ({ loaderData }: Route.ComponentProps) => {
 
   if (items.length === 0 && !isLoading) {
     return (
-      <GenericEmptyState
-        icon={<EmptySharesVector />}
-        title="Nothing shared with you yet"
-        description="Items shared with you via links or direct invitations will appear here."
-      />
+      <>
+        <h1 className="sr-only">Shares</h1>
+        <GenericEmptyState
+          icon={<EmptySharesVector />}
+          title="Nothing shared with you yet"
+          description="Items shared with you via links or direct invitations will appear here."
+        />
+      </>
     )
   }
 
   return (
     <Fragment key={id}>
+      <h1 className="sr-only">Shares</h1>
       <SelectionProvider items={items?.map((i) => i.id)}>
-        <GridLayout>
+        <GridLayout always>
           {items.map((item) => (
             <motion.div
               key={item.id}
@@ -56,9 +69,11 @@ export default ({ loaderData }: Route.ComponentProps) => {
               transition={{ duration: 0.2 }}
             >
               {item.type === 'folder' ? (
-                <FolderCardTab {...item} />
+                <FolderCardTab {...item}>
+                  <SharedItemMenu />
+                </FolderCardTab>
               ) : (
-                <FileCardDetail item={item} showActions={false} />
+                <FileCardDetail item={item} actions={<SharedItemMenu />} />
               )}
             </motion.div>
           ))}

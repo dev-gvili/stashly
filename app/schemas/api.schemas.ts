@@ -909,6 +909,18 @@ export const versionsApiRouteInput = z.discriminatedUnion('intent', [
   }),
 ])
 
+/**
+ * A version as `/api/versions` sends it. The payload is JSON, which has no
+ * BigInt, so its size goes out as a number, or null when none was given.
+ */
+export const versionOutput = z.object({ size: z.coerce.number().nullable() }).loose()
+
+/** Answer to `restore_version`: the item's byte counts go out as numbers too. */
+export const restoreVersionOutput = z.object({
+  restored: z.object({ size: z.coerce.number(), inclusiveSize: z.coerce.number() }).loose(),
+  version: versionOutput,
+})
+
 // ====================================================== //
 // =================== Users Api Route ================== //
 // ====================================================== //
@@ -1081,6 +1093,22 @@ export const subscriptionApiRouteInput = z.discriminatedUnion('intent', [
   }),
 ])
 
+/** A storage plan as JSON: `storageLimit` is a BigInt column, sent as a number. */
+const storagePlanOutput = z.object({
+  id: z.string(),
+  name: z.string(),
+  tag: z.string(),
+  description: z.string().nullable(),
+  type: z.string(),
+  storageLimit: z.coerce.number(),
+  workspaceLimit: z.number(),
+  memberLimit: z.number(),
+  features: z.array(z.string()),
+  priceCents: z.number().nullable(),
+  currency: z.string().nullable(),
+  stripePriceId: z.string().nullable(),
+})
+
 /**
  * Output of the `/api/subscription` loader: the active subscription and its
  * plan, or `null`. Parsed before it is sent, so the plan's `storageLimit`
@@ -1098,23 +1126,13 @@ export const subscriptionLoaderOutput = z.object({
       storagePlanId: z.string(),
       stripeSubscriptionId: z.string().nullable(),
       ownerId: z.string(),
-      storagePlan: z.object({
-        id: z.string(),
-        name: z.string(),
-        tag: z.string(),
-        description: z.string().nullable(),
-        type: z.string(),
-        storageLimit: z.coerce.number(),
-        workspaceLimit: z.number(),
-        memberLimit: z.number(),
-        features: z.array(z.string()),
-        priceCents: z.number().nullable(),
-        currency: z.string().nullable(),
-        stripePriceId: z.string().nullable(),
-      }),
+      storagePlan: storagePlanOutput,
     })
     .nullable(),
 })
+
+/** Answer to `update_plan`: the plan the user is on now. */
+export const updatePlanOutput = z.object({ plan: storagePlanOutput })
 
 // ====================================================== //
 // ================ Workspaces Api Route ================ //
@@ -1164,6 +1182,12 @@ export const permissionsApiRouteInput = z.discriminatedUnion('intent', [
     intent: z.literal('revoke_permission'),
     itemId: z.string().nonempty(),
     userId: z.string().nonempty(),
+  }),
+  z.object({
+    intent: z.literal('leave_item'),
+    itemId: z.string().nonempty(),
+    /** Save a copy to their own files before leaving. */
+    keepCopy: z.union([z.boolean(), z.stringbool()]).default(false),
   }),
   z.object({
     intent: z.literal('expire_permission'),

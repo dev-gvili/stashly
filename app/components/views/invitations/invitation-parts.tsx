@@ -196,7 +196,7 @@ export function FilePreviewGrid({
           <ChevronRightIcon className="size-3.5" />
         </button>
       )}
-      <GridLayout>
+      <GridLayout always>
         {files.slice(0, 6).map((file) => (
           <PreviewItemCard key={file.id} item={file} />
         ))}

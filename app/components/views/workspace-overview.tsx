@@ -4,7 +4,6 @@ import { EmptyPinsVector, WorkspaceEmptyVector } from '@/components/states/vecto
 import type { WorkspaceMemberRole } from '@/prisma/enums'
 import {
   formatSize,
-  formatStorageBytes,
   storagePct,
   timeAgo,
 } from '@/utils/formaters'
@@ -179,8 +178,8 @@ function OverviewOps({ workspace, members, pendingInvites, recentItems, pinnedIt
         <StatTile label="Members" value={members.length} sub={`${adminCount} admins · ${viewerCount} viewer${viewerCount !== 1 ? 's' : ''}`} />
         <StatTile
           label="Storage"
-          value={formatStorageBytes(workspace.storageUsedBytes)}
-          sub={`of ${formatStorageBytes(workspace.storageLimitBytes)} · ${pct}%`}
+          value={formatSize('byte', 'unit', workspace.storageUsedBytes)}
+          sub={`of ${formatSize('byte', 'unit', workspace.storageLimitBytes)} · ${pct}%`}
           dot="oklch(0.62 0.15 39)"
         />
         <StatTile label="Activity" value={recentItems.length} sub="items updated recently" />
@@ -220,7 +219,7 @@ function OverviewOps({ workspace, members, pendingInvites, recentItems, pinnedIt
               </div>
               <span className="flex-1 truncate">{m.name}</span>
               <RoleBadge role={m.role} />
-              <span className="text-xs text-muted-foreground tabular-nums w-14 text-right">{formatStorageBytes(m.storageBytes)}</span>
+              <span className="text-xs text-muted-foreground tabular-nums w-14 text-right">{formatSize('byte', 'unit', m.storageBytes)}</span>
             </div>
           ))}
         </div>
@@ -298,7 +297,7 @@ function OverviewOps({ workspace, members, pendingInvites, recentItems, pinnedIt
                 <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
                   <MemberAvatar name={f.ownerName} size={12} />
                   <span className="truncate">{f.ownerName.split(' ')[0]}</span>
-                  <span className="ml-auto tabular-nums">{formatStorageBytes(f.size)}</span>
+                  <span className="ml-auto tabular-nums">{formatSize('byte', 'unit', f.size)}</span>
                 </div>
               </div>
             ))}
@@ -357,8 +356,8 @@ function OverviewDossier({ workspace, members, recentItems, pinnedItems, pending
           <div className="col-span-5 space-y-2">
             <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Storage</div>
             <div className="text-[28px] font-stashly leading-none">
-              {formatStorageBytes(workspace.storageUsedBytes)}{' '}
-              <span className="text-sm text-muted-foreground">of {formatStorageBytes(workspace.storageLimitBytes)}</span>
+              {formatSize('byte', 'unit', workspace.storageUsedBytes)}{' '}
+              <span className="text-sm text-muted-foreground">of {formatSize('byte', 'unit', workspace.storageLimitBytes)}</span>
             </div>
             <MiniBar pct={pct} color="oklch(0.62 0.15 39)" />
             <div className="grid grid-cols-3 gap-3 mt-3 text-xs">
@@ -482,12 +481,12 @@ function OverviewSplit({ workspace, members, recentItems, pinnedItems, pendingIn
             <div className="mt-3 space-y-1.5">
               <div className="flex justify-between text-xs">
                 <span className="text-muted-foreground uppercase tracking-wider">Storage</span>
-                <span>{formatStorageBytes(workspace.storageUsedBytes)}</span>
+                <span>{formatSize('byte', 'unit', workspace.storageUsedBytes)}</span>
               </div>
               <MiniBar pct={pct} color={workspace.color ?? 'oklch(0.62 0.15 39)'} />
               <div className="flex justify-between text-xs text-muted-foreground uppercase tracking-wider">
                 <span>{pct}% used</span>
-                <span>{formatStorageBytes(workspace.storageLimitBytes - workspace.storageUsedBytes)} free</span>
+                <span>{formatSize('byte', 'unit', workspace.storageLimitBytes - workspace.storageUsedBytes)} free</span>
               </div>
             </div>
           </div>
@@ -577,7 +576,7 @@ function OverviewSplit({ workspace, members, recentItems, pinnedItems, pendingIn
                   <div key={f.id} className="grid grid-cols-[28px_1fr_auto_auto] items-center gap-3 py-1.5 px-2 -mx-2 rounded-sm hover:bg-muted/40 cursor-pointer">
                     <Glyph g={CAT_GLYPH[f.category] ?? 'FIL'} />
                     <div className="text-xs truncate">{f.name}</div>
-                    <span className="text-xs text-muted-foreground tabular-nums">{formatStorageBytes(f.size)}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{formatSize('byte', 'unit', f.size)}</span>
                     <MemberAvatar name={f.ownerName} size={16} />
                   </div>
                 ))}

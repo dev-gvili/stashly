@@ -1,4 +1,5 @@
 import { authMiddleware } from '@/services/middleware/auth'
+import { log } from '@/services/log'
 import { sessionContext } from '@/services/middleware/context'
 import {
   collectionsApiRouteInput,
@@ -22,7 +23,7 @@ import {
   itemFilterSchema,
 } from '@/utils/filters/item.filters'
 import { parseFormData, parseSearchParams } from '@/utils/parsers'
-import { parseOrRespond, rethrowAsResponse } from '@/utils/api.errors'
+import { parseOrRespond, rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
 import { toSearchSchema } from '@/utils'
 import type { Prisma } from '@/prisma/client'
 import { data } from 'react-router'
@@ -55,7 +56,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     cursor: parsedParams.cursor,
     where: {
       ...filters,
-      ownerId: session.user.id,
+      drive: { ownerId: session.user.id },
       status: 'normal',
       // Files only: a collection never holds folders, and a folder the modal
       // can't draw would still be picked up by its select-all-by-date.
@@ -111,69 +112,78 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     schema: collectionsApiRouteInput,
   }).catch(rethrowAsResponse)
 
-  if (formData.intent === 'create_collection') {
-    const driveId = formData.driveId ?? session.user.driveId
-    const { workspaceId, ...rest } = formData
-    if (workspaceId) {
-      await createWorkspaceCollection({
-        ...rest,
-        driveId,
-        workspaceId,
-        ownerId: session.user.id,
-      })
-    } else {
-      await createCollection({ ...rest, driveId, ownerId: session.user.id })
+  // A refusal is an answer, not a throw: thrown, it replaced the whole page.
+  try {
+    if (formData.intent === 'create_collection') {
+      const driveId = formData.driveId ?? session.user.driveId
+      const { workspaceId, ...rest } = formData
+      if (workspaceId) {
+        await createWorkspaceCollection({
+          ...rest,
+          driveId,
+          workspaceId,
+          ownerId: session.user.id,
+        })
+      } else {
+        await createCollection({ ...rest, driveId, ownerId: session.user.id })
+      }
+      return data({ ok: true })
     }
-    return data({ ok: true })
-  }
 
-  if (formData.intent === 'rename_collection') {
-    let { intent, ...rest } = formData
-    let res = await renameCollection({ ...rest, userId: session.user.id })
-    console.log('rename', res)
-    return data({ ok: true })
-  }
+    if (formData.intent === 'rename_collection') {
+      let { intent, ...rest } = formData
+      await renameCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
 
-  if (formData.intent === 'trash_collection') {
-    let { intent, ...rest } = formData
-    await trashCollection({ ...rest, userId: session.user.id })
-    return data({ ok: true })
-  }
+    if (formData.intent === 'trash_collection') {
+      let { intent, ...rest } = formData
+      await trashCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
 
-  if (formData.intent === 'clear_collection') {
-    let { intent, ...rest } = formData
-    await clearCollection({ ...rest, userId: session.user.id })
-    return data({ ok: true })
-  }
+    if (formData.intent === 'clear_collection') {
+      let { intent, ...rest } = formData
+      await clearCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
 
-  if (formData.intent === 'delete_collection') {
-    let { intent, ...rest } = formData
-    await deleteCollection({ ...rest, userId: session.user.id })
-    return data({ ok: true })
-  }
+    if (formData.intent === 'delete_collection') {
+      let { intent, ...rest } = formData
+      await deleteCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
 
-  if (formData.intent === 'restore_collection') {
-    let { intent, ...rest } = formData
-    await restoreCollection({ ...rest, userId: session.user.id })
-    return data({ ok: true })
-  }
+    if (formData.intent === 'restore_collection') {
+      let { intent, ...rest } = formData
+      await restoreCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
 
-  if (formData.intent === 'add_items_to_collection') {
-    let { intent, ...rest } = formData
-    await addItemsToCollection({ ...rest, userId: session.user.id })
-    return data({ ok: true })
-  }
+    if (formData.intent === 'add_items_to_collection') {
+      let { intent, ...rest } = formData
+      await addItemsToCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
 
-  if (formData.intent === 'remove_item_from_collection') {
-    let { intent, ...rest } = formData
-    await removeItemFromCollection({ ...rest, userId: session.user.id })
-    return data({ ok: true })
-  }
+    if (formData.intent === 'remove_item_from_collection') {
+      let { intent, ...rest } = formData
+      await removeItemFromCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
 
-  if (formData.intent === 'remove_items_from_collection') {
-    let { intent, ...rest } = formData
-    await removeItemsFromCollection({ ...rest, userId: session.user.id })
-    return data({ ok: true })
+    if (formData.intent === 'remove_items_from_collection') {
+      let { intent, ...rest } = formData
+      await removeItemsFromCollection({ ...rest, userId: session.user.id })
+      return data({ ok: true })
+    }
+  } catch (e) {
+    const err = toErrorInfo(e)
+    const status = err.status ?? 500
+    if (status >= 500) log.error('collection action failed', { intent: formData.intent, error: e })
+    // Without a status it is a crash, and its text isn't for the person.
+    const error = (err.status && err.message) || 'That didn’t work. Try again.'
+    return data({ success: false, error }, { status })
   }
 
   return data({ error: 'Invalid intent' }, { status: 400 })

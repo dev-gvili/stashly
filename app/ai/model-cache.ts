@@ -11,6 +11,7 @@
  */
 import type { env as TransformersEnv } from '@huggingface/transformers'
 import { modelUrl, type AiModel, type AiModelSpec } from './models'
+import { retryAsync } from './retry'
 
 export const MODEL_CACHE = 'stashly-models-v1'
 
@@ -131,24 +132,57 @@ async function adoptOldCopy(spec: AiModelSpec): Promise<Uint8Array<ArrayBuffer> 
   return adopted
 }
 
-async function download(spec: AiModelSpec, onChunk?: OnChunk): Promise<Uint8Array<ArrayBuffer>> {
-  const response = await fetch(modelUrl(spec))
-  if (!response.ok || !response.body) throw new Error(`${spec.file} answered ${response.status}`)
-  const bytes = new Uint8Array(spec.bytes)
-  let offset = 0
-  const reader = response.body.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (offset + value.length > bytes.length) {
-      void reader.cancel().catch(() => {})
-      throw new Error(`${spec.file} is larger than ${spec.bytes} bytes`)
-    }
-    bytes.set(value, offset)
-    offset += value.length
-    onChunk?.(value.length)
+/** How long a download may bring nothing before it counts as stalled. */
+export const DOWNLOAD_STALL_MS = 30_000
+
+class StalledDownloadError extends Error {}
+
+async function downloadOnce(spec: AiModelSpec, onChunk?: OnChunk): Promise<Uint8Array<ArrayBuffer>> {
+  const stalled = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const restartTimer = () => {
+    clearTimeout(timer)
+    timer = setTimeout(
+      () => stalled.abort(new StalledDownloadError(`${spec.file} stopped downloading`)),
+      DOWNLOAD_STALL_MS
+    )
   }
-  return offset === bytes.length ? bytes : bytes.slice(0, offset)
+  restartTimer()
+  try {
+    const response = await fetch(modelUrl(spec), { signal: stalled.signal })
+    if (!response.ok || !response.body) throw new Error(`${spec.file} answered ${response.status}`)
+    const bytes = new Uint8Array(spec.bytes)
+    let offset = 0
+    const reader = response.body.getReader()
+    for (;;) {
+      restartTimer()
+      const { done, value } = await reader.read()
+      if (done) break
+      if (offset + value.length > bytes.length) {
+        void reader.cancel().catch(() => {})
+        throw new Error(`${spec.file} is larger than ${spec.bytes} bytes`)
+      }
+      bytes.set(value, offset)
+      offset += value.length
+      onChunk?.(value.length)
+    }
+    return offset === bytes.length ? bytes : bytes.slice(0, offset)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * Downloads one file, starting over once if it stalls. A connection can go
+ * silent without closing, and `fetch` then waits forever: the model's worker
+ * never answers, and every AI job queued in the tab waits behind it.
+ */
+async function download(spec: AiModelSpec, onChunk?: OnChunk): Promise<Uint8Array<ArrayBuffer>> {
+  return retryAsync(() => downloadOnce(spec, onChunk), {
+    retries: 1,
+    delayMs: 0,
+    shouldRetry: (error) => error instanceof StalledDownloadError,
+  })
 }
 
 /**

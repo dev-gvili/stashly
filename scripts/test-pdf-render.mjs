@@ -4,7 +4,9 @@ import fs from 'fs'
 // Silence verbosity
 pdfjs.GlobalWorkerOptions.verbosity = 0
 
-const pdfPath = 'c:/Users/PoshI/Downloads/Getting_Started_with_Google_Drive.pdf'
+// node scripts/test-pdf-render.mjs <file.pdf>
+const pdfPath = process.argv[2]
+if (!pdfPath) throw new Error('Pass the path of a PDF')
 const pdfData = fs.readFileSync(pdfPath)
 
 // Try to load the PDF and render

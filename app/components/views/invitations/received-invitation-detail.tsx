@@ -11,6 +11,7 @@ import {
   UndoIcon,
 } from '@/components/icons'
 import { invitationStatusLabel } from '@/utils/formaters'
+import { refusalText } from '@/utils/refusal'
 import type { StashInvitationRecipient } from '@/types/stash.types'
 import { Button } from '@/ui/button'
 import { ScrollArea } from '@/ui/scroll-area'
@@ -55,6 +56,7 @@ export function ReceivedInvitationDetail({
 }) {
   const fetcher = useFetcher()
   const isSubmitting = fetcher.state !== 'idle'
+  const refused = isSubmitting ? null : refusalText(fetcher.data)
 
   const kind = getContextKind(invitation)
   const isSingle = kind === 'file' || kind === 'image'
@@ -187,6 +189,11 @@ export function ReceivedInvitationDetail({
         {/* Actions pinned to the bottom of the rail */}
         {isPending ? (
           <div className="flex shrink-0 flex-col gap-2.5 border-t border-input bg-card p-4">
+            {refused && (
+              <p role="alert" className="text-xs text-destructive">
+                {refused}
+              </p>
+            )}
             <fetcher.Form method="post" action="/api/invitations">
               <input type="hidden" name="intent" value="accept_invitation" />
               <input type="hidden" name="recipientId" value={recipient.id} />
@@ -227,6 +234,11 @@ export function ReceivedInvitationDetail({
               You {recipient.status === 'accepted' ? 'accepted' : 'declined'}{' '}
               this invitation.
             </p>
+            {refused && (
+              <p role="alert" className="text-xs text-destructive">
+                {refused}
+              </p>
+            )}
             {(recipient.status === 'accepted' ||
               recipient.status === 'rejected') && (
               <fetcher.Form method="post" action="/api/invitations">

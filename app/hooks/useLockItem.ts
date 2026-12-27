@@ -27,21 +27,20 @@ type LockResponse = { locked?: boolean; error?: string }
  * <Button variant="destructive" disabled={locked}>Delete</Button>
  *
  * @example
- * // Surface a server-side rejection (e.g. missing permission)
- * const { toggle, error } = useLockItem(item.id, item.locked)
- * {error && <p className="text-destructive text-sm">{error}</p>}
+ * // Say why the server refused (e.g. missing permission)
+ * const { toggle, reply } = useLockItem(item.id, item.locked)
+ * <RefusalNote anchor={anchor} {...useRefusal(reply)} />
  */
 export function useLockItem(itemId: string, initiallyLocked = false) {
-  const fetcher = useFetcher<LockResponse>()
+  // Keyed by item: the answer lasts while anything showing this item uses the hook.
+  const fetcher = useFetcher<LockResponse>({ key: `lock:${itemId}` })
 
   const locked =
     fetcher.formData?.get('intent') === 'lock'
       ? true
       : fetcher.formData?.get('intent') === 'unlock'
         ? false
-        : fetcher.data
-          ? fetcher.data.locked
-          : initiallyLocked
+        : (fetcher.data?.locked ?? initiallyLocked)
 
   const toggle = useCallback(() => {
     const intent = locked ? 'unlock' : 'lock'
@@ -52,6 +51,7 @@ export function useLockItem(itemId: string, initiallyLocked = false) {
     locked,
     toggle,
     isPending: fetcher.state !== 'idle',
-    error: fetcher.data?.error,
+    /** The last answer, for `useRefusal`. */
+    reply: fetcher.data,
   }
 }

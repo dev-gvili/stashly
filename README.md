@@ -63,6 +63,7 @@ Search looks at file names, at the text inside documents and at meaning, so a re
 ### Share with people
 
 - Invite people to a file or folder by email address, each with their own role. Invitations and shared items appear inside the app; no email is sent.
+- Or send a link that opens a file or folder to look at and download. Choose who can open it, and add an end date or a password.
 - Before you share, a check called Tripwire warns about sensitive data in the file, such as bank account numbers.
 - Notifications arrive live, without reloading the page.
 
@@ -180,7 +181,7 @@ pnpm prisma migrate deploy
 pnpm prisma db seed
 ```
 
-New accounts start on the free plan (a storage limit, not a payment), so sign-up fails without the seed.
+New accounts start on the free plan (a storage limit, not a payment), so sign-up fails without the seed. Run the seed on a new database only: **it deletes everything in the tables first.** Commands that change a real database ask first; [docs/database-safety.md](docs/database-safety.md) says how.
 
 **6. Run it**
 
@@ -219,7 +220,7 @@ The type check allows a fixed list of known errors and fails on any new one.
 ## Not finished yet
 
 - **Workspaces** for teams: you can create one and open its page, but members, settings and several other pages are placeholders.
-- **Public share links:** nothing opens a link yet. Share by inviting people instead.
+- **Some share links:** `embed` and `upload` links, and links to a collection, can't be opened yet.
 - **Transcribing audio and video** isn't part of the app yet.
 - **Comments and version history** exist on the server only.
 - **Payments:** there are no paid plans.

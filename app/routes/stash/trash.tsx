@@ -14,6 +14,7 @@ import {
   getTrashFolderTrail,
   retrieveUserUsageMetrics,
   TRASH_ROOTS,
+  trashOf,
 } from '@/services/item-actions'
 import { parseSearchParams } from '@/utils/parsers'
 import { parseOrRespond } from '@/utils/api.errors'
@@ -113,9 +114,10 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
 
   let [page, stats] = await Promise.all([
     getPaginatedItems({
-      // Always the signed-in user's own items: `currentUserId` above is not a
-      // scoping filter (see item.filters.ts), and without this Trash listed
-      // every user's trashed items.
+      // Always the signed-in user's own Trash (`trashOf`): `currentUserId`
+      // above is not a scoping filter (see item.filters.ts), and without this
+      // Trash listed every user's trashed items. Inside a folder,
+      // `getTrashFolderTrail` has already refused one that isn't theirs.
       //
       // At the top, only what was trashed directly: a trashed folder is one
       // entry, not the folder plus every file inside it. Inside a folder, its
@@ -123,8 +125,9 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
       where: {
         AND: [
           filters,
-          { ownerId: session.user.id },
-          folderId ? { parentId: folderId, status: 'trashed' } : TRASH_ROOTS,
+          folderId
+            ? { parentId: folderId, status: 'trashed' }
+            : { AND: [trashOf(session.user.id), TRASH_ROOTS] },
         ],
       },
       ...parsedParams,
@@ -233,7 +236,12 @@ export default ({ loaderData }: Route.ComponentProps) => {
     usePagination<Route.ComponentProps['loaderData']['items'][number]>(50)
 
   if (items.length === 0) {
-    return <TrashEmptyState inFolder={!!loaderData.crumbs} />
+    return (
+      <>
+        <h1 className="sr-only">{loaderData.crumbs?.at(-1)?.name ?? 'Trash'}</h1>
+        <TrashEmptyState inFolder={!!loaderData.crumbs} />
+      </>
+    )
   }
 
   return (
@@ -247,7 +255,7 @@ export default ({ loaderData }: Route.ComponentProps) => {
           stats={loaderData.stats}
           items={items}
         />
-        <GridLayout>
+        <GridLayout always>
           {items.map((item) =>
             item.type === 'folder' ? (
               <FolderCardTab key={item.id} {...item} />

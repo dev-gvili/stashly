@@ -77,19 +77,22 @@ export function CollectionsView({ collections }: CollectionsViewProps) {
           )}
         </>
       ) : (
-        <GenericEmptyState
-          title="No collections yet"
-          description="Create a collection to group related files together"
-          icon={<NoCollectionsVector />}
-          // Spans the visible content area (viewport minus the 3.5rem app
-          // header) from the page top, so it centres on screen, not below
-          // the page's top padding.
-          className="absolute inset-x-0 top-0 h-[calc(100dvh-3.5rem)]"
-        >
-          <Button className="font-stashly" onClick={() => setNewOpen(true)}>
-            New collection
-          </Button>
-        </GenericEmptyState>
+        <>
+          <h1 className="sr-only">Collections</h1>
+          <GenericEmptyState
+            title="No collections yet"
+            description="Create a collection to group related files together"
+            icon={<NoCollectionsVector />}
+            // Spans the visible content area (viewport minus the 3.5rem app
+            // header) from the page top, so it centres on screen, not below
+            // the page's top padding.
+            className="absolute inset-x-0 top-0 h-[calc(100dvh-3.5rem)]"
+          >
+            <Button className="font-stashly" onClick={() => setNewOpen(true)}>
+              New collection
+            </Button>
+          </GenericEmptyState>
+        </>
       )}
 
       <NewCollectionDialog open={newOpen} onOpenChange={setNewOpen} />

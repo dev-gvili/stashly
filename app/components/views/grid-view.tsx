@@ -4,17 +4,22 @@ import { cn } from '@/utils/styles'
 import { useSearchParams } from 'react-router'
 
 interface GridLayoutProps extends ComponentPropsWithoutRef<'div'> {
-  // files: ItemCardProps[];
+  /**
+   * For a page with no list view: show the cards whatever `?layout=` says.
+   * Without it, `?layout=list` leaves such a page blank.
+   */
+  always?: boolean
 }
 
 export const GridLayout: React.FC<GridLayoutProps> = ({
   children,
   className,
+  always = false,
   ...props
 }) => {
   let [searchParams] = useSearchParams()
   const isGridLayout = searchParams.has('layout', 'grid')
-  if (!isGridLayout) return null
+  if (!isGridLayout && !always) return null
   return (
     <div
       className={cn(

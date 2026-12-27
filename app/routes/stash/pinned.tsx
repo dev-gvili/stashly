@@ -7,6 +7,7 @@ import { ListLayout } from '@/components/views/list-view'
 import { itemVariants } from '@/components/views/variants'
 import { usePagination } from '@/hooks/usePagination'
 import { getPinnedItems } from '@/services/pin-actions'
+import { withRoles } from '@/services/permission-actions'
 import { getQueryParam } from '@/utils/query-params'
 import { motion } from 'framer-motion'
 import { redirect } from 'react-router'
@@ -21,7 +22,8 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   const url = new URL(request.url)
   const cursor = getQueryParam(url.searchParams, 'cursor') ?? undefined
 
-  return getPinnedItems({ userId: session.user.id, cursor })
+  const page = await getPinnedItems({ userId: session.user.id, cursor })
+  return { ...page, items: await withRoles(session.user, page.items) }
 }
 
 export default function Pinned() {
@@ -31,6 +33,14 @@ export default function Pinned() {
 
   return (
     <div className="w-full relative space-y-4">
+      {/* The empty state says it all; its page still needs a name to be read out. */}
+      <h1
+        className={
+          items.length > 0 ? 'font-stashly text-3xl font-semibold tracking-tighter' : 'sr-only'
+        }
+      >
+        Pinned
+      </h1>
       <SelectionProvider items={items.map((i) => i.id)}>
         {/* No empty grid: it appears after hydration (`?layout=` is written
             then) and would push the empty state down. */}
