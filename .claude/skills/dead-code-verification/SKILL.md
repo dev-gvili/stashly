@@ -49,6 +49,12 @@ grep -r "machine-name\|file-stem" tests/ app/**/__tests__/
 ```
 Test files reference production modules without being imported by them.
 
+### 6. The "NOT CONNECTED YET" mark
+```bash
+grep -rn "NOT CONNECTED YET" app/
+```
+Code under this comment is hidden on purpose and will be connected later (the owner's decision, 27 Dec 2026). **Never delete it**, however unused it looks, and keep what it calls. `docs/ui-debt.md` ("Hidden until connected") says what each part is missing.
+
 ## Batch Strategy
 
 **Never delete all candidates at once.** Work in batches of 3–5:
