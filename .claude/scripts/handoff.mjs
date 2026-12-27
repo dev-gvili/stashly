@@ -238,10 +238,19 @@ function unpushed() {
     if (added.length) git(['update-index', '--add', '-z', '--stdin'], { env, input: added.join('\0') + '\0' })
     const tree = git(['write-tree'], { env }).trim()
     const diff = git(['-c', 'core.quotepath=off', 'diff', '--no-color', '--no-ext-diff', '--no-renames', '--full-index', base, tree])
+    // A branch that just merged main differs from its base by all of main. That
+    // is on GitHub already, so it is named here and fetched back on a restore.
+    const main = run(['rev-parse', '--verify', '--quiet', 'refs/remotes/origin/main']).out.trim()
+    const [onMain, mine] = [main ? list(main) : new Map(), list(tree)]
+    const fromMain = []
     const kept = []
     let size = 0
     for (const part of diff.split(/^(?=diff --git )/m).filter(Boolean)) {
       const file = /^diff --git a\/(.+) b\/\1$/m.exec(part)?.[1] ?? '?'
+      if (main && file !== '?' && onMain.get(file) === mine.get(file)) {
+        fromMain.push(file)
+        continue
+      }
       const plus = part.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++ ')).map((l) => l.slice(1)).join('\n')
       const bad = /^(?:Binary files|GIT binary patch)/m.test(part) || !TEXT_FILE.test(file) || isPrivatePath(file) ||
         part.length > PATCH_MAX.file || size + part.length > PATCH_MAX.total ||
@@ -252,7 +261,7 @@ function unpushed() {
         size += part.length
       }
     }
-    return { base, patch: kept.join(''), count: kept.length, skipped }
+    return { base, main, fromMain, patch: kept.join(''), count: kept.length, skipped }
   } finally {
     rmSync(index, { force: true })
   }
@@ -278,9 +287,9 @@ function autosave({ force = false, report = false } = {}) {
     const work = unpushed()
     const branch = branchName()
     const file = `unpushed/${branch.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${state.clone}.patch`
-    const hash = createHash('sha256').update(work.base + work.patch).digest('hex')
+    const hash = createHash('sha256').update(work.base + work.patch + work.fromMain.join()).digest('hex')
     if (hash !== state.hash && (work.patch || state.file || state.adopted)) {
-      const id = work.patch && writeBlob(`Handoff-Branch: ${branch}\nHandoff-Base: ${work.base}\nHandoff-Files: ${work.count}\nHandoff-Saved: ${now()}\n\n${work.patch}`)
+      const id = work.patch && writeBlob(`Handoff-Branch: ${branch}\nHandoff-Base: ${work.base}\nHandoff-Files: ${work.count}\nHandoff-Main: ${work.main} ${JSON.stringify(work.fromMain)}\nHandoff-Saved: ${now()}\n\n${work.patch}`)
       publish((files) => {
         for (const old of [state.file, state.adopted]) if (old) files.delete(old)
         if (id) files.set(file, id)
@@ -302,8 +311,17 @@ function restore(name) {
   const text = blob(files.get(file))
   const base = head(text, 'Base')
   if (!run(['cat-file', '-e', `${base}^{commit}`]).ok) run(['fetch', '--quiet', '--no-tags', 'origin', base], { timeout: 120_000 })
+  const [, main, names] = /^(\w+) (\[.*\])$/.exec(head(text, 'Main')) ?? []
+  const fromMain = names ? JSON.parse(names) : []
+  if (fromMain.length && !run(['cat-file', '-e', `${main}^{commit}`]).ok) git(['fetch', '--quiet', '--no-tags', 'origin', main], { timeout: 120_000 })
   const applied = run(['apply', '--3way', '--whitespace=nowarn', '-'], { input: text.slice(text.indexOf('\n\n') + 2) })
   if (!applied.ok) fail(`It doesn't fit the code you are on. Start from its own base, then run this again:\n  git switch -c ${head(text, 'Branch')}-restored ${base}\n${applied.err.trim()}`)
+  if (fromMain.length) {
+    const there = list(main)
+    const [take, drop] = [fromMain.filter((f) => there.has(f)), fromMain.filter((f) => !there.has(f))]
+    if (take.length) git(['checkout', main, '--', ...take])
+    if (drop.length) git(['rm', '--quiet', '--ignore-unmatch', '--', ...drop])
+  }
   writeState({ adopted: file, savedAt: 0 })
   console.log(`Restored ${head(text, 'Files')} file(s) of "${head(text, 'Branch')}", saved ${head(text, 'Saved')}. Review them: this is another session's unfinished work.`)
 }

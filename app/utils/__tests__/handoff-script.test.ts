@@ -108,6 +108,37 @@ describe('the shared handoff', { timeout: 60_000 }, () => {
     expect(next.run(['read']).text).not.toContain('half-done')
   })
 
+  it('backs up only its own work after merging main', () => {
+    const first = session('merged')
+    git(first.cwd, 'switch', '--quiet', '-c', 'feat/behind')
+    first.write('app/mine.ts', 'export const mine = 1\n')
+    git(first.cwd, 'add', '-A')
+    git(first.cwd, 'commit', '--quiet', '-m', 'mine')
+    git(first.cwd, 'push', '--quiet', 'origin', 'feat/behind')
+
+    const other = session('merged-other')
+    other.write('app/from-main.ts', 'export const other = 1\n')
+    git(other.cwd, 'rm', '--quiet', 'app/b.ts')
+    git(other.cwd, 'add', '-A')
+    git(other.cwd, 'commit', '--quiet', '-m', 'moves main on')
+    git(other.cwd, 'push', '--quiet', 'origin', 'main')
+
+    git(first.cwd, 'fetch', '--quiet', 'origin', 'main')
+    git(first.cwd, 'merge', '--quiet', '--no-edit', 'origin/main')
+    first.write('app/mine.ts', 'export const mine = 2\n')
+    first.run(['autosave', '--now'])
+    rmSync(first.cwd, { recursive: true, force: true })
+
+    const next = session('merged-next')
+    git(next.cwd, 'fetch', '--quiet', 'origin', 'feat/behind')
+    git(next.cwd, 'switch', '--quiet', '-c', 'feat/behind', 'FETCH_HEAD')
+    const name = /restore (feat-behind-\w+)/.exec(next.run(['read']).text)?.[1] ?? ''
+    expect(next.run(['restore', name]).text).toContain('Restored 1 file(s)')
+    expect(next.read('app/mine.ts')).toBe('export const mine = 2\n')
+    expect(next.read('app/from-main.ts')).toBe('export const other = 1\n')
+    expect(existsSync(path.join(next.cwd, 'app/b.ts'))).toBe(false)
+  })
+
   it('keeps both notes when two sessions save at the same moment', async () => {
     const { spawn } = await import('node:child_process')
     const names = ['one', 'two', 'three', 'four']
