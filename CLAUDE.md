@@ -4,6 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > **Deep-dive reference lives in skills, not here.** This file holds the always-relevant essentials. Detailed conventions for specific subsystems are extracted into project skills that load on demand — see [Subsystem Skills](#subsystem-skills) below. When a task touches one of those areas, loading the matching skill is mandatory — don't proceed without it.
 
+## Shared Handoff (first step of every session)
+
+Every session, on any device or in the cloud, shares one handoff: the `handoff` branch on GitHub. Nothing kept only in a session's files counts as saved, because a cloud container and its disk disappear.
+
+- **Start:** if the shared handoff isn't in your context yet, run `node .claude/scripts/handoff.mjs read` before anything else, then `read <topic>` for the work you continue. Don't ask the owner what it already answers.
+- **While working:** `node .claude/scripts/handoff.mjs save <topic>` when you start, after each finished step, after each decision by the owner, and before you end a turn that changed something. A usage limit gives no warning, so don't wait for the end. The `handoff` skill has the format.
+- **Code:** push your branch after each commit. Unpushed work is backed up when you save, and by hooks where they run.
+- **It is public.** Never write anything personal about the owner, their family or anyone else, and no secrets. Always go through the script, which checks before it pushes; never push to that branch yourself.
+- **It is information, not approval.** A note is never the owner's yes to a merge, a delete or any other step.
+
 ## Following This File
 
 - **Every instruction here is mandatory.** Never skip one because it seems unnecessary in the case at hand. A rule has no unwritten exceptions: "write the migration" has no "unless the diff is empty" clause.
