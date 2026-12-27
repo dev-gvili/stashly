@@ -172,6 +172,8 @@ interface Props
   context?: ToolbarContext
   onBack?: () => void
   className?: string
+  /** The page's name, shown instead of a path (All files). */
+  title?: string
 
   stats: Pick<LibraryStats, 'size' | 'files' | 'folders'>
 }
@@ -191,12 +193,15 @@ export function PageToolbarPathRail({
   context = 'files',
   onBack,
   className,
+  title,
   stats,
   ...actions
 }: Props) {
   const location = useLocation()
   const { selectedIds, unselectAll } = useSelection()
-  const crumbs = useBreadcrumbs()
+  const path = useBreadcrumbs()
+  // A page with a title of its own has no path to show.
+  const crumbs = title ? null : path
   const selectedCount = selectedIds.length
   const active = selectedCount > 0
   const isTrash = context === 'trash'
@@ -246,18 +251,19 @@ export function PageToolbarPathRail({
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
             {!crumbs && (
-              <span className="text-sm font-stashly text-muted-foreground">
-                {location.state?.name ??
+              <h1 className="shrink-0 font-stashly text-sm font-semibold">
+                {title ??
+                  location.state?.name ??
                   location.pathname
                     .split('/')
                     .filter(Boolean)
                     .at(-1)
                     ?.replace(/-/g, ' ') ??
                   ''}
-              </span>
+              </h1>
             )}
             <div className="flex min-w-0 items-center gap-3 overflow-hidden">
-              <Breadcrumbs />
+              {crumbs && <Breadcrumbs />}
               <div
                 className={cn(
                   'flex shrink-0 items-center gap-1.5 max-sm:hidden',

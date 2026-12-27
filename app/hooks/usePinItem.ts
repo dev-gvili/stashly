@@ -35,7 +35,8 @@ type PinResponse = { pinned?: boolean; error?: string }
  * </DropdownMenuItem>
  */
 export function usePinItem(itemId: string, initiallyPinned = false) {
-  const fetcher = useFetcher<PinResponse>()
+  // Keyed by item: the answer lasts while anything showing this item uses the hook.
+  const fetcher = useFetcher<PinResponse>({ key: `pin:${itemId}` })
 
   const pinned =
     fetcher.formData?.get('intent') === 'pin'

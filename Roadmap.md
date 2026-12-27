@@ -35,7 +35,7 @@ This phase introduces features that allow users to collaborate and share their f
 - [~] **Commenting:** Add comments to files for feedback. *(backend only — `comment-actions.ts` + `/api/comments`; no UI is mounted)*
 - [~] **Version History:** Track file versions and restore previous ones. *(backend only — `version-actions.ts` + `/api/versions`; no UI to view, create or restore)*
 - [x] **Activity History:** Timeline of item events. *(not originally planned here — `/api/activities`, `ActivityFeed`, `ItemActivityDrawer`)*
-- [x] **Live Notifications:** Real-time in-app notification feed. *(SSE over Postgres LISTEN/NOTIFY; the `/settings/notifications` switches are saved, but nothing reads them yet)*
+- [x] **Live Notifications:** Real-time in-app notification feed. *(SSE over Postgres LISTEN/NOTIFY; the `/settings/notifications` switches are marked "Not built yet")*
 
 ## Phase 3: Advanced Features & Intelligence
 
