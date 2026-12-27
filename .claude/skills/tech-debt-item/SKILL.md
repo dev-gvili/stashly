@@ -1,7 +1,6 @@
 ---
 name: tech-debt-item
 description: Use to add, update, resolve or decline one item in docs/tech-debt.md without reading the whole 1,668-line doc — "/tech-debt-item <n>", "strike item 81", "register a new tech-debt item", "mark #68 resolved". Stashly repo.
-disable-model-invocation: true
 ---
 
 # Tech-debt item

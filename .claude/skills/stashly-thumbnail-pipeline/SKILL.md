@@ -1,6 +1,12 @@
 ---
 name: stashly-thumbnail-pipeline
-description: Stashly client-side 3-stage WebP thumbnail pipeline — the XState scheduler in app/machines/thumbnail (thumbnails made only for cards on screen, memory and download lanes, held upload files), the compute worker, PDF.js OffscreenCanvas handling, presign/PUT/PATCH flow, and gallery thumbnail queries. Load when working on thumbnails, previews, the upload thumbnail runner, or Web Workers.
+description: 'Load when changing how Stashly''s previews are made, stored or served: thumbnails of images, videos, PDFs, SVG and text, the thumbnail machine and its web worker, filling in missing ones, who may read or write them, and their signed links. How a card displays one is in stashly-ui-conventions.'
+metadata:
+  clues: >-
+    {sign,presign,update,create,request,patch,refresh,cancel,has,canBackfill,get,generate,resolve,use,put}*Thumbnail*
+    thumbnail{Source,Location,Key,Manager,Item,Actions,Api,Create,Signing}* Thumbnail{Source,Producer,Location,Stage}* Thumb{Item,Manager,Job}*
+    /api/thumbnails 'thumbnails/ THUMBNAIL_* BACKFILL_MAX_BYTES OffscreenCanvas* pdfjs*
+    holdFile holdUploadedFile getHeldFile producerFor stage1Actor stage2Actor stage3Actor
 ---
 
 # Stashly Thumbnail Pipeline

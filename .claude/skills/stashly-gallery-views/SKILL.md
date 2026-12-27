@@ -1,6 +1,11 @@
 ---
 name: stashly-gallery-views
-description: Stashly gallery views — the Gallery page at /stash/images (native CSS grid/columns/flex layouts with id-based tile shapes), the shared gallery prefs cookie, date groups, per-tile view transitions into the file page, and the legacy gallery still used by Videos and workspaces. Load when editing gallery, Images, river, waterfall, grid, or view-transition code in the Stashly repo.
+description: 'Load when changing Stashly''s gallery (Images and Videos): the grid, river and waterfall layouts, its tiles, date groups, depth sway and scroll position, the data its page loads, or the animation from a tile into the file page.'
+metadata:
+  clues: >-
+    ViewTransition viewTransition viewTransitionName view-transition* useViewTransitionState
+    tileAspectFromId aspectClassFromId buildJustifiedRows groupByDate GALLERY_* *GalleryPrefs useGallery*
+    Gallery{Tile,Photo,Section}* useDepthSway addSwayTile useScrollRestoration galleryTake
 ---
 
 # Stashly Gallery Views

@@ -1,6 +1,13 @@
 ---
 name: stashly-design-tokens
-description: Use when writing, reviewing or porting Stashly UI so color, radius, type, shadow, surfaces, backgrounds and motion come from the tokens in app/styles/globals.css instead of hardcoded values. Also use when adding or changing a token, translating a mockup into Stashly classes, or checking light/dark mode. Pairs with stashly-ui-conventions.
+description: Load when a colour, corner radius, font, text size, shadow, surface, background or motion changes in Stashly, when restyling something or porting a mockup, when adding a token, or when checking light and dark mode. Load it together with stashly-ui-conventions.
+metadata:
+  clues: >-
+    var(--* {oklch,oklab,hsl,hsla,rgb,rgba}(
+  classes: >-
+    {bg,text,border,ring,fill,stroke,from,to,via,outline,divide,shadow}-{primary,secondary,accent,muted,card,popover,foreground,background,destructive,on-destructive,input,ring,stashly,sidebar,chart,success,warning,white,black}*
+    {bg,text,border,ring,fill,stroke,from,to,via,outline,divide,shadow}-{red,rose,orange,amber,yellow,lime,green,emerald,teal,cyan,sky,blue,indigo,violet,purple,fuchsia,pink,slate,gray,zinc,neutral,stone}-*
+    rounded rounded-* shadow shadow-* font-{sans,mono,serif} --*: hex
 ---
 
 # Stashly design tokens

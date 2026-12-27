@@ -1,6 +1,14 @@
 ---
 name: stashly-upload-xstate
-description: Stashly upload system (XState) — the parent/child actor pattern, S3 multipart flow, the itemCreated-vs-done creation gate, parentId derivation, post-upload pagination reset, and the AI machines. Load when working on file upload, the upload machines, or item creation from uploads in the Stashly repo.
+description: 'Load when changing how files get into Stashly: picking or dropping files, recognising their type, the upload machines, multipart parts, size limits and quota checks, failed, paused or cancelled uploads, and filing the uploaded item in its folder and drive. The previews made afterwards are in stashly-thumbnail-pipeline.'
+metadata:
+  clues: >-
+    'upload.* {upload,file,db,quota,pipeline}Machine *multipart* *Multipart* 'upload_*
+    create_upload_item resolve_upload_folders /api/s3/upload webkitRelativePath maxConcurrentUploads MAX_UPLOAD_*
+    resolveUploadFolders createUploadedItem insertUploadedItem refuseUploadedItem discardUploadedObject headUploadedObject
+    assertCanUploadTo assertKeyUnfiled triggerItemCreation postItem toItemPayload toMediaFile addBatch
+    streamParts uploadParts createPart* partUrls retryFetch useUpload* useCreatedItems takeShownRows withEntryPath
+    upload{Started,Failed,Aborted,Done,Spawn,Active,ProgressChange}
 ---
 
 # Stashly Upload Architecture (XState)
