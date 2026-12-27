@@ -165,6 +165,8 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 - **The app corrects itself, proposal, not tested yet:** on the GTX 1650, going past the real memory showed as one step of 10.3 s against 0.4 to 1 s. The app loads the models anyway, so if a load suddenly stalls like that it lowers the number and remembers it in that browser. No extra work runs in the background.
 - Shared memory (Intel, Apple, phones, NVIDIA Spark) isn't on the card, so it is read from the computer's memory. Chrome reports that up to 32 GB, so 128 GB reads as 32. Safari and Firefox don't report it.
 - The formula runs once per tab, on a name the app already reads.
+- **Phones need their own, smaller number.** An iPhone gives neither its name nor its memory, so today it is treated as an 8 GB computer and allowed 2,000 MB. The right number needs a real phone.
+- **Checked in real browsers** on Windows, Linux, macOS and an Android emulator: [what each one gives](measurements/gpu-memory-signals-2026-12-13.md#what-each-browser-gives-a-page-27-dec-2026). Brave reports a false computer memory.
 - **Firefox hides the real card:** it reports an RTX card as "GeForce GTX 980, or similar". The formula ignores that name, so it gets line 5.
 - **NVIDIA Spark:** the name a browser gives on one isn't checked.
 - Details: [what the browser tells us about GPU memory](measurements/gpu-memory-signals-2026-12-13.md#correction-27-dec-2026).

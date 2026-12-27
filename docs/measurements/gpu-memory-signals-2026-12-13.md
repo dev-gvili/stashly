@@ -59,6 +59,24 @@ No limit the browser reports can replace the name. In Chrome's source `maxBuffer
 
 Limits: the looked-up number is what the card is sold with, not what is free. Firefox replaces the name on purpose (an RTX card becomes "GeForce GTX 980, or similar", `SanitizeRenderer.cpp`). `navigator.deviceMemory` now stops at 32 GB in Chrome, 8 on Android.
 
+## What each browser gives a page (27 Dec 2026)
+
+One page, opened in each real browser. The test machines have no real graphics card, so this shows what a browser gives or hides, not real card names.
+
+| Browser | Card name (WebGL) | Computer's memory |
+|---|---|---|
+| Chrome 159, Edge 159 (Windows), Edge 159, Opera 142 (Linux) | Given; with the ID on Windows | Given |
+| Brave 1.101 (Linux) | Given | **False:** 8 on a 16 GB machine |
+| Firefox 162 (Windows, Linux) | "…, or similar" | Not given |
+| Safari 27.2 (macOS 26.7) | Always "Apple GPU" | Not given |
+| Chrome 109 and 113 (Android emulator) | Given | Given |
+| Firefox 162 (Android emulator) | **Hidden**, "Generic Renderer" | Not given |
+
+- `requestAdapter()` gave no adapter on any of them, so WebGPU's vendor and architecture weren't seen here.
+- **iPhone and iPad weren't run.** WebKit's source returns the fixed text "Apple GPU" with no platform condition, and on [web3dsurvey.com](https://web3dsurvey.com/webgpu/vendors/apple) 99.83% of iOS reports that name a GPU say `apple`.
+- Not run: Chrome, Edge, Firefox and Opera on a Mac (they didn't answer on the test Mac), Opera and Samsung Internet on Android.
+- **A phone gets too large a budget today.** An iPhone counts as integrated and reports no memory, so `aiBudgetMB` assumes 8 GB and allows 2,000 MB. Whether that ends the tab on a real iPhone isn't measured.
+
 ## Machine and method
 
 One desktop, two GPUs:
