@@ -1,5 +1,6 @@
 import { prisma } from '@/services/db'
 import { log } from '@/services/log'
+import { isDatabaseUnavailable } from '@/utils/api.errors'
 import { inc, recordSizeRollup } from './metrics'
 
 // ---------------------------------------------------------------------------
@@ -97,12 +98,21 @@ export function ensureSizeRollup() {
   if (process.env.VITEST || globalForSizeRollup.__sizeRollupStarted) return
   globalForSizeRollup.__sizeRollupStarted = true
 
+  let failuresInARow = 0
   const tick = async () => {
     let outcome: SizeRollupOutcome
     try {
       outcome = await runSizeRollup()
+      failuresInARow = 0
     } catch (e) {
-      log.error('size rollup run failed', { error: e })
+      failuresInARow++
+      // This is a server's first query, and on Fly the first connection of a
+      // machine that just started is sometimes cut while the database is up
+      // (tech-debt item 121). The retry opens a new one, so only a second loss in
+      // a row is an error. `info` still reaches stdout and the breadcrumbs.
+      if (failuresInARow === 1 && isDatabaseUnavailable(e))
+        log.info('size rollup lost its database connection, retrying', { error: e })
+      else log.error('size rollup run failed', { error: e })
       outcome = { kind: 'error' }
     }
     if (outcome.kind === 'applied') recordSizeRollup(outcome)
