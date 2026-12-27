@@ -30,4 +30,6 @@ Then update the **Now** line's date if it's older than today, and note the count
 
 ## After
 
+An added, resolved or declined item also changes its line in `TASKS.md` (the `task-management` skill), in the same commit.
+
 The doc is the source. Commit it (`/stashly-ship`), then run the `tech-debt-publisher` subagent. Don't read or edit the published page.

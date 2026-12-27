@@ -4,7 +4,7 @@
  *
  * It used to run on the page: loading the model and setting up its ONNX
  * session was a 1,451 ms main-thread long task, followed by a 766 ms one,
- * in every tab that embedded anything (measured 2026-09-25, TASKS.md). Here
+ * in every tab that embedded anything (measured 2026-09-25, docs/tasks-done.md). Here
  * that work blocks only this worker.
  *
  * The worker does not schedule anything. `embedding.ai.ts` still runs each
