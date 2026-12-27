@@ -130,10 +130,9 @@ describe('the shared handoff', { timeout: 60_000 }, () => {
     rmSync(first.cwd, { recursive: true, force: true })
 
     const next = session('merged-next')
-    git(next.cwd, 'fetch', '--quiet', 'origin', 'feat/behind')
-    git(next.cwd, 'switch', '--quiet', '-c', 'feat/behind', 'FETCH_HEAD')
     const name = /restore (feat-behind-\w+)/.exec(next.run(['read']).text)?.[1] ?? ''
     expect(next.run(['restore', name]).text).toContain('Restored 1 file(s)')
+    expect(git(next.cwd, 'branch', '--show-current')).toBe('feat/behind-restored')
     expect(next.read('app/mine.ts')).toBe('export const mine = 2\n')
     expect(next.read('app/from-main.ts')).toBe('export const other = 1\n')
     expect(existsSync(path.join(next.cwd, 'app/b.ts'))).toBe(false)

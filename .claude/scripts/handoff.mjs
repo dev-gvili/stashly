@@ -314,6 +314,13 @@ function restore(name) {
   const [, main, names] = /^(\w+) (\[.*\])$/.exec(head(text, 'Main')) ?? []
   const fromMain = names ? JSON.parse(names) : []
   if (fromMain.length && !run(['cat-file', '-e', `${main}^{commit}`]).ok) git(['fetch', '--quiet', '--no-tags', 'origin', main], { timeout: 120_000 })
+  // Work made on another branch goes back onto its own base, in one step: that
+  // branch can be older than this script, so there may be no second one.
+  let onto = ''
+  if (!run(['merge-base', '--is-ancestor', base, 'HEAD']).ok) {
+    onto = `${head(text, 'Branch').replace(/^(?:main|detached|unnamed)$/, 'work')}-restored`
+    git(['switch', '--quiet', '-c', onto, base])
+  }
   const applied = run(['apply', '--3way', '--whitespace=nowarn', '-'], { input: text.slice(text.indexOf('\n\n') + 2) })
   if (!applied.ok) fail(`It doesn't fit the code you are on. Start from its own base, then run this again:\n  git switch -c ${head(text, 'Branch')}-restored ${base}\n${applied.err.trim()}`)
   if (fromMain.length) {
@@ -323,7 +330,7 @@ function restore(name) {
     if (drop.length) git(['rm', '--quiet', '--ignore-unmatch', '--', ...drop])
   }
   writeState({ adopted: file, savedAt: 0 })
-  console.log(`Restored ${head(text, 'Files')} file(s) of "${head(text, 'Branch')}", saved ${head(text, 'Saved')}. Review them: this is another session's unfinished work.`)
+  console.log(`Restored ${head(text, 'Files')} file(s) of "${head(text, 'Branch')}", saved ${head(text, 'Saved')}. ${onto && `You are on the new branch ${onto}. `}Review them: this is another session's unfinished work.`)
 }
 
 /* ---- what a session or the owner reads ---- */
