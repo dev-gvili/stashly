@@ -249,6 +249,8 @@ Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices.
 
 After phase 3, Hebrew search by meaning already works, so it is worth having even if we stop there. Phases 4 to 6 change what people see, so each gets its component list and a browser check in light and dark, phone and desktop.
 
+**The computer half of phase 3** is one command, `npx tsx scripts/weak-device-test/run.ts`. It runs in a hidden browser, downloads the model (207 MB) into a temporary folder it deletes, and saves times and graphics memory to `.claude/evidence/weak-device/`. Its memory reading works on Windows only. A phone needs its own check.
+
 **If phase 3 fails**, the switch stays off, search stays as it is today, and the plan comes back to the owner.
 
 ### What phase 2 built
