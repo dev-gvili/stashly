@@ -19,10 +19,11 @@ vi.mock('@/services/item-actions', () => ({
     quotaBytes: 0n,
   })),
   TRASH_ROOTS: { status: 'trashed', OR: ['trash-roots-marker'] },
+  trashOf: (userId: string) => ({ OR: [`trash-of-${userId}`] }),
   getTrashFolderTrail: vi.fn(async () => [{ id: 'trash', name: 'Trash', parentId: null, type: 'folder' }]),
 }))
 
-import { getPaginatedItems } from '@/services/item-actions'
+import { getPaginatedItems, getTrashFolderTrail } from '@/services/item-actions'
 import { sessionContext } from '@/.server/middleware/context'
 import { loader } from '../trash'
 
@@ -66,20 +67,24 @@ describe('trash loader thumbnail view filter', () => {
   // trashed directly, on top of the URL's own filters.
   it('lists only what was trashed directly', async () => {
     await runLoader('http://localhost/usr_test/stash/trash')
-    expect(lastWhere().AND).toContainEqual({ status: 'trashed', OR: ['trash-roots-marker'] })
+    expect(lastWhere().AND).toContainEqual({
+      AND: [expect.anything(), { status: 'trashed', OR: ['trash-roots-marker'] }],
+    })
   })
 
   // The URL filters carry `currentUserId`, which scopes nothing; without its
-  // own owner clause Trash listed every user's trashed items.
-  it("lists only the signed-in user's items", async () => {
+  // own scope (`trashOf`) Trash listed every user's trashed items.
+  it("lists only the signed-in user's Trash", async () => {
     await runLoader('http://localhost/usr_test/stash/trash')
-    expect(lastWhere().AND).toContainEqual({ ownerId: 'usr_test' })
+    expect(lastWhere().AND).toContainEqual({ AND: [{ OR: ['trash-of-usr_test'] }, expect.anything()] })
   })
 
+  // `getTrashFolderTrail` refuses a folder that isn't theirs, and everything in
+  // one that is may have been added by someone else.
   it("inside a trashed folder, lists that folder's trashed contents", async () => {
     await runLoader('http://localhost/usr_test/stash/trash/folders/item_f', { folderId: 'item_f' })
+    expect(getTrashFolderTrail).toHaveBeenCalledWith('usr_test', 'item_f')
     expect(lastWhere().AND).toContainEqual({ parentId: 'item_f', status: 'trashed' })
-    expect(lastWhere().AND).toContainEqual({ ownerId: 'usr_test' })
   })
 
   it('uses the layout from the URL when present', async () => {

@@ -287,20 +287,31 @@ describe('/api/comments and /api/versions', () => {
 describe('/api/locks', () => {
   const lock = (as: string) => call(locks.action, as, { form: { intent: 'lock', itemId } })
 
-  it('needs write access to lock an item', async () => {
+  it('is the owner’s: a writer can’t lock', async () => {
     expect((await lock(stranger)).status).toBe(403)
     expect((await lock(reader)).status).toBe(403)
+    expect((await lock(writer)).status).toBe(403)
     expect(await prisma.lockedItem.count({ where: { itemId } })).toBe(0)
-    expect((await lock(writer)).body).toEqual({ locked: true })
+    expect((await lock(owner)).body).toEqual({ locked: true })
   })
 
   it('drops an item from the list once its share is gone', async () => {
+    // A lock an editor made before only the owner could.
+    await prisma.lockedItem.update({ where: { itemId }, data: { lockedById: writer } })
     const mine = async () => (await call(locks.loader, writer, { query: '?intent=list' })).body.items
     expect(await mine()).toHaveLength(1)
     const shares = { itemId, users: { some: { id: writer } } }
     await prisma.permission.updateMany({ where: shares, data: { deletedAt: new Date() } })
     expect(await mine()).toEqual([])
     await prisma.permission.updateMany({ where: shares, data: { deletedAt: null } })
+  })
+
+  it('lets the owner take off a lock someone else left', async () => {
+    const unlock = (as: string) => call(locks.action, as, { form: { intent: 'unlock', itemId } })
+    await unlock(reader)
+    expect(await prisma.lockedItem.count({ where: { itemId } })).toBe(1)
+    await unlock(owner)
+    expect(await prisma.lockedItem.count({ where: { itemId } })).toBe(0)
   })
 })
 

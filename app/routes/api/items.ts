@@ -6,6 +6,7 @@ import { findAiBackfillCandidate, recordAiResult } from '@/services/derived-arti
 import { saveAudioMoments } from '@/services/earmark-actions'
 import { log } from '@/services/log'
 import { headUploadedObject } from '@/services/s3'
+import { withRoles } from '@/services/permission-actions'
 import {
   createFolder,
   createUploadedItem,
@@ -13,7 +14,7 @@ import {
   discardUploadedObject,
   getCardItems,
   deleteItems,
-  getChildFolders,
+  listMoveTargets,
   moveItem,
   moveItems,
   renameItem,
@@ -69,13 +70,12 @@ export async function loader({ request, context }: Route.LoaderArgs) {
 
   if (intent === 'list_folders') {
     const parentId = url.searchParams.get('parentId')
-    const driveId: string = user.driveId
-    const rootId: string = user.rootId
-    const resolvedParentId =
-      !parentId || parentId === 'root' ? rootId : parentId
-    const folders = await getChildFolders(resolvedParentId, driveId)
+    const { folders, ...root } = await listMoveTargets(user, {
+      parentId: parentId === 'root' ? null : parentId,
+      itemId: url.searchParams.get('itemId'),
+    }).catch(rethrowAsResponse)
     return data({
-      rootId,
+      ...root,
       folders: folders.map((f) => ({
         id: f.id,
         name: f.name,
@@ -430,7 +430,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         // happens here: without a card the answer carries no row, and the
         // page reloads once the batch ends, since it has nothing to show.
         const card = await getCardItems(user.id, [item.id]).then(
-          ([row]) => row,
+          async (rows) => (await withRoles(user, rows))[0],
           (error) => {
             log.warn('uploaded item card read failed', { itemId: item.id, error })
             return undefined
@@ -463,7 +463,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
         // the files' rows (tech-debt item 45). Optional: without them the
         // folders show on the next load.
         const created = await getCardItems(user.id, createdFolderIds).then(
-          (rows) => rows.map((row) => cardItemOutput.parse(row)),
+          async (rows) => (await withRoles(user, rows)).map((row) => cardItemOutput.parse(row)),
           (error) => {
             log.warn('created folder cards read failed', { count: createdFolderIds.length, error })
             return []

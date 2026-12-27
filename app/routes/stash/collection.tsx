@@ -5,6 +5,7 @@ import {
   getCollectionItems,
 } from '@/services/collection-actions'
 import { paginateItems } from '@/services/item-actions'
+import { withRoles } from '@/services/permission-actions'
 import { CollectionView } from '@/components/views/collection-view'
 import {
   redirect,
@@ -65,7 +66,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       limit: PICKER_PAGE,
       where: {
         ...filters,
-        ownerId: session.user.id,
+        drive: { ownerId: session.user.id },
         status: 'normal',
         // Files only: a collection never holds folders, and a folder the modal
         // can't draw would still be picked up by its select-all-by-date.
@@ -115,7 +116,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       size: collection.size,
       itemCount: collection._count.members,
     },
-    items,
+    items: await withRoles(session.user, items),
     nextCursor: nextCursor ?? null,
     hasMore: nextCursor !== undefined,
     availableItems,

@@ -10,6 +10,7 @@ import { PLACEHOLDER_BUCKET } from './session-user'
 import type { ItemCategory } from '@/prisma/enums'
 import { createActivity } from './activity-actions'
 import { signThumbnails } from './thumbnail-actions'
+import { itemScopedId } from '@/utils/s3-orphans'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 
 function recordBucketEmptied(rootId: string) {
@@ -134,6 +135,17 @@ const TONE_ORDER: StorageTone[] = [
   'other',
 ]
 
+/**
+ * The live files `userId`'s storage is spent on: what sits in their drive,
+ * whoever uploaded it. A guest's upload into a folder of theirs counts here, and
+ * what they uploaded into someone else's folder counts there.
+ */
+const activeFilesOf = (userId: string) => ({
+  drive: { ownerId: userId },
+  type: 'file' as const,
+  status: { not: 'trashed' as const },
+})
+
 export interface StorageSummary {
   usedBytes: number
   totalBytes: number
@@ -147,7 +159,7 @@ export interface StorageSummary {
  * duplicate scans — and it returns `null` instead of throwing when the account
  * has no quota row, so the home loader can just leave the section out.
  *
- * @param userId - The owner whose active files are measured.
+ * @param userId - Whose drive is measured (`activeFilesOf`).
  *
  * @example
  * const storage = await getStorageSummary(session.user.id)
@@ -163,11 +175,7 @@ export async function getStorageSummary(
     }),
     prisma.item.groupBy({
       by: ['category'],
-      where: {
-        ownerId: userId,
-        type: 'file' as const,
-        status: { not: 'trashed' as const },
-      },
+      where: activeFilesOf(userId),
       _sum: { size: true },
     }),
   ])
@@ -196,11 +204,7 @@ export async function getStorageSummary(
 export async function getStorageOverview(userId: string) {
   const quota = await findQuotaByUserId(userId)
 
-  const activeFileWhere = {
-    ownerId: userId,
-    type: 'file' as const,
-    status: { not: 'trashed' as const },
-  }
+  const activeFileWhere = activeFilesOf(userId)
 
   const categoryGroups = await prisma.item.groupBy({
     by: ['category'],
@@ -325,11 +329,7 @@ function riskFor(hashes: (string | null)[]): DuplicateRisk {
 export async function getDuplicateGroups(
   userId: string
 ): Promise<DuplicateGroupDetail[]> {
-  const activeFileWhere = {
-    ownerId: userId,
-    type: 'file' as const,
-    status: { not: 'trashed' as const },
-  }
+  const activeFileWhere = activeFilesOf(userId)
 
   // Same name + same non-zero size = likely duplicate. Proof comes from the
   // hashes below; this only narrows the candidates.
@@ -417,6 +417,28 @@ async function assertBucketReachable(bucket: string) {
   }
 }
 
+/**
+ * Which stored objects of `bucket` some file still needs, asked per page of keys
+ * while the bucket is emptied. A bucket holds more than its owner's drive: what
+ * they uploaded into someone else's folder belongs to that folder's drive, and a
+ * copy another person made points at the same object.
+ */
+async function stillUsedIn(bucket: string, keys: string[]): Promise<Set<string>> {
+  // Thumbnails, depth maps and narrations are named after their item.
+  const itemIds = [...new Set(keys.flatMap((key) => itemScopedId(key) ?? []))]
+  const files = await prisma.file.findMany({
+    where: { bucket, OR: [{ key: { in: keys } }, { itemId: { in: itemIds } }] },
+    select: { key: true, itemId: true },
+  })
+  const live = new Set(files.flatMap((file) => [file.key, file.itemId]))
+  return new Set(keys.filter((key) => live.has(key) || live.has(itemScopedId(key) ?? '')))
+}
+
+/**
+ * Deletes everything in the user's drive for good, but for its root folder:
+ * guests' uploads in it included. What the user uploaded into someone else's
+ * drive stays, rows and stored files alike, because it belongs to that drive.
+ */
 export async function emptyUserBucket(userId: string) {
   const [quota, user] = await Promise.all([
     findQuotaByUserId(userId),
@@ -454,15 +476,21 @@ export async function emptyUserBucket(userId: string) {
 
     // Explicitly delete facet records first — Prisma 7's local executor doesn't
     // reliably trigger PG ON DELETE CASCADE, so we handle ordering manually.
-    await tx.folder.deleteMany({
-      where: { item: { ownerId: userId }, ...exceptRoot },
+    //
+    // The bypass above goes by `ownerId`, so what guests uploaded into this
+    // drive is put under the user's name first; it is deleted with the rest.
+    const inDrive = { drive: { ownerId: userId } }
+    await tx.item.updateMany({
+      where: { ...inDrive, ownerId: { not: userId } },
+      data: { ownerId: userId },
     })
-    await tx.file.deleteMany({ where: { item: { ownerId: userId } } })
-    await tx.image.deleteMany({ where: { item: { ownerId: userId } } })
-    await tx.video.deleteMany({ where: { item: { ownerId: userId } } })
-    await tx.audio.deleteMany({ where: { item: { ownerId: userId } } })
+    await tx.folder.deleteMany({ where: { item: inDrive, ...exceptRoot } })
+    await tx.file.deleteMany({ where: { item: inDrive } })
+    await tx.image.deleteMany({ where: { item: inDrive } })
+    await tx.video.deleteMany({ where: { item: inDrive } })
+    await tx.audio.deleteMany({ where: { item: inDrive } })
     const { count } = await tx.item.deleteMany({
-      where: { ownerId: userId, ...exceptRootItem },
+      where: { ...inDrive, ...exceptRootItem },
     })
 
     // The wipe-bypass flags suppressed size/childCount maintenance on the
@@ -502,7 +530,8 @@ export async function emptyUserBucket(userId: string) {
   // consistent; any S3 objects left behind are orphans that no metadata
   // references and can be cleaned up by a retry or background job.
   if (user?.bucket) {
-    await emptyBucket(user.bucket)
+    const { bucket } = user
+    await emptyBucket(bucket, (keys) => stillUsedIn(bucket, keys))
   }
 
   if (rootId) recordBucketEmptied(rootId)

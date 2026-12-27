@@ -181,7 +181,7 @@ pnpm prisma migrate deploy
 pnpm prisma db seed
 ```
 
-New accounts start on the free plan (a storage limit, not a payment), so sign-up fails without the seed.
+New accounts start on the free plan (a storage limit, not a payment), so sign-up fails without the seed. Run the seed on a new database only: **it deletes everything in the tables first.** Commands that change a real database ask first; [docs/database-safety.md](docs/database-safety.md) says how.
 
 **6. Run it**
 

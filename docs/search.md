@@ -84,8 +84,9 @@ In `app/.server/search-actions.ts`, called through `rankSearchResults`:
   order. Filters (category, type…) apply here, so they narrow the top matches
   rather than search the whole drive.
 
-Every ranking query is limited to `ownerId = <session user>` and live items
-inside the SQL. Items shared with the user are not searched.
+Every ranking query is limited to the session user's own drive (`inOwnDriveSql`)
+and live items inside the SQL. What guests added to their folders is found; items
+shared with the user are not searched yet.
 
 Each result carries a `MatchKind`, decided on the server because only the
 server sees `Search.content`:

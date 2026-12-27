@@ -1184,6 +1184,12 @@ export const permissionsApiRouteInput = z.discriminatedUnion('intent', [
     userId: z.string().nonempty(),
   }),
   z.object({
+    intent: z.literal('leave_item'),
+    itemId: z.string().nonempty(),
+    /** Save a copy to their own files before leaving. */
+    keepCopy: z.union([z.boolean(), z.stringbool()]).default(false),
+  }),
+  z.object({
     intent: z.literal('expire_permission'),
     permissionId: z.string().nonempty(),
     expiresAt: z.coerce.date(),

@@ -19,6 +19,7 @@ import type {
   WorkspaceMemberRole,
 } from '@/prisma/enums'
 import type { ActivityWithRelations } from '@/utils/activity'
+import type { ItemRole } from '@/utils/item-access'
 import type { MarkdownHeading } from '@/utils/markdown'
 import type { SearchMode } from './filter.types'
 
@@ -73,6 +74,8 @@ export interface StashItem {
   ownerId: string
   workspaceId: string | null
   driveId: string
+  /** What the viewer may do, sent only for an item in someone else's drive (`withRoles`). */
+  role?: ItemRole
   tags: string[]
   thumbnails: Pick<
     Thumbnail,
@@ -365,10 +368,10 @@ export type StashItemPanel = {
   favorites: Array<{
     favoritedBy: { id: string; name: string; image: string | null }
   }>
-  permissions: Array<{
-    roles: string
-    users: Array<{ id: string; name: string; image: string | null }>
-  }>
+  /** Everyone who can open it: the owner, then people it or a folder above was shared with. */
+  people: Array<{ id: string; name: string; image: string | null; role: string }>
+  /** What the viewer may do. */
+  role: ItemRole
   collections: Array<{ id: string; name: string }>
   activities: Array<ActivityWithRelations>
 }

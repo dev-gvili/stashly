@@ -2,9 +2,12 @@ import { prisma } from '@/services/db'
 import { StashlyError, StashlyErrorCode, toRouteError } from '@/utils/api.errors'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import {
+  assertCanChangeAccess,
   createPermission,
   getLinkPermissions,
+  hasItemPermission,
   hasLinkPermission,
+  hideClosedFolders,
   updatePermission,
 } from '@/services/permission-actions'
 import {
@@ -251,23 +254,20 @@ export async function isShareLinkActive(id: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 /**
- * Throws unless `userId` may manage the share links of `itemId`: they own it,
- * or hold a live `write` or `owner` permission on it (not soft-deleted, not
- * expired).
+ * Throws unless `userId` may share `itemId`: make a link to it, invite someone,
+ * see its links and invitations. Anyone who can edit it may, through a folder
+ * above it too. Changing or revoking what is there is
+ * {@link assertCanManageShareLink}'s.
  *
- * Every link-managing action below calls this (or
- * {@link assertCanManageShareLink}) itself, so a new caller cannot skip it.
- * Until 2026-10-08 these actions took no user at all, and any signed-in user
+ * Every link-making action below calls this itself, so a new caller cannot skip
+ * it. Until 2026-10-08 these actions took no user at all, and any signed-in user
  * could create, re-scope or revoke links on any item.
- *
- * Deliberately not `assertItemAccess`: `hasItemPermission` does not filter out
- * soft-deleted or expired permissions, and this check always has.
  *
  * @param userId - The signed-in user acting on the item's links.
  * @param itemId - The item whose links are being managed.
  * @param tx - Optional transaction client.
  * @throws `ITEM_NOT_FOUND` (404) when the item does not exist.
- * @throws `FORBIDDEN` (403) without ownership or a live write permission.
+ * @throws `FORBIDDEN` (403) without the right to edit it.
  *
  * @example
  * await assertCanManageItemShares(session.user.id, itemId)
@@ -277,40 +277,23 @@ export async function assertCanManageItemShares(
   itemId: string,
   tx?: PrismaTx
 ): Promise<void> {
-  const db = tx ?? prisma
-  const item = await db.item.findUnique({
-    where: { id: itemId },
-    select: { ownerId: true },
-  })
-  if (!item) throw toRouteError(StashlyErrorCode.ITEM_NOT_FOUND)
-  if (item.ownerId === userId) return
-
-  const writePermission = await db.permission.findFirst({
-    where: {
-      itemId,
-      users: { some: { id: userId } },
-      roles: { in: ['write', 'owner'] },
-      deletedAt: null,
-      OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-    },
-    select: { id: true },
-  })
-  if (!writePermission) {
-    throw toRouteError(
-      StashlyErrorCode.FORBIDDEN,
-      'You cannot manage sharing for this item'
-    )
-  }
+  if (await hasItemPermission(userId, itemId, 'write', tx)) return
+  const exists = await (tx ?? prisma).item.count({ where: { id: itemId } })
+  throw exists === 0
+    ? toRouteError(StashlyErrorCode.ITEM_NOT_FOUND)
+    : toRouteError(StashlyErrorCode.FORBIDDEN, 'You cannot manage sharing for this item')
 }
 
 /**
- * {@link assertCanManageItemShares} for an action that names a link rather
- * than an item: the link's item is read from its permission row.
+ * Throws unless `userId` may change or revoke a link that exists: the item's
+ * owner, since its password, end date and kind are the item's security settings.
+ * Someone who can edit makes links, and sees them. A workspace item takes
+ * `write`. The link's item is read from its permission row.
  *
  * @param userId - The signed-in user acting on the link.
  * @param linkId - The share link being changed or revoked.
  * @throws `SHARE_NOT_FOUND` (404) when no item-scoped link has that id.
- * @throws `ITEM_NOT_FOUND` / `FORBIDDEN` as {@link assertCanManageItemShares}.
+ * @throws `FORBIDDEN` (403) as {@link assertCanChangeAccess}.
  *
  * @example
  * await assertCanManageShareLink(session.user.id, linkId)
@@ -324,7 +307,7 @@ export async function assertCanManageShareLink(
     select: { itemId: true },
   })
   if (!permission?.itemId) throw toRouteError(StashlyErrorCode.SHARE_NOT_FOUND)
-  await assertCanManageItemShares(userId, permission.itemId)
+  await assertCanChangeAccess(userId, permission.itemId)
 }
 
 /**
@@ -362,7 +345,8 @@ export async function listShareLinksForItem(userId: string, itemId: string) {
  * and that aren't trashed. Newest-updated first.
  *
  * The include matches what the shares grid renders through `FileCardDetail`
- * and `FolderCardTab`, including the parent's large thumbnail. Thumbnails come
+ * and `FolderCardTab`, with the `role` the user holds on each and, where they
+ * can open it, the parent and its large thumbnail. Thumbnails come
  * back signed.
  *
  * @param userId - The signed-in user; only their own grants are read.
@@ -381,11 +365,16 @@ export async function getItemsSharedWithUser(
   const permissions = await prisma.permission.findMany({
     where: {
       users: { some: { id: userId } },
-      // Filter to permissions linked to items the user doesn't own and are active
+      // What sits in someone else's drive, or in a workspace they didn't add it to.
+      // The `owner` row an upload wrote for them is no share.
+      roles: { not: 'owner' },
       item: {
         is: {
-          ownerId: { not: userId },
           status: 'normal',
+          OR: [
+            { workspaceId: null, drive: { ownerId: { not: userId } } },
+            { workspaceId: { not: null }, ownerId: { not: userId } },
+          ],
         },
       },
       // Only non-expired permissions
@@ -393,13 +382,17 @@ export async function getItemsSharedWithUser(
       // Exclude soft-deleted permissions
       deletedAt: null,
     },
-    select: { itemId: true },
-    distinct: ['itemId'],
+    select: { itemId: true, roles: true },
   })
 
-  const sharedItemIds = permissions
-    .map((p) => p.itemId)
-    .filter((id): id is string => id !== null)
+  // The strongest grant on each, so its card offers what they may do.
+  const roles = new Map<string, 'read' | 'write'>()
+  for (const { itemId, roles: role } of permissions) {
+    if (itemId && (role === 'write' || !roles.has(itemId))) {
+      roles.set(itemId, role === 'write' ? 'write' : 'read')
+    }
+  }
+  const sharedItemIds = [...roles.keys()]
 
   if (sharedItemIds.length === 0) {
     return { items: [], nextCursor: null, hasMore: false }
@@ -474,7 +467,11 @@ export async function getItemsSharedWithUser(
   })
 
   const hasMore = items.length === take
-  const page = await signThumbnails(hasMore ? items.slice(0, limit) : items)
+  const signed = await signThumbnails(hasMore ? items.slice(0, limit) : items)
+  const page = (await hideClosedFolders(userId, signed)).map((item) => ({
+    ...item,
+    role: roles.get(item.id) ?? ('read' as const),
+  }))
   const nextCursor = hasMore ? page[page.length - 1].id : null
 
   return { items: page, nextCursor, hasMore }
@@ -574,7 +571,7 @@ export async function revokeAllShareLinksForItem(
   actorId: string,
   itemId: string
 ): Promise<void> {
-  await assertCanManageItemShares(actorId, itemId)
+  await assertCanChangeAccess(actorId, itemId)
   const revoked = await prisma.$transaction(async (tx) => {
     const links = await findShareLinksForItem(itemId, tx)
     if (!links.length) return 0

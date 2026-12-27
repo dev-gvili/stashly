@@ -1044,7 +1044,7 @@ export async function grantItemPermissionToUser(
   const item = await findItem({ where: { id: itemId } })
   if (!item) throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Item not found')
 
-  const isOwner = item.ownerId === actingUserId
+  const isOwner = await hasItemPermission(actingUserId, itemId, 'owner')
   const isAdmin =
     item.workspaceId != null &&
     (await hasAtLeastRole(actingUserId, item.workspaceId, 'admin'))
@@ -1081,7 +1081,7 @@ export async function revokeItemPermissionFromUser(
   const item = await findItem({ where: { id: itemId } })
   if (!item) throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Item not found')
 
-  const isOwner = item.ownerId === actingUserId
+  const isOwner = await hasItemPermission(actingUserId, itemId, 'owner')
   const isAdmin =
     item.workspaceId != null &&
     (await hasAtLeastRole(actingUserId, item.workspaceId, 'admin'))
@@ -1123,7 +1123,7 @@ export async function listItemPermissions(
   const item = await findItem({ where: { id: itemId } })
   if (!item) throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Item not found')
 
-  const isOwner = item.ownerId === actingUserId
+  const isOwner = await hasItemPermission(actingUserId, itemId, 'owner')
   const isAdmin =
     item.workspaceId != null &&
     (await hasAtLeastRole(actingUserId, item.workspaceId, 'admin'))

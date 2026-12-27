@@ -1,4 +1,5 @@
 // ItemCard.tsx
+import { itemAccess } from '@/utils/item-access'
 import { Favorite } from '@/components/favorite'
 import { FolderIcon } from '@/components/icons'
 import { ItemCategoryVector } from '@/components/states/vectors/category-vectors'
@@ -585,7 +586,7 @@ const ItemCardRoot = ({
         data-slot="item-card"
         data-item-status={props.status}
         data-item-type={props.type}
-        draggable
+        draggable={itemAccess(props, user.id).canMove}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}

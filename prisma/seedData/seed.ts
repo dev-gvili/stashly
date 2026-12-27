@@ -19,6 +19,7 @@ import {
 } from '../../app/.server/item-actions'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '../../app/prisma/client'
+import { guardDatabase } from '../db-guard.mjs'
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL })
 const prisma = new PrismaClient({
   adapter,
@@ -75,6 +76,9 @@ BEGIN
     EXECUTE 'TRUNCATE TABLE ' || target || ' RESTART IDENTITY CASCADE';
   END IF;
 END $$;`
+
+// It empties every table, so a real database needs the owner's approval.
+guardDatabase('db seed', process.env.DATABASE_URL)
 
 async function main(): Promise<void> {
   try {

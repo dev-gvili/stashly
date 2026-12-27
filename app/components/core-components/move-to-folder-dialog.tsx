@@ -60,6 +60,9 @@ interface PathNode {
 
 type FolderLoaderData = {
   rootId: string
+  rootName?: string
+  /** The items are in someone else's drive, and so is every folder listed. */
+  shared?: boolean
   folders: FolderNode[]
 }
 
@@ -111,6 +114,12 @@ export function MoveToFolderDialog({
   const [editingNewFolder, setEditingNewFolder] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
 
+  const [shared, setShared] = useState(false)
+
+  // The items say which drive to list: they can't leave the one they are in.
+  const listUrl = (parentId: string) =>
+    `/api/items?intent=list_folders&parentId=${parentId}&itemId=${itemId.split(',')[0]}`
+
   const folderFetcher = useFetcher<FolderLoaderData>()
   const createFetcher = useFetcher<CreateFolderData>()
   const { move, item: moveReply, isPending: isMovePending } = useMoveToFolder(
@@ -141,7 +150,7 @@ export function MoveToFolderDialog({
     fetcherModeRef.current = 'browse'
     pendingLoadRef.current = 'root'
     if (!folderFetcher.data && folderFetcher.state === 'idle') {
-      folderFetcher.load('/api/items?intent=list_folders&parentId=root')
+      folderFetcher.load(listUrl('root'))
     }
   }, [open])
 
@@ -155,9 +164,10 @@ export function MoveToFolderDialog({
       return
     const key = pendingLoadRef.current
     pendingLoadRef.current = null
-    const { rootId, folders } = folderFetcher.data
+    const { rootId, rootName, shared, folders } = folderFetcher.data
     if (key === 'root') {
-      setPath([{ id: rootId, name: 'All files' }])
+      setPath([{ id: rootId, name: rootName ?? 'All files' }])
+      setShared(shared ?? false)
       setChildrenMap({ [rootId]: folders })
     } else {
       setChildrenMap((m) => ({ ...m, [key]: folders }))
@@ -217,7 +227,7 @@ export function MoveToFolderDialog({
   function loadChildren(nodeId: string) {
     if (childrenMap[nodeId] !== undefined) return
     pendingLoadRef.current = nodeId
-    folderFetcher.load(`/api/items?intent=list_folders&parentId=${nodeId}`)
+    folderFetcher.load(listUrl(nodeId))
   }
 
   const drillInto = useCallback(
@@ -238,7 +248,7 @@ export function MoveToFolderDialog({
     if (!childrenMap[target.id]) {
       pendingLoadRef.current = target.id
       fetcherModeRef.current = 'browse'
-      folderFetcher.load(`/api/items?intent=list_folders&parentId=${target.id}`)
+      folderFetcher.load(listUrl(target.id))
     }
   }
 
@@ -292,7 +302,7 @@ export function MoveToFolderDialog({
     : undefined
 
   const isRoot = current?.id === path[0]?.id
-  const destLabel = isRoot ? 'All' : (current?.name ?? '')
+  const destLabel = isRoot && !shared ? 'All' : (current?.name ?? '')
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -328,34 +338,36 @@ export function MoveToFolderDialog({
           </div>
         </DialogHeader>
 
-        {/* ── Search ── */}
-        <div className="pb-2">
-          <InputGroup className="bg-card! h-10">
-            <InputGroupAddon align="inline-start">
-              <SearchFillIcon className="size-5 text-muted-foreground shrink-0" />
-            </InputGroupAddon>
-            <InputGroupInput
-              value={query}
-              ref={searchInputRef}
-              placeholder="Search folders"
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {query && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton asChild className="size-6">
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Clear search"
-                    onClick={() => setQuery('')}
-                  >
-                    <RemoveIcon className="size-5" />
-                  </Button>
-                </InputGroupButton>
+        {/* ── Search ── Their own folders only, so not for a folder shared with them. */}
+        {!shared && (
+          <div className="pb-2">
+            <InputGroup className="bg-card! h-10">
+              <InputGroupAddon align="inline-start">
+                <SearchFillIcon className="size-5 text-muted-foreground shrink-0" />
               </InputGroupAddon>
-            )}
-          </InputGroup>
-        </div>
+              <InputGroupInput
+                value={query}
+                ref={searchInputRef}
+                placeholder="Search folders"
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {query && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton asChild className="size-6">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Clear search"
+                      onClick={() => setQuery('')}
+                    >
+                      <RemoveIcon className="size-5" />
+                    </Button>
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
+          </div>
+        )}
 
         {/* ── Breadcrumb (hidden during search) ── */}
         {!query && path.length > 0 && (

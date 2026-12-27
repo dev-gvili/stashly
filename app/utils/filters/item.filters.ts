@@ -148,8 +148,9 @@ export const itemFilters = {
     workspaceId,
   })),
   /**
-   * Scope items to what a given user may see in their personal stash: items
-   * they own, plus items explicitly shared with them.
+   * Scope items to what a given user may see in their personal stash: items in
+   * their drive, plus items explicitly shared with them (not what is inside a
+   * shared folder, which a Prisma filter can't climb to).
    *
    * A bare `ownerId` equality would be wrong — it hides items shared *with* the
    * user, which they are entitled to see. This filter shapes the query only;
@@ -160,7 +161,7 @@ export const itemFilters = {
    */
   accessibleBy: createItemFilter(z.string(), (userId) => ({
     OR: [
-      { ownerId: userId },
+      { drive: { ownerId: userId } },
       // Only a live grant: an expired or revoked share no longer lists the item.
       { permissions: { some: { users: { some: { id: userId } }, ...livePermission() } } },
     ],
