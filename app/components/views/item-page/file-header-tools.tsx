@@ -1,5 +1,6 @@
 import { MoveToFolderDialog } from '@/components/core-components/move-to-folder-dialog'
 import { CollectionMenuItems } from '@/components/core-components/page-toolbar/add-to-collection-menu'
+import { RefusalNote } from '@/components/core-components/refusal-note'
 import { RenameDialog } from '@/components/core-components/rename-dialog'
 import { ShareDialog } from '@/components/core-components/share-dialog'
 import {
@@ -30,6 +31,7 @@ import { useClipboard } from '@/hooks'
 import { useCollectionOptions, type CollectionOption } from '@/hooks/useCollectionOptions'
 import { useFavorite } from '@/hooks/useFavorite'
 import { usePinItem } from '@/hooks/usePinItem'
+import { useRefusal } from '@/hooks/useRefusal'
 import type { StashItemPanel, StashPin } from '@/types/stash.types'
 import { itemAccess, type ItemRole } from '@/utils/item-access'
 import { LOST_REPLY_MESSAGE } from '@/utils/lost-reply'
@@ -163,7 +165,7 @@ function useTrashFile(item: FileToolbarItem) {
   const pending = leaving || fetcher.state !== 'idle'
   return {
     pending,
-    error: refused && !lost && !pending ? (fetcher.data?.error ?? 'Trash failed') : null,
+    reply: fetcher.data,
     trash: () => {
       if (pending) return
       waiting.current = true
@@ -184,9 +186,6 @@ function useAddToCollection(itemId: string) {
   const fetcher = useFetcher<{ ok?: boolean; success?: boolean; error?: string }>()
   const [target, setTarget] = React.useState<CollectionOption | null>(null)
   const pending = fetcher.state === 'submitting'
-  const refused = fetcher.data?.success === false
-  // `ConnectionNotice` speaks for a request that got no reply.
-  const lost = refused && fetcher.data?.error === LOST_REPLY_MESSAGE
 
   React.useEffect(() => {
     if (!target || fetcher.state !== 'idle' || !fetcher.data) return
@@ -194,16 +193,15 @@ function useAddToCollection(itemId: string) {
     return () => clearTimeout(timer)
   }, [target, fetcher.state, fetcher.data])
 
-  const note = (): { text: string; error?: boolean } | null => {
+  const note = (): string | null => {
     if (!target) return null
-    if (pending) return { text: `Adding to ${target.name}…` }
-    if (lost || !fetcher.data) return null
-    if (refused) return { text: fetcher.data.error ?? 'Could not add it', error: true }
-    return { text: `In ${target.name}` }
+    if (pending) return `Adding to ${target.name}…`
+    return fetcher.data?.ok ? `In ${target.name}` : null
   }
 
   return {
     note: note(),
+    reply: fetcher.data,
     add: (collection: CollectionOption) => {
       setTarget(collection)
       fetcher.submit(
@@ -225,7 +223,7 @@ function FileActions({
   url: string
   isVideo: boolean
 }) {
-  const { trash, pending: trashing, error: trashError } = useTrashFile(item)
+  const { trash, pending: trashing, reply: trashReply } = useTrashFile(item)
   const panel = useSidebar('item_panel')
   // A favorite and a pin are per user: `:me` is the signed-in user (meMiddleware checks it).
   const { me = '' } = useParams()
@@ -234,12 +232,17 @@ function FileActions({
     me
   )
   const alreadyFavorited = item.favorites?.some((f) => f.favoritedBy.id === me) ?? false
-  const { favorited, toggle } = useFavorite(item.id, alreadyFavorited)
+  const { favorited, toggle, reply: favoriteReply } = useFavorite(item.id, alreadyFavorited)
   const alreadyPinned = item.pins?.some((p) => p.pinnedById === me) ?? false
-  const { pinned, toggle: togglePin, isPending: pinPending } = usePinItem(item.id, alreadyPinned)
+  const {
+    pinned,
+    toggle: togglePin,
+    isPending: pinPending,
+    reply: pinReply,
+  } = usePinItem(item.id, alreadyPinned)
   const [shareOpen, setShareOpen] = React.useState(false)
   const [moveOpen, setMoveOpen] = React.useState(false)
-  const [moveError, setMoveError] = React.useState<string | null>(null)
+  const [renameOpen, setRenameOpen] = React.useState(false)
   const [collectionsOpen, setCollectionsOpen] = React.useState(false)
   const collections = useCollectionOptions(collectionsOpen)
   // The list replaces the menu's rows (a phone has no room for a submenu
@@ -248,14 +251,12 @@ function FileActions({
   React.useEffect(() => {
     if (collectionsOpen) menuRef.current?.focus()
   }, [collectionsOpen])
-  const { add: addToCollection, note: collectionNote } = useAddToCollection(item.id)
+  const { add: addToCollection, note: collectionNote, reply: addReply } = useAddToCollection(item.id)
+  const toolbarRef = React.useRef<HTMLDivElement>(null)
+  const refusal = useRefusal(trashReply, favoriteReply, pinReply, addReply)
   const note = trashing
-    ? { text: 'Moving to Trash…' }
-    : trashError
-      ? { text: trashError, error: true }
-      : moveError
-        ? { text: moveError, error: true }
-        : collectionNote
+    ? 'Moving to Trash…'
+    : collectionNote
   const { copy: copyLink, copied: linkCopied } = useClipboard()
 
   const [isDownloading, setIsDownloading] = React.useState(false)
@@ -266,6 +267,7 @@ function FileActions({
       // Cross-origin S3 URL: `<a download>` is ignored across origins, so the
       // bytes go through a blob URL.
       const res = await fetch(url)
+      if (!res.ok) throw new Error(`Download failed (${res.status})`)
       const blob = await res.blob()
       const objectUrl = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -275,6 +277,8 @@ function FileActions({
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(objectUrl)
+    } catch {
+      refusal.show({ error: 'Couldn’t download the file. Try again.' })
     } finally {
       setIsDownloading(false)
     }
@@ -285,6 +289,7 @@ function FileActions({
     // the panel is 18rem (288px) wide, and notifications + color mode beside
     // the toolbar take 2 × 36px plus 2 × 8px gaps, leaving 200px.
     <div
+      ref={toolbarRef}
       className={cn(frame, 'relative md:w-50 md:justify-between')}
       role="toolbar"
       aria-label="File actions"
@@ -321,6 +326,15 @@ function FileActions({
         itemType="file"
         parentId={item.parentId}
       />
+      <RenameDialog
+        open={renameOpen}
+        onOpenChange={setRenameOpen}
+        defaultName={item.name}
+        intent="rename_item"
+        extraData={{ itemId: item.id }}
+        action="/api/items"
+        title="Rename item"
+      />
       {/* The move answers with the file's new address, so the page follows it. */}
       <MoveToFolderDialog
         open={moveOpen}
@@ -331,7 +345,6 @@ function FileActions({
         sourceParentId={item.parentId ?? null}
         sourceParentName={item.parent?.name}
         driveId={item.driveId}
-        onError={(message) => message !== LOST_REPLY_MESSAGE && setMoveError(message)}
       />
       <ToolButton
         label="Download"
@@ -355,7 +368,7 @@ function FileActions({
           content="More"
           side="bottom"
           align="center"
-          className={note ? 'hidden' : undefined}
+          className={note || refusal.message ? 'hidden' : undefined}
           asChild
         >
           <DropdownMenuTrigger asChild>
@@ -427,29 +440,14 @@ function FileActions({
                 <CollectionFillIcon className="size-5 text-current" /> Add to collection
               </DropdownMenuItem>
               {canEdit && (
-                <RenameDialog
-                  defaultName={item.name}
-                  intent="rename_item"
-                  extraData={{ itemId: item.id }}
-                  action="/api/items"
-                  title="Rename item"
-                >
-                  <DropdownMenuItem
-                    className={menuItem}
-                    onSelect={(e) => e.preventDefault()}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <RenameFillIcon className="text-current size-5!" /> Rename
-                  </DropdownMenuItem>
-                </RenameDialog>
+                <DropdownMenuItem className={menuItem} onSelect={() => setRenameOpen(true)}>
+                  <RenameFillIcon className="text-current size-5!" /> Rename
+                </DropdownMenuItem>
               )}
               {canMove && (
                 <DropdownMenuItem
                   className={menuItem}
-                  onSelect={() => {
-                    setMoveError(null)
-                    setMoveOpen(true)
-                  }}
+                  onSelect={() => setMoveOpen(true)}
                 >
                   <MoveFillIcon className="text-current size-5" /> Move
                 </DropdownMenuItem>
@@ -468,17 +466,17 @@ function FileActions({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <RefusalNote anchor={toolbarRef} {...refusal} />
       {note && (
         <p
-          role={note.error ? 'alert' : 'status'}
+          role="status"
           className={cn(
             // Beside the toolbar from md up: the details panel, drawn over the
             // header, covers what hangs below it.
-            'absolute top-full right-0 z-50 mt-2 md:top-0 md:right-full md:mt-0 md:mr-2 w-max max-w-64 rounded-md border border-input bg-popover px-3 py-2 font-stashly text-sm shadow-stashly',
-            note.error ? 'text-destructive' : 'text-popover-foreground'
+            'absolute top-full right-0 z-50 mt-2 md:top-0 md:right-full md:mt-0 md:mr-2 w-max max-w-64 rounded-md border border-input bg-popover px-3 py-2 font-stashly text-sm text-popover-foreground shadow-stashly'
           )}
         >
-          {note.text}
+          {note}
         </p>
       )}
     </div>

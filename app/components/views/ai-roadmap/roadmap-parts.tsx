@@ -10,9 +10,9 @@ import type { ReactNode } from 'react'
 
 /** Theme tokens, so the colours hold in light and dark mode. */
 export const FIT_TONE: Record<FeatureFit, string> = {
-  fits: 'text-success',
-  swaps: 'text-warning',
-  deferred: 'text-warning',
+  fits: 'text-success-foreground',
+  swaps: 'text-warning-foreground',
+  deferred: 'text-warning-foreground',
   exceeds: 'text-destructive',
 }
 

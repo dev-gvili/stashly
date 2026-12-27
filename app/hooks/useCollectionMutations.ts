@@ -1,14 +1,22 @@
 import { useCallback, useMemo } from 'react'
-import { useFetchers, useSubmit } from 'react-router'
+import { useFetcher, useFetchers, useSubmit } from 'react-router'
 
 const ACTION = '/api/collections'
 
 type CollectionRef = { id: string; name: string }
 
+/** Stands for the id of a collection that isn't made yet. */
+const NEW = 'new'
+
+/** A window waits for its own answer, so its writes don't share the menu's. */
+type ReplyOf = 'menu' | 'rename' | 'add'
+const replyKey = (collectionId: string, of: ReplyOf) => `collection:${collectionId}:${of}`
+
 /**
  * Collection writes, one function per intent. Submits go through
  * `useSubmit({ navigate: false })` rather than a component-owned fetcher: a
- * card that trashes itself unmounts, and its fetcher would die with it.
+ * card that trashes itself unmounts, and its fetcher would die with it. The
+ * answer is read with `useCollectionReply`.
  *
  * @example
  * const { removeItems } = useCollectionMutations()
@@ -18,8 +26,9 @@ export function useCollectionMutations() {
   const submit = useSubmit()
 
   const send = useCallback(
-    (fields: Record<string, string>) =>
+    (fields: Record<string, string>, collectionId: string, of: ReplyOf) =>
       submit(fields, {
+        fetcherKey: replyKey(collectionId, of),
         method: 'post',
         action: ACTION,
         navigate: false,
@@ -31,34 +40,51 @@ export function useCollectionMutations() {
   return useMemo(
     () => ({
       create(name: string) {
-        send({ intent: 'create_collection', name })
+        send({ intent: 'create_collection', name }, NEW, 'rename')
       },
       rename(col: CollectionRef, newName: string) {
-        send({ intent: 'rename_collection', collectionId: col.id, newName })
+        send({ intent: 'rename_collection', collectionId: col.id, newName }, col.id, 'rename')
       },
       addItems(col: CollectionRef, itemIds: string[]) {
         send({
           intent: 'add_items_to_collection',
           collectionId: col.id,
           itemIds: itemIds.join(','),
-        })
+        }, col.id, 'add')
       },
       removeItems(col: CollectionRef, itemIds: string[]) {
         send({
           intent: 'remove_items_from_collection',
           collectionId: col.id,
           itemIds: itemIds.join(','),
-        })
+        }, col.id, 'menu')
       },
       empty(col: CollectionRef) {
-        send({ intent: 'clear_collection', collectionId: col.id })
+        send({ intent: 'clear_collection', collectionId: col.id }, col.id, 'menu')
       },
       trash(col: CollectionRef) {
-        send({ intent: 'trash_collection', collectionId: col.id })
+        send({ intent: 'trash_collection', collectionId: col.id }, col.id, 'menu')
       },
     }),
     [send]
   )
+}
+
+/**
+ * The fetcher a collection's writes go through: its `data` is the last answer.
+ *
+ * @param of - `rename` (creating too) and `add` are the windows' own; `menu` is
+ *   everything else.
+ * @param collectionId - Leave out for the one being created.
+ *
+ * @example
+ * const reply = useCollectionReply('menu', collection.id)
+ * <RefusalNote anchor={anchor} {...useRefusal(reply.data)} />
+ */
+export function useCollectionReply(of: ReplyOf, collectionId = NEW) {
+  return useFetcher<{ ok?: boolean; success?: boolean; error?: string }>({
+    key: replyKey(collectionId, of),
+  })
 }
 
 /**

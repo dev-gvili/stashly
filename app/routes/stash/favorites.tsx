@@ -66,9 +66,14 @@ export default function Favorites() {
 
   return (
     <div className="w-full relative space-y-4">
-      {items.length > 0 && (
-        <h1 className="font-stashly text-3xl font-semibold tracking-tighter">Favorites</h1>
-      )}
+      {/* The empty state says it all; its page still needs a name to be read out. */}
+      <h1
+        className={
+          items.length > 0 ? 'font-stashly text-3xl font-semibold tracking-tighter' : 'sr-only'
+        }
+      >
+        Favorites
+      </h1>
       <SelectionProvider items={items.map((i) => i.id)}>
         {/* No empty grid: it appears after hydration (`?layout=` is written
             then) and would move the empty state. */}

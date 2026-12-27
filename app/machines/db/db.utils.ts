@@ -98,7 +98,7 @@ export function toOutcome(
     return {
       type: '@db.session.expired',
       mediaFileId,
-      error: `Signed out during upload — /api/items redirected to ${response.url}`,
+      error: 'You were signed out. Sign in, then upload this file again.',
     }
   }
 
@@ -106,7 +106,7 @@ export function toOutcome(
     return {
       type: '@db.item.rejected',
       mediaFileId,
-      error: `Item creation failed with status ${response.status}`,
+      error: `Couldn’t save the file (error ${response.status})`,
     }
   }
 

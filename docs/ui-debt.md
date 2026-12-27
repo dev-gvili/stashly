@@ -4,7 +4,7 @@
 
 ## Summary
 
-**21 open items:** 5 important · 13 minor · 3 cosmetic. Two of them are partly done, and two (34, 35) are [hidden until they are connected](#hidden-until-connected). 22 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the rest are marked "Fixed (27 Dec)". The details below describe what was found. The owner decides the order of the rest.
+**16 open items:** 4 important · 9 minor · 3 cosmetic. Two of them are partly done, and two (34, 35) are [hidden until they are connected](#hidden-until-connected). 27 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the rest are marked "Fixed (27 Dec)". The details below describe what was found. The owner decides the order of the rest.
 
 **The second look, 27 Dec.** Every item was opened again in the app, fixed ones too. The twelve fixes from #60, #63 and #70 hold. Items 33 to 42 are new. Item 32 was larger than described, and so was 27.
 
@@ -45,20 +45,20 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 | 11 | Lists and bullets lose their marks | Broken | Markdown page | 3 | 3 | 1 | 30 | Important | Fixed |
 | 12 | Pages without a title | Consistency | All, Favorites, Pinned | 2 | 4 | 1 | 30 | Important | Fixed |
 | 13 | Storage is 15 GB and 16 GB on one page | Wording | Plan & billing, Storage, sidebar | 2 | 4 | 1 | 30 | Important | Fixed (27 Dec) |
-| 14 | Touch targets are small | Accessibility | Every page | 2 | 5 | 2 | 28 | Important | Open |
+| 14 | Touch targets are small | Accessibility | Every page | 2 | 5 | 2 | 28 | Important | Fixed (27 Dec) |
 | 15 | An empty Invitations page on a phone | Missing feedback | Invitations | 3 | 2 | 1 | 25 | Important | Fixed (27 Dec) |
 | 16 | The file panel shows the PDF's inner title | Wording | File page, side panel | 2 | 3 | 1 | 25 | Important | Fixed (27 Dec) |
 | 17 | Workspace pages are placeholders | Missing | Workspaces | 4 | 1 | 1 | 25 | Important | Open |
 | 18 | Small slips | Cosmetic | Several | 1 | 4 | 1 | 25 | Important | Partly (27 Dec) |
-| 19 | A refused action says nothing | Missing feedback | Cards, toolbar, new folder, share, collections | 4 | 4 | 3 | 24 | Minor | Open |
+| 19 | A refused action says nothing | Missing feedback | Cards, toolbar, new folder, share, collections | 4 | 4 | 3 | 24 | Minor | Fixed (27 Dec) |
 | 20 | The phone header is crowded | Mobile | Every page | 3 | 5 | 3 | 24 | Minor | Open |
 | 21 | The floating bar covers the text | Layout | Markdown page | 3 | 3 | 2 | 24 | Minor | Open |
 | 22 | Search shows AI notices that contradict each other | Wording | Search | 3 | 3 | 2 | 24 | Minor | Open |
 | 23 | The layout switch shows where it does nothing | Consistency | Settings, Trash when empty, Storage, Shares when empty | 2 | 4 | 2 | 24 | Minor | Partly (27 Dec) |
 | 24 | Storage offers actions that don't exist | Wording | Storage | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
-| 25 | Low contrast in light mode | Accessibility | AI roadmap, demo, Search, Invitations | 2 | 2 | 1 | 20 | Minor | Open |
+| 25 | Low contrast in light mode | Accessibility | AI roadmap, demo, Search, Invitations | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
 | 26 | Half a settings tab on a phone | Mobile | Settings | 2 | 3 | 2 | 20 | Minor | Open |
-| 27 | Page structure for screen readers | Accessibility | All, folder, Favorites, Pinned, file page | 2 | 2 | 1 | 20 | Minor | Open |
+| 27 | Page structure for screen readers | Accessibility | All, folder, Favorites, Pinned, file page | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
 | 28 | The 404 page has no way out | Missing | 404 | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
 | 29 | The current folder name is cut on a phone | Mobile | File page, Settings | 2 | 4 | 3 | 18 | Minor | Open |
 | 30 | Practice pages can be opened by address | Consistency | `/stash/demo`, `/stash/ai/studio`, `/stash/videos` | 2 | 1 | 1 | 15 | Cosmetic | Open |
@@ -72,7 +72,7 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 | 38 | The Move window cuts off the arrow into a folder | Mobile | Move | 4 | 3 | 1 | 35 | Critical | Fixed (27 Dec) |
 | 39 | Browser tabs don't say which page they are | Consistency | Most pages | 2 | 4 | 2 | 24 | Minor | Open |
 | 40 | Workspace addresses that don't exist | Wording | New workspace, workspace page | 2 | 1 | 1 | 15 | Cosmetic | Open |
-| 41 | A failed upload gives its reason only on hover | Missing feedback | New panel | 4 | 2 | 2 | 24 | Minor | Open |
+| 41 | A failed upload gives its reason only on hover | Missing feedback | New panel | 4 | 2 | 2 | 24 | Minor | Fixed (27 Dec) |
 | 42 | Small slips, second round | Cosmetic | Sign-in, Storage | 1 | 3 | 1 | 20 | Minor | Open |
 | 43 | "Add to collection" shows the error screen after a lost request | Broken | Selection toolbar, file page | 4 | 1 | 2 | 20 | Minor | Open, parked |
 
@@ -213,6 +213,8 @@ Header buttons are 36 px. In AI & privacy, 8 of 25 controls are under 24 px in o
 
 **27 Dec:** unchanged, 8 of 24.
 
+**27 Dec:** fixed. On a touch screen an invisible box around each small control takes the press (`touch-target` in `globals.css`), and everything is drawn as before. On ten pages at 390 px, header buttons, checkboxes, a card's menu and the settings switches now take 44 px. Controls in a tight row grow up and down only, so none covers its neighbour. Still shorter: tabs inside a track that scrolls sideways (38 px), and links that are cut to one line.
+
 ### 15. An empty Invitations page on a phone
 
 **Important · Missing feedback · Invitations · evidence: seen · fix: a few lines**
@@ -254,6 +256,8 @@ The search box on a phone shows the ⌘K key. "1 / 3" breaks into two lines in t
 When the server refuses (no access, name taken), cards and the toolbar show nothing, the new-folder dialog closes as if it worked, and Collections replaces the whole page. Reproduced on 27 Dec: with write access taken away, Lock and Trash on a card were both answered 403 and the screen said nothing.
 
 **Fix:** One inline message by the control that failed, with the text the server already sends. No toasts (owner's rule).
+
+**27 Dec:** fixed. A card, the selection toolbar, the file page, the gallery's pin and a collection's menu show the server's reason beside the control that was pressed (`RefusalNote`, `useRefusal`), until the next press or Escape. New folder, Rename, Move, Add items and a collection's name window stay open with what was typed, and close only when the server says yes. A folder that refuses a dropped file says so itself. `/api/collections` answers a refusal instead of throwing it, which is what replaced the page. This also took the place of the "OK" window that Trash had. Not covered: Storage's "Empty bucket", the duplicates page and the notifications panel.
 
 ### 20. The phone header is crowded
 
@@ -303,6 +307,8 @@ Amber text on the AI roadmap is 1.9:1, "0 passages indexed" 3.5:1, the selected 
 
 **Fix:** Darker values for these states, through the tokens.
 
+**27 Dec:** fixed. Fourteen pages were measured in both modes and no text is under 4.5:1. Status text on the AI roadmap uses the darker `-foreground` tokens that already existed, faded grey text is plain muted text, the selected Invitations tab has dark text with an indigo icon, and inline code is a step darker.
+
 ### 26. Half a settings tab on a phone
 
 **Minor · Mobile · Settings · evidence: seen · fix: a small change**
@@ -320,6 +326,8 @@ These lists have no main heading, and the Markdown page has two `main` areas.
 **27 Dec:** All, Favorites and Pinned have a heading since item 12. A folder still has none, and neither do file pages on a phone. Every page has two `main` areas, not only Markdown: `SidebarInset` (`ui/sidebar.tsx`) and `app-content.tsx` each draw one, one inside the other.
 
 **Fix:** One `h1` and one `main` per page.
+
+**27 Dec:** fixed. Every page has one `main` and one `h1`, checked on 21 pages at both sizes. Where the page shows its name another way (a folder's path, an empty list, a file), the heading is there for screen readers only. A Markdown document's own headings are left as they were written.
 
 ### 28. The 404 page has no way out
 
@@ -438,6 +446,8 @@ The dialog shows "stashly.app/ws/" before the name, and the workspace page shows
 The row says "Failed" beside an empty square. The reason is a tooltip on that word, which a touch screen never shows, and there is no "Try again".
 
 **Fix:** Show the reason in the row. A retry button is a separate decision.
+
+**27 Dec:** fixed. The reason is in the row, up to two lines, and the row is taller for it. A signed-out upload says to sign in again instead of naming an address. There is still no "Try again": that is a separate decision.
 
 ### 42. Small slips, second round
 

@@ -58,7 +58,7 @@ export function HomeFeed({ recent, collections, me, moreHref }: HomeFeedProps) {
           <span className="hidden font-stashly text-xs text-muted-foreground sm:inline">Drop files anywhere to upload</span>
           <Link
             to={moreHref[feed.tab]}
-            className="inline-flex items-center gap-1 text-muted-foreground no-underline hover:text-foreground"
+            className="relative touch-target inline-flex items-center gap-1 text-muted-foreground no-underline hover:text-foreground"
           >
             <span className="font-stashly text-xs">{tab.more}</span>
             <ChevronRightIcon className="size-3.5" />

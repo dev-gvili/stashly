@@ -236,7 +236,12 @@ export default ({ loaderData }: Route.ComponentProps) => {
     usePagination<Route.ComponentProps['loaderData']['items'][number]>(50)
 
   if (items.length === 0) {
-    return <TrashEmptyState inFolder={!!loaderData.crumbs} />
+    return (
+      <>
+        <h1 className="sr-only">{loaderData.crumbs?.at(-1)?.name ?? 'Trash'}</h1>
+        <TrashEmptyState inFolder={!!loaderData.crumbs} />
+      </>
+    )
   }
 
   return (

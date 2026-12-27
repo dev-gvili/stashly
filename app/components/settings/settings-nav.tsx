@@ -32,7 +32,9 @@ export function SettingsNav({ base }: { base: string }) {
       // pages in a `display: table` box that grows to its content's intrinsic
       // width, so a full-width strip widened the page to all six links and was
       // clipped instead of scrolling (measured 845px on a 375px phone).
-      className="sticky top-20 flex w-50 shrink-0 flex-col gap-0.5 max-md:static max-md:w-0 max-md:min-w-full max-md:flex-row max-md:overflow-x-auto max-md:scrollbar-none"
+      // The strip clips what it scrolls, so its padding makes room for the
+      // links' touch areas and the margin takes that room back.
+      className="sticky top-20 flex w-50 shrink-0 flex-col gap-0.5 max-md:static max-md:w-0 max-md:min-w-full max-md:flex-row max-md:overflow-x-auto max-md:scrollbar-none max-md:-my-1.5 max-md:py-1.5"
     >
       {SETTINGS_SECTIONS.map(({ id, path, label, icon: Icon }) => (
         <NavLink
@@ -41,7 +43,7 @@ export function SettingsNav({ base }: { base: string }) {
           prefetch="intent"
           className={({ isActive }) =>
             cn(
-              'flex h-8.5 w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 max-md:w-auto max-md:shrink-0',
+              'relative touch-target flex h-8.5 w-full items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 max-md:w-auto max-md:shrink-0',
               isActive
                 ? 'bg-secondary text-foreground'
                 : 'text-muted-foreground hover:bg-secondary hover:text-foreground'

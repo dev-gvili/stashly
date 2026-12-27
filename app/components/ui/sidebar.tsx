@@ -411,7 +411,7 @@ function SidebarTrigger({
         aria-label={tooltipContent}
         variant="outline"
         size="icon-sm"
-        className={cn(className)}
+        className={cn('touch-target-wide', className)}
         onClick={(event) => {
           onClick?.(event)
           // The mobile sheet has its own state; toggling it from the desktop

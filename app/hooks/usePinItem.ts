@@ -58,5 +58,7 @@ export function usePinItem(itemId: string, initiallyPinned = false) {
     pinned,
     toggle,
     isPending: fetcher.state !== 'idle',
+    /** The last answer, for `useRefusal`. */
+    reply: fetcher.data,
   }
 }

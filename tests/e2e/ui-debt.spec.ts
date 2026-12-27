@@ -565,7 +565,7 @@ test("the details panel is headed by the file's name, not the PDF's inner title"
     .poll(async () => (await prisma.pdf.findUnique({ where: { itemId: id } }))?.title, { timeout: 60_000 })
     .toBe('about:blank')
   await page.goto(url)
-  const heading = page.getByRole('heading', { level: 1, name: name.replace('.pdf', '') })
+  const heading = page.getByRole('heading', { level: 2, name: name.replace('.pdf', '') })
   await expect(heading).toBeVisible({ timeout: 20_000 })
 })
 
@@ -591,4 +591,27 @@ test('the notification switches say they are not built yet', async ({ page }) =>
     await expect(control).toBeDisabled()
     await expect(control).toHaveAccessibleDescription(/^Not built yet/)
   }
+})
+
+test("a failed upload's row says why, on a phone too", async ({ phone }) => {
+  const reason = 'Not enough storage: this file needs 1.5 KB, and the plan has none left.'
+  await phone.route('**/api/s3/upload', (route) => route.fulfill({ status: 507, json: { error: reason } }))
+  await phone.goto(`/${TEST_USER_ID}/stash/folders/${E2E_ROOT_FOLDER_ID}?layout=grid`)
+  const names = ['refused-1.bin', 'refused-2.bin']
+  await new UploadPage(phone).dropFiles(
+    names.map((name) => ({ name, sizeBytes: 1024, type: 'application/octet-stream' }))
+  )
+  const boxes = []
+  for (const name of names) {
+    const row = phone.getByRole('listitem').filter({ hasText: name })
+    const text = row.getByText(reason)
+    await expect(text).toBeVisible({ timeout: 20_000 })
+    // The whole reason, inside its row.
+    expect(await text.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+    const [a, b] = [(await text.boundingBox())!, (await row.boundingBox())!]
+    expect(a.y + a.height).toBeLessThanOrEqual(b.y + b.height)
+    boxes.push(b)
+  }
+  // The list spaces its rows by a known height (`upload-rows.ts`).
+  expect(Math.abs(boxes[0].y - boxes[1].y)).toBe(88)
 })

@@ -11,6 +11,8 @@ import {
 } from '@/ui/dialog'
 import { Input } from '@/ui/input'
 import { Label } from '@/ui/label'
+import { useWentThrough } from '@/hooks/useRefusal'
+import { refusalText } from '@/utils/refusal'
 
 export function NewFolderDialog({
   open,
@@ -26,17 +28,12 @@ export function NewFolderDialog({
   const isSubmitting = fetcher.state !== 'idle'
 
   useEffect(() => {
-    if (!open) {
-      setName('')
-      return
-    }
+    if (open) fetcher.reset()
+    else setName('')
   }, [open])
 
-  useEffect(() => {
-    if (fetcher.state === 'idle' && fetcher.data?.success) {
-      onOpenChange(false)
-    }
-  }, [fetcher.state, fetcher.data, onOpenChange])
+  useWentThrough(fetcher, () => onOpenChange(false))
+  const refused = isSubmitting ? null : refusalText(fetcher.data)
 
   const handleSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -44,7 +41,6 @@ export function NewFolderDialog({
     if (!trimmed) return
     const parentId = folderId
     if (!parentId) return
-    onOpenChange(false)
     fetcher.submit(
       {
         intent: 'create_folder',
@@ -75,9 +71,11 @@ export function NewFolderDialog({
               placeholder="Untitled folder"
               disabled={isSubmitting}
             />
-            {fetcher.data?.success === false && fetcher.data.error ? (
-              <p className="text-sm text-destructive">{fetcher.data.error}</p>
-            ) : null}
+            {refused && (
+              <p role="alert" className="text-sm text-destructive">
+                {refused}
+              </p>
+            )}
           </div>
           <DialogFooter>
             <Button

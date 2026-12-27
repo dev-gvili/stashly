@@ -84,6 +84,23 @@ jobs:
       - name: Apply migrations to the CI database
         run: pnpm prisma migrate deploy
 
+      # Everything after this runs as the login the app is meant to use, which
+      # can't drop, empty or alter a table (docs/database-safety.md). A change
+      # that needs more than that turns red here.
+      - name: Switch to the app's own login
+        run: |
+          app=postgresql://stashly_app:stashly_app@localhost:5432/stashly_ci
+          psql "$DATABASE_URL" -v password=stashly_app -f prisma/app-login.sql
+          psql "$app" -f prisma/app-login-check.sql
+          echo "DATABASE_URL=$app" >> "$GITHUB_ENV"
+          echo "DIRECT_DATABASE_URL=$app" >> "$GITHUB_ENV"
+
+      - name: The tests use that login
+        run: |
+          for url in "$DATABASE_URL" "$DIRECT_DATABASE_URL"; do
+            test "$(psql "$url" -Atc 'SELECT current_user')" = stashly_app
+          done
+
       # Every test file, including the ones that need a database.
       - name: Unit tests
         run: pnpm test
@@ -191,6 +208,23 @@ jobs:
 
       - name: Apply migrations to the CI database
         run: pnpm prisma migrate deploy
+
+      # Everything after this runs as the login the app is meant to use, which
+      # can't drop, empty or alter a table (docs/database-safety.md). A change
+      # that needs more than that turns red here.
+      - name: Switch to the app's own login
+        run: |
+          app=postgresql://stashly_app:stashly_app@localhost:5432/stashly_ci
+          psql "$DATABASE_URL" -v password=stashly_app -f prisma/app-login.sql
+          psql "$app" -f prisma/app-login-check.sql
+          echo "DATABASE_URL=$app" >> "$GITHUB_ENV"
+          echo "DIRECT_DATABASE_URL=$app" >> "$GITHUB_ENV"
+
+      - name: The tests use that login
+        run: |
+          for url in "$DATABASE_URL" "$DIRECT_DATABASE_URL"; do
+            test "$(psql "$url" -Atc 'SELECT current_user')" = stashly_app
+          done
 
       # The global setup signs users up on the free plan and stops without one.
       # Only that row: the full seed fills the database with mock users.
@@ -501,11 +535,17 @@ jobs:
           -e DIRECT_DATABASE_URL="$DB_URL"
           stashly:ci node_modules/.bin/prisma migrate deploy
 
+      # As on Fly after the switch: the queries use the app's own login, and the direct
+      # address keeps the one that owns the tables, for the release command.
+      - name: Make the app's own login
+        run: psql "$DB_URL" -v password=stashly_app -f prisma/app-login.sql
+
       - name: Server reaches its database (/api/health must be 200)
         run: |
           docker run -d --name app --network host \
             -e PORT=8080 \
-            -e DATABASE_URL="$DB_URL" -e DIRECT_DATABASE_URL="$DB_URL" \
+            -e DATABASE_URL=postgresql://stashly_app:stashly_app@localhost:5432/stashly_ci \
+            -e DIRECT_DATABASE_URL="$DB_URL" \
             -e BETTER_AUTH_SECRET=ci-placeholder-secret-0123456789abcdef \
             -e SESSION_SECRET=ci-placeholder-cookie-0123456789abcdef \
             -e AWS_ACCESS_KEY=ci -e AWS_SECRET_KEY=ci -e AWS_REGION=auto \

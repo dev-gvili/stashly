@@ -54,7 +54,11 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 
 **Header vs Toolbar**: `app-header.tsx` — sticky top bar with the primary New button, the search/filter/sort field, layout toggle, notifications and color mode. The page toolbar is `PageToolbarPathRail` (`core-components/page-toolbar/`, drawn by `StashPageToolbar`) — back, path, stats badges, and the bulk-action group when a selection exists. The old bottom bar `app-toolbar.tsx` was deleted on 15 Nov 2026.
 
-**An item in someone else's drive carries a `role`** (`withRoles(session.user, items)` in the loader; none means it is theirs). `useItemAccess()` in a card, or `itemAccess(item, userId)`, says what to offer: `isOwner`, `canEdit`, `canMove`, `canTrash`. The server refuses the rest anyway, and `useRefusalNotice` says why where a control has no room to.
+**An item in someone else's drive carries a `role`** (`withRoles(session.user, items)` in the loader; none means it is theirs). `useItemAccess()` in a card, or `itemAccess(item, userId)`, says what to offer: `isOwner`, `canEdit`, `canMove`, `canTrash`. The server refuses the rest anyway, and the refusal is shown as below.
+
+**A refused action says why, beside its control** (owner: no toasts). The text is the server's own `error`, read with `refusalText` (`app/utils/refusal.ts`). A window shows it inside itself, stays open with what was typed, and closes on the server's yes (`useWentThrough`). Any other control draws `<RefusalNote anchor={ref} {...useRefusal(fetcher.data)} />` next to itself. A menu's rows unmount when it closes, so they send through a fetcher outside the menu. Send with a fetcher, never a navigation: a refused navigation to `/api/…` leaves an empty page.
+
+**Small controls on a touch screen**: `Button`, `Checkbox`, `Switch`, tabs and toggles already take a 44px press (`touch-target` in `globals.css`). Give a hand-made control `relative touch-target`, and add `touch-target-wide` only when nothing sits closer than 8px beside it.
 
 **`DataTable` styling**: Accepts a `className` prop applied to the `<Table>` element — use it for background/border/rounding (e.g. `className="bg-card rounded-md"`).
 
