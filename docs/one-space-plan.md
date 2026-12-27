@@ -69,44 +69,35 @@ One thing to check on the way: Earmark's search raises `hnsw.ef_search`, because
 
 ## Database (needs approval)
 
-**One new table**, holding every Gemma vector:
+One new table and one new column. Nothing existing is changed or removed until phase 8.
 
-```prisma
-enum SpaceKind {
-  text     // a passage as written
-  text_en  // the same passage, translated to English
-  photo
-  frame    // one moment of a video
-}
+**New table `SpaceVector`**: one row for each thing Gemma read.
 
-model SpaceVector {
-  id        String       @id
-  itemId    String
-  item      Item         @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  kind      SpaceKind
-  ord       Int          // passage or frame number
-  chunkId   String?      // the passage, for text and text_en
-  chunk     SearchChunk? @relation(fields: [chunkId], references: [id], onDelete: Cascade)
-  tStart    Float?       // seconds into the video, for frame
-  model     String       // which model and version made it
-  vector    Unsupported("vector(768)")
-  createdAt DateTime     @default(now())
+| Column | Type | What it holds |
+|---|---|---|
+| `id` | text | The row's id |
+| `itemId` | text, link to `Item` | The file. Deleting the file deletes its rows |
+| `kind` | `text`, `text_en`, `photo` or `frame` | What was read: a passage, its English translation, a photo, a moment of a video |
+| `ord` | number | Which passage or frame, in order |
+| `chunkId` | text, optional, link to `SearchChunk` | The passage, for `text` and `text_en` |
+| `tStart` | number, optional | The second in the video, for `frame` |
+| `model` | text | Which model and version made it |
+| `vector` | `vector(768)` | What the search compares |
+| `createdAt` | date | When it was made |
 
-  @@unique([itemId, kind, ord])
-  @@index([chunkId])
-}
+Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplicating. One cosine index per `kind`, written by hand in the migration, because each kind is searched and scored separately.
 
-// SearchChunk gains one optional column:
-//   contentEn String? @db.Text   the English translation
-```
+**New column on `SearchChunk`:**
 
-The migration adds one cosine index per kind by hand, because each kind is searched and scored separately.
+| Column | Type | What it holds |
+|---|---|---|
+| `contentEn` | text, optional | The passage's English translation. `content` keeps the original Hebrew |
 
-Why a table and not new columns: old and new vectors can sit side by side during the switch, photos and frames have no passage to hang on, and Whisper or a newer model later needs no further change.
+**Existing tables:** `Search` (full text) stays. `AudioMoment` (Earmark) stays. `SearchChunk.vector` (MPNet) stays until phase 8, then goes.
 
-Why save the translation: a new model can be applied without translating again. The search page never shows it as a quote from the file.
-
-**Size:** about 3 KB per vector, plus its index. A Hebrew passage takes two. Earmark's table and today's vectors don't change until the last phase.
+- **Why a table and not more columns:** old and new vectors sit side by side during the switch, and photos and frames have no passage to hang on.
+- **Why save the translation:** a newer model can be applied without translating again. It is never shown as a quote from the file.
+- **Size:** about 3 KB per vector, plus its index. A Hebrew passage takes two.
 
 ## Moving existing files
 
@@ -116,6 +107,21 @@ Every file already in Stashly has to be read once by the new model.
 - A drive keeps the old search until **all** its text has new vectors, then switches. So a search loads one text model, never two, and is never half empty.
 - Photos, video and translations join as they become ready.
 - A tab closed halfway continues later.
+
+## Weak devices are the baseline
+
+Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices. They are the same two as in the Whisper plan: **a computer with only Intel graphics, and the owner's phone.** The GTX 1650 computer is no longer available.
+
+"Works" means, on both devices (proposed limits):
+
+| Check | Limit |
+|---|---|
+| The model loads | No crash, no lost graphics device, 5 times out of 5 |
+| Answers are right | The same top result as the cloud test on at least 95% of searches |
+| A search | Under 2 s once the model is loaded; exact-word results still show if it fails |
+| Indexing | The page stays usable while it runs |
+
+Every phase that runs a model repeats these checks. Passing them says a stronger device has enough speed and memory. It doesn't rule out a bug in one browser or graphics driver, so the browser checks stay.
 
 ## What it costs the user
 
@@ -134,7 +140,7 @@ Translating documents is the slow part: about 25 s a page on one CPU thread of t
 
 | # | What | Done when |
 |---|---|---|
-| 1 | **Measure on real devices.** A small test page, no change to Stashly: Gemma's speed, memory and correctness for text and photos, and the translator's speed | A page in `docs/measurements/`, and a decision to go on or stop |
+| 1 | **Measure on the two weak devices.** A small test page, no change to Stashly: Gemma's speed, memory and correctness for text and photos, and the translator's speed | A page in `docs/measurements/`, the limits above met, and a decision to go on or stop |
 | 2 | **The table** and the actions that save and search it | Tests on a real Postgres, including a file the user can't read |
 | 3 | **Text on Gemma**, with the move of existing files | Real Hebrew documents found in the app; English no worse than today |
 | 4 | **Photos** | A Hebrew search finds the right photo in a real drive |
@@ -145,7 +151,7 @@ Translating documents is the slow part: about 25 s a page on one CPU thread of t
 
 After phase 3 Hebrew search by meaning already works, so it is worth having even if we stop there. Phases 4 to 6 change what people see, so each gets its component list and a browser check in light and dark, phone and desktop.
 
-**If phase 1 fails on weak devices:** those devices search what stronger ones have indexed, and only the small text half of Gemma (about 206 MB with its tokenizer) has to run there.
+**If phase 1 fails**, the plan stops and comes back to the owner. The fallback to test then is the small text half of Gemma alone (about 206 MB with its tokenizer) on weak devices, which search what stronger ones have indexed.
 
 ## Later, on top of it
 
@@ -165,4 +171,4 @@ After phase 3 Hebrew search by meaning already works, so it is worth having even
 2. **One mixed list, with exact matches first?** Recommended: yes. The alternative is today's separate groups.
 3. **A switch for photos and videos, "Search what's in pictures", on by default?** Recommended: yes. It adds 109 MB to the text download.
 4. **Translation of documents: automatic when idle, or a switch that starts off?** Recommended: a switch, off by default, because of the 365 MB and the time.
-5. **Which computers to measure on in phase 1?**
+5. **The baseline limits above?** Recommended: start with them and correct them after phase 1.
