@@ -664,7 +664,7 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
           ref={triggerRef}
           size="icon-sm"
           variant="outline"
-          className="border-none! ring-2 ring-input p-1 size-6! rounded-sm"
+          className="touch-target-wide border-none! ring-2 ring-input p-1 size-6! rounded-sm"
         >
           <MoreMenuFillIcon className="size-4! has-[data-state=open]:text-primary" />
         </Button>

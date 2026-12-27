@@ -127,13 +127,10 @@ function CrumbLink({
       <Link
         to={`${to}?${searchParams.toString()}`}
         title={crumb.name}
-        className="font-stashly block max-w-40 truncate"
+        className="font-stashly block min-w-0 max-w-40"
       >
-        {crumb.name === 'root' ? null : crumb.type === 'folder' ? (
-          <span className="flex items-center gap-2 truncate">{crumb.name}</span>
-        ) : (
-          crumb.name
-        )}
+        {/* Cut here, not on the link, which would cut its touch area too. */}
+        {crumb.name !== 'root' && <span className="flex truncate">{crumb.name}</span>}
       </Link>
     </BreadcrumbLink>
   )
@@ -233,8 +230,9 @@ export function SettingsBreadcrumbs() {
       <BreadcrumbList className="flex-nowrap">
         <BreadcrumbItem className="min-w-0">
           <BreadcrumbLink asChild>
-            <Link to={`/${me}/stash`} className="block truncate text-muted-foreground">
-              {name ? `${name}'s stash` : 'Stash'}
+            <Link to={`/${me}/stash`} className="block min-w-0 text-muted-foreground">
+              {/* Cut here, not on the link, which would cut its touch area too. */}
+              <span className="block truncate">{name ? `${name}'s stash` : 'Stash'}</span>
             </Link>
           </BreadcrumbLink>
         </BreadcrumbItem>

@@ -66,7 +66,7 @@ export function CollectionActionsMenu({
           variant={detail ? 'outline' : 'ghost'}
           size="icon"
           aria-label="Collection actions"
-          className={cn('size-8', detail && 'size-9 bg-card border-input', className)}
+          className={cn('touch-target-wide size-8', detail && 'size-9 bg-card border-input', className)}
           onClick={(e) => e.stopPropagation()}
         >
           <MoreMenuFillIcon className="size-5" />

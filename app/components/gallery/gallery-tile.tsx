@@ -156,7 +156,7 @@ export const GalleryTile = memo(function GalleryTile({
         aria-pressed={pinned}
         onClick={togglePin}
         className={cn(
-          'absolute top-2 right-2 rounded-md bg-black/35 text-white opacity-0 transition-opacity duration-150 hover:bg-black/50 hover:text-white',
+          'touch-target-wide absolute top-2 right-2 rounded-md bg-black/35 text-white opacity-0 transition-opacity duration-150 hover:bg-black/50 hover:text-white',
           'group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100',
           pinned &&
             'bg-background/70 text-primary opacity-100 backdrop-blur-sm hover:bg-background/80 hover:text-primary'

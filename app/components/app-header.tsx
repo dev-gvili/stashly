@@ -241,7 +241,7 @@ function StashlyUpload({
               only on New"). Icon only once the header is narrow. */}
           <Button
             aria-label="New and upload"
-            className="relative shrink-0 gap-1.5 rounded-md hover:cursor-pointer data-[state=open]:bg-primary/90 @max-md/header:size-9 @max-md/header:px-0"
+            className="touch-target-wide shrink-0 gap-1.5 rounded-md hover:cursor-pointer data-[state=open]:bg-primary/90 @max-md/header:size-9 @max-md/header:px-0"
           >
             <UploadFillIcon aria-hidden className="size-5!" />
             <span className="@max-md/header:hidden">New</span>
