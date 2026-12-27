@@ -6,107 +6,8 @@ on:
     paths: ['.github/workflows/gpu-probe-temp.yml']
 permissions: {}
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - name: Write the probe
-        shell: bash
-        run: |
-          mkdir -p out
-          cat > probe.html <<'PROBE'
-          <!doctype html><meta charset=utf-8><title>probe</title><body>probe<script type=module>
-          const o={ua:navigator.userAgent,deviceMemory:navigator.deviceMemory??null,cores:navigator.hardwareConcurrency??null,secure:isSecureContext}
-          try{const h=await navigator.userAgentData?.getHighEntropyValues?.(['model','platform','platformVersion']);o.uaData=h?{platform:h.platform,model:h.model,mobile:h.mobile,brands:h.brands}:null}catch(e){o.uaData=String(e)}
-          try{const g=document.createElement('canvas').getContext('webgl');if(!g)o.webgl=null;else{const e=g.getExtension('WEBGL_debug_renderer_info');o.webgl={renderer:g.getParameter(g.RENDERER),ext:!!e,unmasked:e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):null,vendor:e?g.getParameter(e.UNMASKED_VENDOR_WEBGL):null}}}catch(e){o.webgl=String(e)}
-          o.gpuApi=!!navigator.gpu
-          if(navigator.gpu){try{const a=await Promise.race([navigator.gpu.requestAdapter(),new Promise((_,r)=>setTimeout(()=>r('timeout'),15000))]);o.adapter=a?{vendor:a.info?.vendor,architecture:a.info?.architecture,device:a.info?.device,description:a.info?.description,fallback:a.info?.isFallbackAdapter,memoryHeaps:a.info?.memoryHeaps?.map(h=>({size:h.size,properties:h.properties}))??null,maxBufferSize:a.limits.maxBufferSize,maxStorage:a.limits.maxStorageBufferBindingSize,f16:a.features.has('shader-f16')}:null}catch(e){o.adapter=String(e)}}
-          await fetch('/r?n='+encodeURIComponent(new URLSearchParams(location.search).get('n')||'x'),{method:'POST',body:JSON.stringify(o)})
-          document.body.textContent='done'
-          </script>
-          PROBE
-          cat > serve.py <<'SERVE'
-          import http.server,sys,urllib.parse,json,os
-          D=sys.argv[1];O=sys.argv[2];P=int(sys.argv[3])
-          class H(http.server.BaseHTTPRequestHandler):
-              def do_GET(s):
-                  s.send_response(200);s.send_header('content-type','text/html');s.end_headers();s.wfile.write(open(D,'rb').read())
-              def do_POST(s):
-                  b=s.rfile.read(int(s.headers['content-length']));n=urllib.parse.parse_qs(urllib.parse.urlparse(s.path).query)['n'][0]
-                  n=''.join(c for c in n if c.isalnum() or c in '-_.')
-                  open(os.path.join(O,n+'.json'),'wb').write(b);print(n,b.decode(),flush=True);s.send_response(204);s.end_headers()
-              def log_message(s,*a):pass
-          http.server.ThreadingHTTPServer(('127.0.0.1',P),H).serve_forever()
-          SERVE
-      - name: Open the browsers
-        run: |
-          sw_vers; system_profiler SPDisplaysDataType | head -20
-          nohup python3 serve.py probe.html out 8791 > serve.log 2>&1 &
-          (brew install --cask opera brave-browser > brew.log 2>&1 || tail -5 brew.log) &
-          B=$!
-          U="http://localhost:8791/?n="
-          open -a Safari "${U}mac-safari"
-          open -na "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir=/tmp/c "${U}mac-chrome"
-          open -na "Microsoft Edge" --args --no-first-run --user-data-dir=/tmp/e "${U}mac-edge"
-          open -a Firefox "${U}mac-firefox"
-          wait $B || true
-          open -na Opera --args --no-first-run --user-data-dir=/tmp/o "${U}mac-opera" || true
-          open -na "Brave Browser" --args --no-first-run --user-data-dir=/tmp/b "${U}mac-brave" || true
-          sleep 45; cat serve.log
-      - name: Open Safari on an iPhone and an iPad simulator
-        run: |
-          xcrun simctl list devices available | grep -E "iPhone|iPad|--" | head -30
-          for k in iPhone iPad; do
-            id=$(xcrun simctl list devices available | grep "$k" | tail -1 | grep -oE '[0-9A-F-]{36}')
-            xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1
-            xcrun simctl openurl "$id" "http://localhost:8791/?n=sim-$k-safari"
-          done
-          sleep 60; cat serve.log
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - name: Write the probe
-        shell: bash
-        run: |
-          mkdir -p out
-          cat > probe.html <<'PROBE'
-          <!doctype html><meta charset=utf-8><title>probe</title><body>probe<script type=module>
-          const o={ua:navigator.userAgent,deviceMemory:navigator.deviceMemory??null,cores:navigator.hardwareConcurrency??null,secure:isSecureContext}
-          try{const h=await navigator.userAgentData?.getHighEntropyValues?.(['model','platform','platformVersion']);o.uaData=h?{platform:h.platform,model:h.model,mobile:h.mobile,brands:h.brands}:null}catch(e){o.uaData=String(e)}
-          try{const g=document.createElement('canvas').getContext('webgl');if(!g)o.webgl=null;else{const e=g.getExtension('WEBGL_debug_renderer_info');o.webgl={renderer:g.getParameter(g.RENDERER),ext:!!e,unmasked:e?g.getParameter(e.UNMASKED_RENDERER_WEBGL):null,vendor:e?g.getParameter(e.UNMASKED_VENDOR_WEBGL):null}}}catch(e){o.webgl=String(e)}
-          o.gpuApi=!!navigator.gpu
-          if(navigator.gpu){try{const a=await Promise.race([navigator.gpu.requestAdapter(),new Promise((_,r)=>setTimeout(()=>r('timeout'),15000))]);o.adapter=a?{vendor:a.info?.vendor,architecture:a.info?.architecture,device:a.info?.device,description:a.info?.description,fallback:a.info?.isFallbackAdapter,memoryHeaps:a.info?.memoryHeaps?.map(h=>({size:h.size,properties:h.properties}))??null,maxBufferSize:a.limits.maxBufferSize,maxStorage:a.limits.maxStorageBufferBindingSize,f16:a.features.has('shader-f16')}:null}catch(e){o.adapter=String(e)}}
-          await fetch('/r?n='+encodeURIComponent(new URLSearchParams(location.search).get('n')||'x'),{method:'POST',body:JSON.stringify(o)})
-          document.body.textContent='done'
-          </script>
-          PROBE
-          cat > serve.py <<'SERVE'
-          import http.server,sys,urllib.parse,json,os
-          D=sys.argv[1];O=sys.argv[2];P=int(sys.argv[3])
-          class H(http.server.BaseHTTPRequestHandler):
-              def do_GET(s):
-                  s.send_response(200);s.send_header('content-type','text/html');s.end_headers();s.wfile.write(open(D,'rb').read())
-              def do_POST(s):
-                  b=s.rfile.read(int(s.headers['content-length']));n=urllib.parse.parse_qs(urllib.parse.urlparse(s.path).query)['n'][0]
-                  n=''.join(c for c in n if c.isalnum() or c in '-_.')
-                  open(os.path.join(O,n+'.json'),'wb').write(b);print(n,b.decode(),flush=True);s.send_response(204);s.end_headers()
-              def log_message(s,*a):pass
-          http.server.ThreadingHTTPServer(('127.0.0.1',P),H).serve_forever()
-          SERVE
-      - name: Open the browsers
-        shell: pwsh
-        run: |
-          Start-Process python -ArgumentList 'serve.py','probe.html','out','8791' -RedirectStandardOutput serve.log
-          Start-Sleep 3
-          $u='http://localhost:8791/?n='
-          Start-Process msedge -ArgumentList '--no-first-run','--user-data-dir=C:\e',($u+'win-edge')
-          Start-Process chrome -ArgumentList '--no-first-run','--user-data-dir=C:\c',($u+'win-chrome')
-          Start-Process firefox -ArgumentList ($u+'win-firefox')
-          Start-Sleep 60
-          Get-Content serve.log
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Write the probe
@@ -140,12 +41,14 @@ jobs:
       - name: Start an Android phone and open Chrome and Firefox
         run: |
           sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           I="system-images;android-35;google_apis_playstore;x86_64"
           yes | sdkmanager --install emulator platform-tools "$I" > sdk.log 2>&1 || tail -5 sdk.log
           echo no | avdmanager create avd -n p -k "$I" -d pixel_7
           nohup emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 > emu.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          sleep 20; pgrep -f qemu > /dev/null || { cat emu.log; ls -R "$ANDROID_AVD_HOME"; exit 1; }
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -40 emu.log; adb devices; exit 1; }
           nohup python3 serve.py probe.html out 8791 > serve.log 2>&1 &
           adb reverse tcp:8791 tcp:8791
           V=$(curl -s https://product-details.mozilla.org/1.0/mobile_versions.json | python3 -c "import json,sys;print(json.load(sys.stdin)['version'])")
