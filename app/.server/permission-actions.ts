@@ -954,6 +954,28 @@ export async function assertCanMove(
   await assertCanTrash(userId, leaving.map((item) => item.id), tx)
 }
 
+/**
+ * Requires the right to change who can open `itemId`: change or remove
+ * someone's access, or change or revoke a link (its password, end date, kind).
+ *
+ * A personal item: its owner alone. Someone who can edit may *add* people and
+ * links ({@link assertItemPermission} with `write`), never change them. A
+ * workspace item keeps its own rule, `write`.
+ *
+ * @throws `FORBIDDEN` (403), for a missing item too.
+ *
+ * @example
+ * await assertCanChangeAccess(userId, itemId)
+ */
+export async function assertCanChangeAccess(userId: string, itemId: string): Promise<void> {
+  const condition = Prisma.sql`(CASE WHEN i."workspaceId" IS NULL
+    THEN ${itemRightSql(userId, 'owner', ITEM)}
+    ELSE ${itemRightSql(userId, 'write', ITEM)} END)`
+  if (!(await itemPasses(itemId, condition))) {
+    throw toRouteError(StashlyErrorCode.FORBIDDEN, 'Only the owner can change who has access')
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Item permission actions
 // ---------------------------------------------------------------------------
@@ -993,10 +1015,15 @@ export async function grantItemPermission(
   // of inserting a duplicate Permission row.
   const existing = await db.permission.findFirst({
     where: { itemId, users: { some: { id: userId } }, deletedAt: null },
-    select: { id: true },
+    select: { id: true, expiresAt: true },
   })
   if (existing) {
-    return updatePermission({ id: existing.id, roles: role }, tx)
+    // Given again after it ran out: the old end date would leave it ended.
+    const ended = existing.expiresAt !== null && existing.expiresAt <= new Date()
+    return updatePermission(
+      { id: existing.id, roles: role, ...(ended ? { expiresAt: null } : {}) },
+      tx
+    )
   }
   return createPermission(
     {
@@ -1010,40 +1037,77 @@ export async function grantItemPermission(
 }
 
 /**
- * Remove `userId`'s access to `itemId` by disconnecting them from the item's
- * permission record.
+ * Remove `userId`'s access to `itemId` and to everything inside it.
  *
- * Silently no-ops if the user has no permission on the item — safe to call
- * without a prior existence check.
+ * Inside too, because a grant on a subfolder would otherwise outlive the
+ * removal: a person taken off a folder has to be out of all of it. An invitation
+ * they accepted is canceled with it, or they could take their answer back,
+ * accept again and be in.
+ *
+ * What they uploaded keeps the `owner` row its upload wrote; in a personal drive
+ * that row gives nothing (`itemRightSql`).
  *
  * @param userId - The user whose access to remove.
  * @param itemId - The item to revoke access on.
  * @param tx     - Optional transaction client.
+ * @returns How many grants were taken away; 0 when they had none here.
  *
  * @example
  * // Revoke a collaborator's access when they leave a project:
  * await revokeItemPermission(removedUserId, itemId)
- *
- * @example
- * // Inside a transaction that also logs the removal:
- * await prisma.$transaction(async (tx) => {
- *   await revokeItemPermission(userId, itemId, tx)
- *   await auditLog.create({ data: { action: 'permission_revoked', userId, itemId } }, tx)
- * })
  */
 export async function revokeItemPermission(
   userId: string,
   itemId: string,
   tx?: Prisma.TransactionClient
-): Promise<void> {
-  const permissions = await getItemPermissions(itemId)
-  const perm = permissions.find((p) => p.users.some((u) => u.id === userId))
-  if (!perm) return
-
-  await updatePermission(
-    { id: perm.id, users: { disconnect: { id: userId } } },
-    tx
-  )
+): Promise<number> {
+  const db = tx ?? prisma
+  // One statement: the grants, their links to the user, and the invitations.
+  const [{ revoked }] = await db.$queryRaw<{ revoked: bigint }[]>`
+    WITH RECURSIVE "Inside" AS (
+      SELECT "id", "ownerId", "workspaceId" FROM "Item" WHERE "id" = ${itemId}
+      UNION
+      SELECT i."id", i."ownerId", i."workspaceId" FROM "Item" i JOIN "Inside" n ON i."parentId" = n."id"
+    ), "Held" AS (
+      SELECT p."id", p."recipientId" FROM "Permission" p
+      JOIN "_PermissionToUser" pu ON pu."A" = p."id" AND pu."B" = ${userId}
+      JOIN "Inside" n ON n."id" = p."itemId"
+      WHERE n."workspaceId" IS NOT NULL OR p."roles" <> 'owner' OR n."ownerId" <> ${userId}
+    ), "Canceled" AS (
+      UPDATE "InvitationRecipient" r SET "status" = 'canceled'
+      FROM "Held" h WHERE r."id" = h."recipientId" AND r."status" = 'accepted'
+    ), "Ended" AS (
+      UPDATE "Permission" p SET "deletedAt" = (now() AT TIME ZONE 'UTC'), "updatedAt" = (now() AT TIME ZONE 'UTC')
+      FROM "Held" h WHERE p."id" = h."id" AND h."recipientId" IS NOT NULL
+    ), "Unlinked" AS (
+      DELETE FROM "_PermissionToUser" pu USING "Held" h
+      WHERE pu."A" = h."id" AND pu."B" = ${userId}
+      RETURNING pu."A"
+    )
+    SELECT COUNT(*) AS "revoked" FROM "Unlinked"
+  `
+  if (revoked > 0n) {
+    createActivity({
+      item: { connect: { id: itemId } },
+      time: {
+        create: { id: toObjectId(getPrefixForModel('ActivityTime')), observedAt: new Date() },
+      },
+      action: {
+        create: {
+          id: toObjectId(getPrefixForModel('ItemAction')),
+          permission: {
+            create: {
+              id: toObjectId(getPrefixForModel('PermissionAction')),
+              type: 'revoke',
+              userId,
+              role: '',
+            },
+          },
+        },
+      },
+    }).catch(() => {})
+  }
+  return Number(revoked)
 }
 
 // ---------------------------------------------------------------------------
@@ -1052,41 +1116,115 @@ export async function revokeItemPermission(
 //
 // The helpers above take no caller: they serve code that has already decided
 // the grant is allowed (upload, invitation accept). A route must use these
-// instead — read access to list an item's grants, write access to change them,
-// owner access to hand out `owner`.
+// instead: read access to see who has access, write access to add someone, and
+// the owner's right to change or remove them.
+
+/** The user fields the share dialog shows. */
+const personSelect = { id: true, name: true, email: true, image: true } as const
 
 /**
- * List `itemId`'s permissions for a caller with read access to it.
+ * Who can open `itemId`, for a caller who can read it.
  *
- * Each permission carries only the user fields the share dialog shows. A link's
- * grant is marked (`linkId: 'link'`), never named: the id opens the link, and
- * a reader who kept it could come back after losing their own access.
+ * - `permissions`: the live grants on the item. A link's grant is marked
+ *   (`linkId: 'link'`), never named: the id opens the link, and a reader who
+ *   kept it could come back after losing their own access.
+ * - `inherited`: people whose access comes from a folder above, with that
+ *   folder. A caller sees only the folders they can open themselves, so a guest
+ *   learns nothing about what the shared folder sits in.
+ * - `inside`: people given something *inside* this folder and not the folder
+ *   itself, so the owner sees whom an editor invited further down. For the owner
+ *   only.
+ * - `owner`: whoever's drive it sits in (whoever uploaded a workspace item).
+ * - `role`: what the caller may do, for the dialog to offer only that.
  *
- * @throws `FORBIDDEN` (403) when `userId` has no live read grant and is not
- *   the owner.
+ * @throws `FORBIDDEN` (403) when `userId` can't read the item.
  *
  * @example
- * const permissions = await listItemPermissionsForUser(session.user.id, itemId)
+ * const { permissions, owner, role } = await listItemPermissionsForUser(session.user.id, itemId)
  */
 export async function listItemPermissionsForUser(userId: string, itemId: string) {
   await assertItemPermission(userId, itemId, 'read')
-  const permissions = await prisma.permission.findMany({
-    where: { itemId },
+  const [item, above, below, isOwner, canEdit] = await Promise.all([
+    prisma.item.findUniqueOrThrow({
+      where: { id: itemId },
+      select: {
+        ownerId: true,
+        workspaceId: true,
+        owner: { select: personSelect },
+        drive: { select: { owner: { select: personSelect } } },
+      },
+    }),
+    prisma.$queryRaw<{ id: string }[]>`
+      WITH RECURSIVE "above" AS (
+        SELECT "id", "parentId" FROM "Item" WHERE "id" = ${itemId}
+        UNION
+        SELECT a."id", a."parentId" FROM "Item" a JOIN "above" ON a."id" = "above"."parentId"
+        WHERE a."workspaceId" IS NULL
+      )
+      SELECT i."id" FROM "Item" i
+      WHERE i."id" IN (SELECT "id" FROM "above") AND i."id" <> ${itemId} AND i."workspaceId" IS NULL
+        AND ${itemRightSql(userId, 'read', ITEM)}
+    `,
+    prisma.$queryRaw<{ id: string }[]>`
+      WITH RECURSIVE "below" AS (
+        SELECT "id" FROM "Item" WHERE "id" = ${itemId} AND "workspaceId" IS NULL
+        UNION
+        SELECT b."id" FROM "Item" b JOIN "below" ON b."parentId" = "below"."id"
+      )
+      SELECT DISTINCT p."itemId" AS "id" FROM "below"
+      JOIN "Permission" p ON p."itemId" = "below"."id"
+      WHERE "below"."id" <> ${itemId} AND p."deletedAt" IS NULL AND p."linkId" IS NULL
+    `,
+    hasItemPermission(userId, itemId, 'owner'),
+    hasItemPermission(userId, itemId, 'write'),
+  ])
+  const personal = item.workspaceId === null
+  const owner = personal ? item.drive.owner : item.owner
+  const rows = await prisma.permission.findMany({
+    where: {
+      itemId: {
+        in: [itemId, ...(personal ? above : []).map((r) => r.id), ...(isOwner ? below : []).map((r) => r.id)],
+      },
+      ...livePermission(),
+    },
     include: {
-      users: { select: { id: true, name: true, email: true, image: true } },
+      users: { select: personSelect },
+      item: { select: { id: true, name: true, ownerId: true } },
     },
   })
-  return permissions.map(({ linkId, ...permission }) => ({
-    ...permission,
-    linkId: linkId && 'link',
-  }))
+  // The `owner` row an upload writes for its uploader gives nothing in a
+  // personal drive, so it is no one's access.
+  const granted = rows.flatMap(({ item: on, ...row }) =>
+    personal && row.roles === 'owner' && row.users.every((u) => u.id === on?.ownerId)
+      ? []
+      : [{ ...row, linkId: row.linkId && 'link', on }]
+  )
+  const isBelow = new Set(below.map((r) => r.id))
+  const people = (from: typeof granted) =>
+    from.flatMap(({ on, roles, users }) =>
+      users
+        .filter((user) => user.id !== owner?.id)
+        .map((user) => ({ user, role: roles, from: { id: on!.id, name: on!.name } }))
+    )
+  return {
+    permissions: granted.filter((row) => row.itemId === itemId).map(({ on: _on, ...row }) => row),
+    inherited: people(granted.filter((row) => row.itemId !== itemId && !isBelow.has(row.itemId!))),
+    inside: people(granted.filter((row) => row.itemId !== itemId && isBelow.has(row.itemId!))),
+    owner,
+    role: isOwner ? ('owner' as const) : canEdit ? ('write' as const) : ('read' as const),
+  }
 }
 
 /**
- * Grant `granteeId` `role` on `itemId`, on behalf of `userId`.
+ * Give `granteeId` `role` on `itemId`, on behalf of `userId`.
  *
- * @throws `FORBIDDEN` (403) unless `userId` has write access, or owner access
- *   when `role` is `'owner'`.
+ * Someone who can edit may add a person, to view or to edit. Changing what a
+ * person already has, and giving oneself access, is the owner's
+ * ({@link assertCanChangeAccess}). Nobody is made an owner of a personal item:
+ * that is whoever's drive it sits in.
+ *
+ * @throws `FORBIDDEN` (403) without those rights; `INVALID_INPUT` (400) for
+ *   `owner` on a personal item.
  *
  * @example
  * await grantItemPermissionForUser(session.user.id, inviteeId, itemId, 'read')
@@ -1097,18 +1235,30 @@ export async function grantItemPermissionForUser(
   itemId: string,
   role: PermissionRole
 ): Promise<Permission> {
-  await assertItemPermission(userId, itemId, role === 'owner' ? 'owner' : 'write')
+  await assertItemPermission(userId, itemId, 'write')
+  const item = await prisma.item.findUniqueOrThrow({
+    where: { id: itemId },
+    select: { workspaceId: true },
+  })
+  if (item.workspaceId) {
+    if (role === 'owner') await assertItemPermission(userId, itemId, 'owner')
+    return grantItemPermission(granteeId, itemId, role)
+  }
+  if (role === 'owner') {
+    throw toRouteError(StashlyErrorCode.INVALID_INPUT, 'An item belongs to the drive it is in, so it can’t get another owner')
+  }
+  if (granteeId === userId || (await hasItemPermission(granteeId, itemId, 'read'))) {
+    await assertCanChangeAccess(userId, itemId)
+  }
   return grantItemPermission(granteeId, itemId, role)
 }
 
 /**
- * Remove `granteeId`'s access to `itemId`, on behalf of `userId`.
+ * Remove `granteeId`'s access to `itemId`, and to everything inside it, on
+ * behalf of `userId`: its owner, or the person themselves, who may always leave.
  *
- * Handing out `owner` needs `owner` (`grantItemPermissionForUser`), so taking
- * an `owner` grant away needs it too.
- *
- * @throws `FORBIDDEN` (403) unless `userId` has write access to the item, or
- *   owner access when `granteeId` holds an `owner` grant on it.
+ * @throws `FORBIDDEN` (403) for anyone else; `CONFLICT` (409) when their access
+ *   comes from a folder above, naming it, because it can only be removed there.
  *
  * @example
  * await revokeItemPermissionForUser(session.user.id, collaboratorId, itemId)
@@ -1118,20 +1268,37 @@ export async function revokeItemPermissionForUser(
   granteeId: string,
   itemId: string
 ): Promise<void> {
+  if (granteeId !== userId) await assertCanChangeAccess(userId, itemId)
+  // Taking an `owner` grant off a workspace item needs `owner`, like giving it.
   const ownerGrant = await prisma.permission.findFirst({
-    where: { itemId, roles: 'owner', deletedAt: null, users: { some: { id: granteeId } } },
+    where: {
+      itemId,
+      item: { workspaceId: { not: null } },
+      roles: 'owner',
+      deletedAt: null,
+      users: { some: { id: granteeId } },
+    },
     select: { id: true },
   })
-  await assertItemPermission(userId, itemId, ownerGrant ? 'owner' : 'write')
-  await revokeItemPermission(granteeId, itemId)
+  if (ownerGrant) await assertItemPermission(userId, itemId, 'owner')
+  const revoked = await revokeItemPermission(granteeId, itemId)
+  if (revoked > 0 || !(await hasItemPermission(granteeId, itemId, 'read'))) return
+
+  const { inherited } = await listItemPermissionsForUser(userId, itemId)
+  const from = inherited.find((person) => person.user.id === granteeId)
+  if (!from) return
+  throw toRouteError(
+    StashlyErrorCode.CONFLICT,
+    `This access comes from the folder “${from.from.name}”, so it is removed there`
+  )
 }
 
 /**
  * Set when permission `permissionId` expires, on behalf of `userId`.
  *
  * @throws `SHARE_NOT_FOUND` (404) when the permission does not exist or is not
- *   tied to an item; `FORBIDDEN` (403) unless `userId` has write access to
- *   that item, or owner access when the permission carries `owner`.
+ *   tied to an item; `FORBIDDEN` (403) unless `userId` may change who has
+ *   access to it ({@link assertCanChangeAccess}).
  *
  * @example
  * await expirePermissionForUser(session.user.id, permissionId, nextWeek)
@@ -1148,12 +1315,10 @@ export async function expirePermissionForUser(
   if (!permission?.itemId) {
     throw toRouteError(StashlyErrorCode.SHARE_NOT_FOUND, 'Permission not found')
   }
-  // Expiring an `owner` grant takes it away, which needs `owner` like granting it.
-  await assertItemPermission(
-    userId,
-    permission.itemId,
-    permission.roles === 'owner' ? 'owner' : 'write'
-  )
+  // Ending a grant is changing someone's access. An `owner` grant on a
+  // workspace item takes `owner` to end, like giving it.
+  await assertCanChangeAccess(userId, permission.itemId)
+  if (permission.roles === 'owner') await assertItemPermission(userId, permission.itemId, 'owner')
   return expirePermission(permissionId, expiresAt)
 }
 

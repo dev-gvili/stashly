@@ -224,8 +224,9 @@ describe('managing an item’s permissions checks the caller', () => {
     expect(await status(() => expirePermissionForUser(userId, permissionId, new Date()))).toBe(403)
   })
 
-  it('a writer cannot hand out the owner role', async () => {
-    expect(await status(() => grantItemPermissionForUser(userId, userId, items.live, 'owner'))).toBe(403)
+  it('nobody can hand out the owner role on a personal item', async () => {
+    expect(await status(() => grantItemPermissionForUser(userId, userId, items.live, 'owner'))).toBe(400)
+    expect(await status(() => grantItemPermissionForUser(ownerId, userId, items.live, 'owner'))).toBe(400)
   })
 
   it('a missing permission answers 404', async () => {
@@ -233,13 +234,15 @@ describe('managing an item’s permissions checks the caller', () => {
   })
 
   it('a reader gets the list, with only the user fields the share dialog shows', async () => {
-    const permissions = await listItemPermissionsForUser(userId, items.live)
+    const { permissions, owner, role } = await listItemPermissionsForUser(userId, items.live)
     expect(permissions).toHaveLength(1)
+    expect([owner?.id, role]).toEqual([ownerId, 'write'])
     expect(Object.keys(permissions[0].users[0]).sort()).toEqual(['email', 'id', 'image', 'name'])
   })
 
-  it('the owner lists any of their items', async () => {
-    expect(await listItemPermissionsForUser(ownerId, items.expired)).toHaveLength(1)
+  it('a grant that ran out is not listed as access', async () => {
+    const { permissions, role } = await listItemPermissionsForUser(ownerId, items.expired)
+    expect([permissions, role]).toEqual([[], 'owner'])
   })
 })
 
@@ -289,10 +292,12 @@ describe('only an owner can revoke or expire an owner-role grant', () => {
     expect(grant).toEqual({ expiresAt: null, users: [{ id: coOwnerId }] })
   })
 
-  it('a writer still expires and revokes a read grant', async () => {
+  it('a writer cannot end or remove a read grant either, and the owner can', async () => {
     const later = new Date(Date.now() + 3_600_000)
-    expect(await status(() => expirePermissionForUser(userId, readGrantId, later))).toBe('ok')
-    expect(await status(() => revokeItemPermissionForUser(userId, readerId, items.live))).toBe('ok')
+    expect(await status(() => expirePermissionForUser(userId, readGrantId, later))).toBe(403)
+    expect(await status(() => revokeItemPermissionForUser(userId, readerId, items.live))).toBe(403)
+    expect(await status(() => expirePermissionForUser(ownerId, readGrantId, later))).toBe('ok')
+    expect(await status(() => revokeItemPermissionForUser(ownerId, readerId, items.live))).toBe('ok')
   })
 
   it('the item’s owner revokes the co-owner', async () => {

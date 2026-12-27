@@ -28,8 +28,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     ).itemId
 
   try {
-    const permissions = await listItemPermissionsForUser(session.user.id, itemId)
-    return data({ permissions })
+    return data(await listItemPermissionsForUser(session.user.id, itemId))
   } catch (e) {
     const err = toErrorInfo(e)
     return data(
