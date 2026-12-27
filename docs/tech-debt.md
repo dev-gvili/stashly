@@ -270,6 +270,7 @@
 | 118 | **new** The old home overview is unused code | 10 | Delete `overview-components/` (17 files) | The owner's word |
 | 119 | **new** Page loaders repeat their cursor and filter code | 8 | One way to read the cursor, one `parseItemFilters` | Low priority since 9 Oct |
 | 120 | **new** SQL that hides itself can still empty a database | 20 | A login that can't drop or empty tables, daily copies of the dev database, no migration on the preview before a yes | The owner's word |
+| 121 | **new** A server that just started can lose its first database connection | 15 | The retry is in place and reports only a second loss in a row; look at Vinktar after some preview deploys with it | — |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -397,6 +398,7 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 118 | The old home overview is unused code | Code | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
 | 119 | Page loaders repeat their cursor and filter code | Code | 1 | 1 | 2 | **8** (Low) | 0.5 day | New 27 Dec |
 | 120 | SQL that hides itself can still empty a database | Infrastructure | 1 | 4 | 2 | **20** (Medium) | 1 day | New 27 Dec |
+| 121 | A server that just started can lose its first database connection | Infrastructure | 2 | 1 | 1 | **15** (Low) | 1 h | New 27 Dec |
 
 ## Details
 
@@ -1981,6 +1983,17 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Evidence:** the owner asked for a real block after a session once migrated on its own and broke the whole database. Three locks went in on 27 Dec ([database-safety.md](database-safety.md)). Tried against a throwaway Postgres with both guards on, a script that put `DROP TABLE` together from pieces still dropped the table. Where hooks don't run (threads of a Claude project), a plain `psql` isn't stopped either.
 - **Fix:** the four proposals in [database-safety.md](database-safety.md#proposals-that-need-the-owner). The first closes the gap: a login for the app that can't drop, empty or alter a table. On the throwaway server Postgres itself then refused every one of those.
 - **Status 2026-12-27: open, waits on the owner.** Each proposal changes the env, a database or a setting. The app and its tests haven't run on such a login yet.
+
+### 121. A server that just started can lose its first database connection
+
+*Infrastructure debt · Impact 2 · Risk 1 · Effort 1 → **15** · est. 1 h · source: Vinktar 3273, 3274, 3276 and 3277*
+
+- **Evidence:** Vinktar has 40 database errors from the preview between 25 and 27 Dec. In 36 of them the size rollup's first query, the first one a server makes, lost its connection within seconds of a start: `Server has closed the connection` (a reset) or `Connection terminated unexpectedly` (a close). Set against the deploy logs, 30 of 86 preview deploys had one, between 2 s before and 4 s after Fly reported the machine started. The other 6 came at starts with no deploy, so most likely the preview waking up. The database was up: in all 86 the release command had just run its migrations on it. No server reported a second one after its retry 5 s later, and each deploy passed its health check. No page or health check failed at those starts.
+- **The other four** are one event, 25 Dec 06:40 UTC, when Postgres stalled on memory and a signed-in page failed too ([deploy/postgres](../deploy/postgres/README.md#7-memory-on-a-256-mb-machine)). None like it since.
+- **Reproduced** with the built server, a real Postgres 17 and a TCP proxy between them that cuts the first connection: the same two errors, from the same line of the build.
+- **Not proven:** what cuts the connection. It lies between the app's machine and Postgres, on Fly's private network, whose logs weren't reachable.
+- **Fix:** the loop already retried after 5 s, so only the report was wrong. The first lost connection in a row is now logged as `info` (stdout, breadcrumbs and `stashly_size_rollup_errors_total` keep it); a second in a row, or any other failure, is still an error.
+- **Status 2026-12-27: open until seen on the preview.** Close it when Vinktar shows no new one after about ten deploys with the fix (one in three had it before).
 
 ## Changes since the audit
 
