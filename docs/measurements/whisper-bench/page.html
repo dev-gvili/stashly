@@ -22,8 +22,9 @@ const cuts={
   share5s:x=>{const r=[];for(let i=0;i<x.length;i+=M-80000){r.push([i,i+M]);if(i+M>=x.length)break}return r},
   quietCut:x=>{const r=[],N=3200;let i=0;while(x.length-i>M){let at=0,low=Infinity;for(let j=i+M-160000;j+N<=i+M;j+=800){let e=0;for(let q=0;q<N;q++)e+=x[j+q]**2;if(e<low){low=e;at=j+N/2}}r.push([i,at]);i=at}r.push([i,x.length]);return r}}
 const norm=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
-// drops what two overlapping pieces both heard: joins them at their longest shared run of words near the seam
-function join(a,b){const K=20,s=Math.max(0,a.length-K),A=a.slice(s).map(norm),B=b.slice(0,K).map(norm);let best=[0,0,0];for(let i=0;i<A.length;i++)for(let j=0;j<B.length;j++){let n=0;while(i+n<A.length&&j+n<B.length&&A[i+n]&&A[i+n]===B[j+n])n++;if(n>best[0])best=[n,i,j]}return best[0]?[...a.slice(0,s+best[1]),...b.slice(best[2])]:[...a,...b]}
+// drops what two overlapping pieces both heard: joins them at the shared run of words that is longest for what it drops.
+// One common word far from the seam isn't enough: then both sides stay whole.
+function join(a,b){const K=20,s=Math.max(0,a.length-K),A=a.slice(s).map(norm),B=b.slice(0,K).map(norm);let best=[0,0,0];for(let i=0;i<A.length;i++)for(let j=0;j<B.length;j++){let n=0;while(i+n<A.length&&j+n<B.length&&A[i+n]&&A[i+n]===B[j+n])n++;const score=2*n-(A.length-i-n)-j;if(n&&score>best[0])best=[score,i,j]}return best[0]?[...a.slice(0,s+best[1]),...b.slice(best[2])]:[...a,...b]}
 window.long=async({repo,rev,enc,dec,device},limitS)=>{
   const t=await import(T);t.env.allowLocalModels=false;t.env.useBrowserCache=false;t.env.remoteHost=location.origin+'/hf/';t.env.backends.onnx.wasm.wasmPaths='/lib/'
   const p=await t.pipeline('automatic-speech-recognition',repo,{revision:rev,device,dtype:{encoder_model:enc,decoder_model_merged:dec}}),out={}
