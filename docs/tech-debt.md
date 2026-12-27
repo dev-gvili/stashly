@@ -12,7 +12,7 @@
 - **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` of the main app is still unconfirmed (item 2). Pull requests deploy to a separate preview app since 25 Dec (`fly.preview.toml`).
 - **Thumbnails:** reads are signed and uploads are private.
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
-- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109, 117 and 118 on the owner's word; items 10, 13, 16, 113–116 and 119 open and unblocked.
+- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109, 117, 118 and 120 on the owner's word; items 10, 13, 16, 113–116 and 119 open and unblocked.
 
 **Status at 27 Dec 2026 (items 113–119):** 98 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 12 new and open: 13, 113–116 and 119 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109, 117 and 118 waiting on the owner's word. Items 113–119 aren't new findings: they were open only in TASKS.md, which now points here instead of holding the detail. Items 16 and 17 took in five more of its tasks.
 
@@ -269,6 +269,7 @@
 | 117 | **new** Old test users and uploads are still in the dev data | 10 | Two PinTest users, five audit uploads, five test folders in Trash, one worktree, two branches | The owner's word |
 | 118 | **new** The old home overview is unused code | 10 | Delete `overview-components/` (17 files) | The owner's word |
 | 119 | **new** Page loaders repeat their cursor and filter code | 8 | One way to read the cursor, one `parseItemFilters` | Low priority since 9 Oct |
+| 120 | **new** SQL that hides itself can still empty a database | 20 | A login that can't drop or empty tables, daily copies of the dev database, no migration on the preview before a yes | The owner's word |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -395,6 +396,7 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 117 | Old test users and uploads are still in the dev data | Infrastructure | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
 | 118 | The old home overview is unused code | Code | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
 | 119 | Page loaders repeat their cursor and filter code | Code | 1 | 1 | 2 | **8** (Low) | 0.5 day | New 27 Dec |
+| 120 | SQL that hides itself can still empty a database | Infrastructure | 1 | 4 | 2 | **20** (Medium) | 1 day | New 27 Dec |
 
 ## Details
 
@@ -1971,6 +1973,14 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Fix:** one cursor helper, and `parseItemFilters(request, seed)`.
 - **Done from the same audit:** `toLibraryStats` (`app/utils/library-stats.ts`, 6 Nov, 5 tests) replaced 12 identical lines in `all.tsx` and `trash.tsx`; the bare `Error` that made a bad parameter a 500 was fixed by `65fe46b` (item 28).
 - **Status 2026-12-27: open, low priority.** Moved to Someday on 9 Oct after 26 days without a start.
+
+### 120. SQL that hides itself can still empty a database
+
+*Infrastructure debt · Impact 1 · Risk 4 · Effort 2 → **20** · est. 1 day · source: the owner, 27 Dec*
+
+- **Evidence:** the owner asked for a real block after a session once migrated on its own and broke the whole database. Three locks went in on 27 Dec ([database-safety.md](database-safety.md)). Tried against a throwaway Postgres with both guards on, a script that put `DROP TABLE` together from pieces still dropped the table. Where hooks don't run (threads of a Claude project), a plain `psql` isn't stopped either.
+- **Fix:** the four proposals in [database-safety.md](database-safety.md#proposals-that-need-the-owner). The first closes the gap: a login for the app that can't drop, empty or alter a table. On the throwaway server Postgres itself then refused every one of those.
+- **Status 2026-12-27: open, waits on the owner.** Each proposal changes the env, a database or a setting. The app and its tests haven't run on such a login yet.
 
 ## Changes since the audit
 
