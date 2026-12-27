@@ -85,11 +85,11 @@ export function FolderCardTab({ className, children, ...item }: ItemCardProps) {
         </svg>
         <FolderIcon aria-hidden className="size-6 shrink-0 text-muted-foreground sm:hidden" />
         <FolderTabText />
-        <ItemCard.Header className="absolute inset-x-0 top-0 flex invisible items-start justify-between py-2.5 pr-1.5 pl-2 group-hover/card:visible pointer-coarse:visible has-[[data-slot=dropdown-menu-trigger][data-state=open]]:visible has-[[data-slot=item-checkbox][data-state=checked]]:visible max-sm:contents max-sm:visible">
+        <ItemCard.Header className="absolute inset-x-0 top-0 flex invisible items-start justify-between py-2.5 pr-1.5 pl-2 group-hover/card:visible pointer-coarse:visible has-[[data-slot=dropdown-menu-trigger]:is([data-state=open],[data-refused])]:visible has-[[data-slot=item-checkbox][data-state=checked]]:visible max-sm:contents max-sm:visible">
           <ItemCard.Checkbox name="selectedItems" className="backdrop-blur-sm group-hover/card:flex! max-sm:order-first max-sm:place-self-center" />
           {/* Actions trigger sits on the accent cover strip — pair it with
               primary-foreground so it stays legible in both themes. */}
-          <ItemCard.Actions className="has-[[data-slot=dropdown-menu-trigger][data-state=open]]:flex! has-[[data-slot=dropdown-menu-trigger][data-state=open]]:bg-primary! data-[state=open]:flex!">
+          <ItemCard.Actions className="has-[[data-slot=dropdown-menu-trigger]:is([data-state=open],[data-refused])]:flex! has-[[data-slot=dropdown-menu-trigger][data-state=open]]:bg-primary! data-[state=open]:flex! data-refused:flex!">
             {children}
           </ItemCard.Actions>
         </ItemCard.Header>

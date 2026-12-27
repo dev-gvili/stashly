@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useFetcher, href } from 'react-router'
 import { useMoveToFolder } from '@/hooks/useMoveToFolder'
+import { useWentThrough } from '@/hooks/useRefusal'
+import { refusalText } from '@/utils/refusal'
 import { useDebouncedCommit } from '@/hooks/useDebouncedCommit'
 import { cn } from '@/utils/styles'
 import {
@@ -88,8 +90,6 @@ export interface MoveToFolderDialogProps {
   driveId: string
   /** Optional thumbnail URL for the header */
   thumbnailUrl?: string | null
-  /** Told why a move was refused; the dialog has closed by then. */
-  onError?: (message: string) => void
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -104,7 +104,6 @@ export function MoveToFolderDialog({
   driveId,
   thumbnailUrl,
   sourceParentName,
-  onError,
 }: MoveToFolderDialogProps) {
   const [path, setPath] = useState<PathNode[]>([])
   const [childrenMap, setChildrenMap] = useState<Record<string, FolderNode[]>>(
@@ -122,13 +121,12 @@ export function MoveToFolderDialog({
 
   const folderFetcher = useFetcher<FolderLoaderData>()
   const createFetcher = useFetcher<CreateFolderData>()
-  const { move, item: moveReply, isPending: isMovePending } = useMoveToFolder(
+  const { move, fetcher: moveFetcher, isPending: isMovePending } = useMoveToFolder(
     sourceParentId ?? ''
   )
-
-  useEffect(() => {
-    if (moveReply?.success === false) onError?.(moveReply.error ?? 'Move failed')
-  }, [moveReply])
+  // It closes on the server's yes; refused, it stays and says why.
+  useWentThrough(moveFetcher, () => onOpenChange(false))
+  const refused = isMovePending ? null : refusalText(moveFetcher.data)
 
   const newFolderInputRef = useRef<HTMLInputElement>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -142,6 +140,7 @@ export function MoveToFolderDialog({
   // ── reset + initial load on open ──
   useEffect(() => {
     if (!open) return
+    moveFetcher.reset()
     setPath([])
     setChildrenMap({})
     setQuery('')
@@ -287,7 +286,6 @@ export function MoveToFolderDialog({
     // selection reaches `useMoveToFolder` as N ids and picks the `move_items`
     // intent. A single id still yields a 1-element array, i.e. `move_item`.
     move(current.id, itemId.split(',').filter(Boolean))
-    onOpenChange(false)
   }
 
   const currentFolders = current ? (childrenMap[current.id] ?? null) : null
@@ -548,6 +546,12 @@ export function MoveToFolderDialog({
             </CommandList>
           </ScrollArea>
         </Command>
+
+        {refused && (
+          <p role="alert" className="mt-4 text-sm text-destructive">
+            {refused}
+          </p>
+        )}
 
         {/* ── Footer ── */}
         <DialogFooter className="mt-4">

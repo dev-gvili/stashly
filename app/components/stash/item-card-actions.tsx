@@ -3,7 +3,7 @@ import React from 'react'
 import { useFetcher, useNavigate, href } from 'react-router'
 import { useItemCard } from '@/hooks/useItemCard'
 import { useItemAccess } from '@/hooks/useItemAccess'
-import { useRefusalNotice } from '@/hooks/useRefusalNotice'
+import { useFreshReply, useRefusal } from '@/hooks/useRefusal'
 import { usePinItem } from '@/hooks/usePinItem'
 import { useFavorite } from '@/hooks/useFavorite'
 import { useLockItem } from '@/hooks/useLockItem'
@@ -44,8 +44,27 @@ import {
   TrashFillIcon,
   UnlockFillIcon,
 } from '@/components/icons'
+import { RefusalNote } from '@/components/core-components/refusal-note'
 import { LeaveItemDialog } from '@/components/core-components/leave-item-dialog'
 import { RenameDialog } from '@/components/core-components/rename-dialog'
+
+// -- What the rows share -----------------------------------------------------
+
+/**
+ * The menu's rows unmount when it closes, before the server has answered. So
+ * they send through the menu's own fetcher, which stays with the card, and the
+ * menu's button says why when an action is refused.
+ */
+const MenuContext = React.createContext<{
+  submit: (fields: Record<string, string>, action: string) => void
+  showRefusal: (reply: unknown) => void
+} | null>(null)
+
+function useMenu() {
+  const menu = React.useContext(MenuContext)
+  if (!menu) throw new Error('A card menu row must be inside <Actions>')
+  return menu
+}
 
 // -- Group primitive ---------------------------------------------------------
 
@@ -116,13 +135,14 @@ function Preview(props: ItemProps) {
 function Download(props: ItemProps) {
   const { id, type } = useItemCard()
   const { download, isDownloading } = useDownloadItems()
+  const { showRefusal } = useMenu()
   return (
     <Item
       {...props}
       disabled={type !== 'file' || isDownloading}
       onClick={(e) => {
         e.stopPropagation()
-        void download([id])
+        void download([id]).then(showRefusal)
         props.onClick?.(e)
       }}
     >
@@ -403,9 +423,8 @@ function Activity(props: ItemProps) {
 // -- Trash -------------------------------------------------------------------
 
 function Trash(props: ItemProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id } = useItemCard()
-  useRefusalNotice(fetcher.data, 'This can’t be moved to Trash')
 
   return (
     <Item
@@ -413,12 +432,9 @@ function Trash(props: ItemProps) {
       {...props}
       className={cn('mt-2 items-start hover:cursor-pointer', props.className)}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
-        fetcher.submit(
-          { intent: 'trash_item', selectedItem: id },
-          { method: 'POST', action: href('/api/items') }
-        )
+        submit({ intent: 'trash_item', selectedItem: id }, href('/api/items'))
         props.onClick?.(e)
       }}
     >
@@ -431,19 +447,15 @@ function Trash(props: ItemProps) {
 // -- Restore -----------------------------------------------------------------
 
 function Restore(props: ItemProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id } = useItemCard()
 
   return (
     <Item
       {...props}
       onClick={(e) => {
-        e.preventDefault()
         e.stopPropagation()
-        fetcher.submit(
-          { intent: 'restore_item', selectedItem: id },
-          { method: 'POST', action: href('/api/items') }
-        )
+        submit({ intent: 'restore_item', selectedItem: id }, href('/api/items'))
         props.onClick?.(e)
       }}
     >
@@ -456,14 +468,11 @@ function Restore(props: ItemProps) {
 // -- Delete ------------------------------------------------------------------
 
 function Delete(props: ItemProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id, name } = useItemCard()
   const onDelete = React.useCallback(() => {
-    fetcher.submit(
-      { intent: 'delete_item', selectedItem: id },
-      { method: 'POST', action: href('/api/items') }
-    )
-  }, [id, fetcher])
+    submit({ intent: 'delete_item', selectedItem: id }, href('/api/items'))
+  }, [id, submit])
   const { open } = useConfirm(onDelete)
 
   return (
@@ -471,7 +480,6 @@ function Delete(props: ItemProps) {
       variant="destructive"
       {...props}
       onClick={(e) => {
-        e.preventDefault()
         e.stopPropagation()
         open({
           variant: 'destructive',
@@ -527,14 +535,14 @@ function RemoveFromCollection({
   collectionId,
   ...props
 }: RemoveFromCollectionProps) {
-  const fetcher = useFetcher()
+  const { submit } = useMenu()
   const { id, name } = useItemCard()
   const onRemove = React.useCallback(() => {
-    fetcher.submit(
+    submit(
       { intent: 'remove_item_from_collection', itemId: id, collectionId },
-      { method: 'POST', action: href('/api/collections') }
+      href('/api/collections')
     )
-  }, [id, collectionId, fetcher])
+  }, [id, collectionId, submit])
   const { open } = useConfirm(onRemove)
 
   return (
@@ -543,7 +551,6 @@ function RemoveFromCollection({
       {...props}
       className={cn('mt-2 items-center hover:cursor-pointer', props.className)}
       onClick={(e) => {
-        e.preventDefault()
         e.stopPropagation()
         open({
           variant: 'destructive',
@@ -566,12 +573,20 @@ function RemoveFromCollection({
 /**
  * Keeps the last Favorite, Pin and Lock answers after the menu closes and its
  * rows unmount. A list doesn't take in reloaded rows (`usePagination`), so
- * without this the next opening offered the action just done.
+ * without this the next opening offered the action just done. It also passes on why
+ * one was refused, which comes after the menu closed.
  */
-function ToggleMemory({ itemId }: { itemId: string }) {
-  useFavorite(itemId)
-  usePinItem(itemId)
-  useLockItem(itemId)
+function ToggleMemory({
+  itemId,
+  onReply,
+}: {
+  itemId: string
+  onReply: (reply: unknown) => void
+}) {
+  useFreshReply(
+    [useFavorite(itemId).reply, usePinItem(itemId).reply, useLockItem(itemId).reply],
+    onReply
+  )
   return null
 }
 
@@ -586,6 +601,16 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   const { id, name, searchParams } = useItemCard()
   const hasChildren = React.Children.count(children) > 0
   const [wasOpened, setWasOpened] = React.useState(false)
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
+  const refusal = useRefusal(fetcher.data)
+  const menu = React.useMemo(
+    () => ({
+      submit: (fields: Record<string, string>, action: string) =>
+        void fetcher.submit(fields, { method: 'POST', action }),
+      showRefusal: refusal.show,
+    }),
+    [fetcher.submit, refusal.show]
+  )
 
   // Selection lives in the page URL, but every card mounts its own Actions, so
   // a `window` listener per card fires once per rendered card on a single
@@ -600,7 +625,6 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
     .filter(Boolean)
   const selectedKey = selectedIds.join(',')
   const ownsDeleteShortcut = !hasChildren && selectedIds[0] === id
-  useRefusalNotice(fetcher.data, 'These can’t be moved to Trash')
 
   React.useEffect(() => {
     if (!ownsDeleteShortcut) return
@@ -626,14 +650,18 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   return (
     <DropdownMenu modal={false} onOpenChange={(open) => open && setWasOpened(true)}>
       {/* Only once opened: a long list mounts nothing extra. */}
-      {wasOpened && <ToggleMemory itemId={id} />}
+      {wasOpened && <ToggleMemory itemId={id} onReply={refusal.show} />}
+      <RefusalNote anchor={triggerRef} {...refusal} />
       <DropdownMenuTrigger
         onClick={(e) => e.stopPropagation()}
         asChild
         aria-label={`Actions for ${name}`}
+        // Some cards show this button on hover only: it stays for its message.
+        data-refused={refusal.message ? '' : undefined}
         {...triggerProps}
       >
         <Button
+          ref={triggerRef}
           size="icon-sm"
           variant="outline"
           className="border-none! ring-2 ring-input p-1 size-6! rounded-sm"
@@ -650,7 +678,7 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
       >
         <ScrollArea className="h-full pr-2" type="hidden">
           <section className="max-h-80 space-y-2">
-            {hasChildren ? children : <DefaultMenu />}
+            <MenuContext value={menu}>{hasChildren ? children : <DefaultMenu />}</MenuContext>
           </section>
         </ScrollArea>
       </DropdownMenuContent>

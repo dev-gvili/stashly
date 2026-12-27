@@ -4,6 +4,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { uploadProgress } from '@/schemas/machine.schemas'
 import type { MediaFileStatus, Status, User } from '@/types/machine.types'
 import {
+  useFailedUploadIds,
   useUpload,
   useUploadCounts,
   useUploadFileIds,
@@ -16,6 +17,7 @@ import { toCategory, toIcon } from '@/utils/converters'
 import { formatSize } from '@/utils/formaters'
 import { callAll } from '@/utils/misc'
 import { cn } from '@/utils/styles'
+import { uploadRowWindow } from '@/utils/upload-rows'
 import { Label as LabelPrimitive, VisuallyHidden } from 'radix-ui'
 import React from 'react'
 import {
@@ -47,7 +49,8 @@ const Styles = {
   Trigger:
     'rounded-md bg-inherit p-1.5 font-stashly text-xs focus:outline-background hover:cursor-pointer border border-border hover:bg-muted flex items-center justify-center',
   FileList: 'w-full space-y-2',
-  Item: 'relative overflow-hidden grid grid-cols-8 w-full rounded-xl bg-muted p-1 list-none  h-auto place-content-between place-items-center gap-2 group',
+  // A failed row has a fixed height too: the list counts on it (`upload-rows.ts`).
+  Item: 'relative overflow-hidden grid grid-cols-8 w-full rounded-xl bg-muted p-1 list-none h-auto data-[state=failed]:h-20 data-[state=itemFailed]:h-20 place-content-between place-items-center gap-2 group',
   ItemBody: 'col-span-6 w-full',
   ItemContent: 'flex w-full justify-between',
   Progress:
@@ -78,7 +81,7 @@ const Styles = {
  *
  * `itemFailed` must not render as "ItemFailed": to the user it is a failure like
  * `failed`, even though the bytes reached S3 and only the row is missing. Both
- * use the same colour as every other status; the reason is in the tooltip.
+ * use the same colour as every other status; the reason is under it.
  */
 const STATUS_LABEL: Partial<Record<MediaFileStatus, string>> = {
   itemFailed: 'failed',
@@ -272,12 +275,8 @@ export const Trigger = React.forwardRef<
 )
 Trigger.displayName = 'Trigger'
 
-/** A row is 48 px plus the 8 px `space-y-2` gap (measured in the panel). */
-const ROW_PITCH = 56
 /** The list's viewport height: `h-40`. */
 const LIST_HEIGHT = 160
-/** Rows mounted beyond the visible ones on each side, so scrolling shows no gap. */
-const OVERSCAN = 4
 
 export const FileList = React.memo(
   React.forwardRef<
@@ -294,13 +293,12 @@ export const FileList = React.memo(
     // list shows about three rows, and mounting one per file (about 2 ms each,
     // measured) made every change to it cost the whole batch (item 52).
     const [scrollTop, setScrollTop] = React.useState(0)
-    const last = Math.min(
-      fileIds.length,
-      Math.ceil((scrollTop + LIST_HEIGHT) / ROW_PITCH) + OVERSCAN
-    )
-    const first = Math.min(
-      last,
-      Math.max(0, Math.floor(scrollTop / ROW_PITCH) - OVERSCAN)
+    const failedIds = useFailedUploadIds()
+    const { first, last, above, below } = uploadRowWindow(
+      fileIds,
+      failedIds,
+      scrollTop,
+      LIST_HEIGHT
     )
 
     return (
@@ -312,7 +310,7 @@ export const FileList = React.memo(
         }
       >
         <div className="p-1.5">
-          <div aria-hidden style={{ height: first * ROW_PITCH }} />
+          <div aria-hidden style={{ height: above }} />
           <ul
             id={id}
             ref={forwardRef}
@@ -330,10 +328,7 @@ export const FileList = React.memo(
               />
             ))}
           </ul>
-          <div
-            aria-hidden
-            style={{ height: (fileIds.length - last) * ROW_PITCH }}
-          />
+          <div aria-hidden style={{ height: below }} />
         </div>
       </ScrollArea>
     )
@@ -370,29 +365,17 @@ const Item = React.memo(
               {formatSize('byte', 'unit', mediafile.file.size)}
             </FileSize>
             <CountDown mediafileId={mediaFileId} />
-            {isFailure(mediafile.status) && mediafile.error ? (
-              // The reason is the only thing that tells the user whether to
-              // retry or sign in again, so it must be reachable — the machine
-              // records it on `error` and nothing used to read it.
-              <TooltipProvider>
-                <TooltipRoot>
-                  <TooltipTrigger asChild>
-                    <StatusText
-                      status={mediafile.status!}
-                      mediaFileId={mediaFileId}
-                    >
-                      {STATUS_LABEL[mediafile.status!] ?? mediafile.status}
-                    </StatusText>
-                  </TooltipTrigger>
-                  <TooltipContent>{mediafile.error}</TooltipContent>
-                </TooltipRoot>
-              </TooltipProvider>
-            ) : (
-              <StatusText status={mediafile.status!} mediaFileId={mediaFileId}>
-                {STATUS_LABEL[mediafile.status!] ?? mediafile.status}
-              </StatusText>
-            )}
+            <StatusText status={mediafile.status!} mediaFileId={mediaFileId}>
+              {STATUS_LABEL[mediafile.status!] ?? mediafile.status}
+            </StatusText>
           </div>
+          {/* The only thing that tells the user whether to retry or sign in
+              again, so it is in the row: a touch screen shows no tooltip. */}
+          {isFailure(mediafile.status) && mediafile.error && (
+            <p className="line-clamp-2 font-stashly text-xs text-destructive">
+              {mediafile.error}
+            </p>
+          )}
         </div>
         {mediafile.status === 'uploading' || mediafile.status === 'paused' ? (
           <HoverCard openDelay={50} closeDelay={150}>
@@ -553,8 +536,8 @@ export const CountDown = React.forwardRef<
 CountDown.displayName = 'CountDown'
 
 export const StatusText = React.forwardRef<
-  React.ComponentRef<'h1'>,
-  React.ComponentPropsWithoutRef<'h1'> & {
+  React.ComponentRef<'p'>,
+  React.ComponentPropsWithoutRef<'p'> & {
     status: MediaFileStatus
     mediaFileId: string
   }
@@ -562,13 +545,13 @@ export const StatusText = React.forwardRef<
   const status = useUploadStatus(mediaFileId)
 
   return (
-    <h1
+    <p
       ref={ref}
       className={cn(Styles.StatusText(status!), className)}
       {...props}
     >
       {children}
-    </h1>
+    </p>
   )
 })
 StatusText.displayName = 'StatusText'

@@ -1,4 +1,4 @@
-import { memo, ViewTransition, type CSSProperties, type MouseEvent } from 'react'
+import { memo, useRef, ViewTransition, type CSSProperties, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { PinFillIcon } from '@/components/icons'
 import { itemCheckboxClassName } from '@/components/stash/item-card'
@@ -9,6 +9,8 @@ import { GalleryPhoto } from '@/components/gallery/gallery-photo'
 import { GallerySwayCanvas } from '@/components/gallery/gallery-sway-canvas'
 import { useFileHref } from '@/hooks/useFileHref'
 import { usePinItem } from '@/hooks/usePinItem'
+import { useRefusal } from '@/hooks/useRefusal'
+import { RefusalNote } from '@/components/core-components/refusal-note'
 import type { GalleryPageImage } from '@/types/stash.types'
 import { cn } from '@/utils/styles'
 
@@ -45,7 +47,9 @@ export const GalleryTile = memo(function GalleryTile({
   onMouseDown,
 }: GalleryTileProps) {
   const to = useFileHref(image) ?? '.'
-  const { pinned, toggle: togglePin } = usePinItem(image.id, image.pinned)
+  const { pinned, toggle: togglePin, reply } = usePinItem(image.id, image.pinned)
+  const pinRef = useRef<HTMLButtonElement>(null)
+  const refusal = useRefusal(reply)
 
   return (
     <div
@@ -144,6 +148,7 @@ export const GalleryTile = memo(function GalleryTile({
 
       {/* Pin */}
       <Button
+        ref={pinRef}
         type="button"
         size="icon-sm"
         variant="ghost"
@@ -159,6 +164,7 @@ export const GalleryTile = memo(function GalleryTile({
       >
         <PinFillIcon aria-hidden className="size-4" />
       </Button>
+      <RefusalNote anchor={pinRef} {...refusal} />
     </div>
   )
 })

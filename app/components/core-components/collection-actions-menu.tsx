@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { Link } from 'react-router'
 import { RenameCollectionDialog } from '@/components/core-components/collection-dialogs'
+import { RefusalNote } from '@/components/core-components/refusal-note'
 import {
   AddIcon,
   CollectionFillIcon,
@@ -9,7 +11,8 @@ import {
   TrashFillIcon,
 } from '@/components/icons'
 import useConfirm from '@/hooks/useConfirm'
-import { useCollectionMutations } from '@/hooks/useCollectionMutations'
+import { useCollectionMutations, useCollectionReply } from '@/hooks/useCollectionMutations'
+import { useRefusal } from '@/hooks/useRefusal'
 import { Button } from '@/ui/button'
 import {
   DropdownMenu,
@@ -52,11 +55,14 @@ export function CollectionActionsMenu({
   const { open } = useConfirm()
   const { empty, trash } = useCollectionMutations()
   const detail = variant === 'detail'
+  const trigger = useRef<HTMLButtonElement>(null)
+  const refusal = useRefusal(useCollectionReply('menu', collection.id).data)
 
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={trigger}
           variant={detail ? 'outline' : 'ghost'}
           size="icon"
           aria-label="Collection actions"
@@ -66,6 +72,7 @@ export function CollectionActionsMenu({
           <MoreMenuFillIcon className="size-5" />
         </Button>
       </DropdownMenuTrigger>
+      <RefusalNote anchor={trigger} {...refusal} />
       <DropdownMenuContent
         align="end"
         className="font-stashly w-55"

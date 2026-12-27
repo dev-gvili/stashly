@@ -23,12 +23,13 @@ import { useFetcher, href } from 'react-router'
  * </DropdownMenuItem>
  *
  * @example
- * // Read the server response after the move settles
- * const { move, item, isPending } = useMoveToFolder(currentParentId)
- * useEffect(() => { if (item && !isPending) toast('Moved') }, [item, isPending])
+ * // Close the picker once the server said yes, and say why when it said no
+ * const { move, fetcher } = useMoveToFolder(currentParentId)
+ * useWentThrough(fetcher, close)
+ * const refused = refusalText(fetcher.data)
  */
 export function useMoveToFolder(currentParentId: string) {
-  const fetcher = useFetcher()
+  const fetcher = useFetcher<{ success?: boolean; error?: string }>()
 
   const move = useCallback(
     (targetFolderId: string, ids: string[]) => {
@@ -59,7 +60,8 @@ export function useMoveToFolder(currentParentId: string) {
 
   return {
     move,
-    item: fetcher.data,
+    /** For `useWentThrough` and `refusalText`. */
+    fetcher,
     isPending: fetcher.state !== 'idle',
   }
 }

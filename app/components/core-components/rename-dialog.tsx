@@ -1,5 +1,5 @@
-import React, { useId, useState } from 'react'
-import { useFetcher, useLocation } from 'react-router'
+import React, { useEffect, useId, useState } from 'react'
+import { useFetcher } from 'react-router'
 import { Button } from '@/ui/button'
 import { Input } from '@/ui/input'
 import {
@@ -11,11 +11,15 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/ui/dialog'
-import { Form } from 'react-router'
+import { useWentThrough } from '@/hooks/useRefusal'
+import { refusalText } from '@/utils/refusal'
 
 interface RenameDialogProps {
   /** The element that opens the dialog (e.g. a DropdownMenuItem). Rendered as DialogTrigger asChild. */
-  children: React.ReactNode
+  children?: React.ReactNode
+  /** Controlled mode, for a dialog that outlives the menu it is opened from. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   /** Pre-filled name shown in the input. */
   defaultName: string
   /** Value of the `intent` form field sent to the action. */
@@ -35,30 +39,52 @@ export function RenameDialog({
   action,
   extraData,
   title = 'Rename',
+  open: openProp,
+  onOpenChange,
 }: RenameDialogProps) {
   const formId = useId()
-  let location = useLocation()
+  const [innerOpen, setInnerOpen] = useState(false)
+  const open = openProp ?? innerOpen
+  const setOpen = onOpenChange ?? setInnerOpen
+  // A fetcher, not a navigation: a refused one replaced the page with an empty one.
+  const fetcher = useFetcher<{ success?: boolean; error?: string }>()
+  const pending = fetcher.state !== 'idle'
+  const refused = pending ? null : refusalText(fetcher.data)
+  useWentThrough(fetcher, () => setOpen(false))
+  // The last time's answer isn't about this one.
+  useEffect(() => {
+    if (open) fetcher.reset()
+  }, [open])
 
   return (
-    <Dialog key={location.key}>
-      <DialogTrigger asChild>{children}</DialogTrigger>
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+    >
+      {children && <DialogTrigger asChild>{children}</DialogTrigger>}
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <Form action={action} id={formId} method="POST">
-          <Input autoFocus name="newName" defaultValue={defaultName} />
+        <fetcher.Form action={action} id={formId} method="POST" className="grid gap-2">
+          <input type="hidden" name="intent" value={intent} />
+          <Input autoFocus name="newName" aria-label="Name" defaultValue={defaultName} />
           {extraData
             ? Object.keys(extraData).map((key) => (
-                <Input hidden name={key} defaultValue={extraData[key]} />
+                <input key={key} type="hidden" name={key} value={extraData[key]} />
               ))
             : null}
-        </Form>
+          {refused && (
+            <p role="alert" className="text-sm text-destructive">
+              {refused}
+            </p>
+          )}
+        </fetcher.Form>
         <DialogFooter>
           <DialogClose asChild>
             <Button variant="ghost">Cancel</Button>
           </DialogClose>
-          <Button variant='default' size='sm' form={formId} name="intent" value={intent} type="submit">
+          <Button variant="default" size="sm" form={formId} type="submit" disabled={pending}>
             Rename
           </Button>
         </DialogFooter>

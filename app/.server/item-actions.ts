@@ -371,7 +371,7 @@ export async function moveItems(
       const foundIds = new Set(items.map((i) => i.id))
       for (const id of ids) {
         if (!foundIds.has(id)) {
-          throw toRouteError(StashlyErrorCode.NOT_FOUND, `Item ${id} not found`)
+          throw toRouteError(StashlyErrorCode.NOT_FOUND, 'This item no longer exists')
         }
       }
 
