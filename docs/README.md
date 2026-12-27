@@ -9,7 +9,7 @@ last checked against `main` on 2026-12-25.
 | Page | What it covers |
 |---|---|
 | [project-overview.md](project-overview.md) | The stack, how a request flows, the layout of `app/`, the data model, access, the API surface, and links to every subsystem |
-| [roadmap.md](roadmap.md) | What is built, half built and missing |
+| [roadmap.md](roadmap.md) | What is built, half built and missing, and the next features and ideas |
 
 ## Subsystems
 
@@ -51,6 +51,7 @@ it was on their date.
 | [code-viewer-cross-file-options.md](code-viewer-cross-file-options.md) | Why cross-file type resolution was built the way it was |
 | [upload-call-audit.md](upload-call-audit.md) | Every call one upload made on 10 Oct 2026, re-measured 31 Oct; source of tech-debt items 31–44 |
 | [Stashly upload load audit.pdf](Stashly%20upload%20load%20audit.pdf) | Upload load audit cited by tech-debt.md; also the scanned PDF the OCR engines were measured on |
+| [tasks-done.md](tasks-done.md) | The finished tasks of `TASKS.md` until 27 Dec 2026, before it became a list that points to the registers |
 | [project-analysis-2026-10-04.md](project-analysis-2026-10-04.md) | Read-only project analysis of 4 Oct 2026, cited by tech-debt.md |
 | [superpowers/plans/2026-10-30-size-rollup-delta-log.md](superpowers/plans/2026-10-30-size-rollup-delta-log.md) | Plan and outcome of the upload size log (tech-debt item 42) |
 | [design-critique/stash-browser-critique.md](design-critique/stash-browser-critique.md), [design-critique/item-page-critique.md](design-critique/item-page-critique.md) | UI reviews of 24 Sep 2026, cited by tech-debt.md |
