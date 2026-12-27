@@ -34,7 +34,8 @@ function git(cwd: string, ...args: string[]) {
 /** A new session: a fresh clone with nothing carried over. */
 function session(name: string) {
   const cwd = path.join(dir, name)
-  git(dir, 'clone', '--quiet', 'remote.git', name)
+  // Shallow and following only `main`, like a cloud session's clone.
+  git(dir, 'clone', '--quiet', '--depth=1', `file://${path.join(dir, 'remote.git')}`, name)
   const run = (args: string[], input = '') => {
     const r = spawnSync(process.execPath, ['.claude/scripts/handoff.mjs', ...args], { cwd, env, input, encoding: 'utf8' })
     return { ok: r.status === 0, text: r.stdout + r.stderr }

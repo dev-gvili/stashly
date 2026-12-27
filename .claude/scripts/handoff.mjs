@@ -210,7 +210,11 @@ const prune = (files) => {
 
 /** Everything in this clone that isn't on GitHub yet, as one checked patch. */
 function unpushed() {
-  const local = git(['rev-list', '--first-parent', 'HEAD', '--not', '--remotes=origin']).split('\n').filter(Boolean)
+  const notOnGitHub = () => git(['rev-list', '--first-parent', 'HEAD', '--not', '--remotes=origin']).split('\n').filter(Boolean)
+  let local = notOnGitHub()
+  const branch = run(['symbolic-ref', '--quiet', '--short', 'HEAD']).out.trim()
+  // A shallow clone follows only `main`, so a push leaves no trace of this branch.
+  if (local.length && branch && run(['fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]).ok) local = notOnGitHub()
   const base = git(['rev-parse', local.length ? `${local.at(-1)}^` : 'HEAD']).trim()
   const index = path.join(gitDir, `handoff-work-${process.pid}`)
   const env = { GIT_INDEX_FILE: index }
