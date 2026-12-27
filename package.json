@@ -7,7 +7,6 @@
     "build": "prisma generate && react-router build",
     "dev": "cross-env NODE_ENV=development node server.js",
     "start": "node server.js",
-    "tunnel": "tsx --env-file-if-exists=.env scripts/tunnel.ts",
     "typecheck": "react-router typegen && tsc -b",
     "lint": "eslint .",
     "format": "prettier --write .",

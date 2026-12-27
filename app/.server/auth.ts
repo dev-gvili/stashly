@@ -84,8 +84,6 @@ export const auth = betterAuth({
   trustedOrigins: [
     'http://localhost',  
     'http://localhost:80',
-    'https://conjoined-superelegantly-ebony.ngrok-free.dev',
-    'https://powerful-current-satyr.ngrok-free.app',
   ],
   session: {
     // A cached session skips the database for 5 minutes, so a sign-out or
@@ -224,7 +222,6 @@ export const auth = betterAuth({
     github: {
       clientId: process.env.GITHUB_CLIENT_ID!,
       clientSecret: process.env.GITHUB_CLIENT_SECRET,
-      // redirectURI: 'https://conjoined-superelegantly-ebony.ngrok-free.dev/api/auth/callback/github'
     },
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID!,

@@ -14,8 +14,7 @@ app.disable('x-powered-by')
 
 // Share one HTTP server for both the app and Vite's HMR WebSocket. Serving HMR
 // over the same port the page is served from means the HMR client connects to
-// the page's own host/port (works through tunnels like ngrok on 443 and plain
-// localhost alike) instead of a separate port a tunnel can't forward.
+// the page's own host/port instead of a separate one.
 const httpServer = createServer(app)
 
 if (DEVELOPMENT) {

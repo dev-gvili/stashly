@@ -45,7 +45,6 @@ dist
 .env.test.local
 .env.production.local
 prisma/.env
-.ngrok/*.local.yml
 
 # Logs
 *.log
