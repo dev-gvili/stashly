@@ -9,6 +9,10 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['android-34;google_apis', 'android-33;google_apis_playstore']
     steps:
       - name: Write the probe
         shell: bash
@@ -43,12 +47,13 @@ jobs:
           sudo chmod 666 /dev/kvm
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          I="system-images;android-35;google_apis_playstore;x86_64"
+          I="system-images;${{ matrix.image }};x86_64"
           yes | sdkmanager --install emulator platform-tools "$I" > sdk.log 2>&1 || tail -5 sdk.log
           echo no | avdmanager create avd -n p -k "$I" -d pixel_7
-          nohup emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 > emu.log 2>&1 &
+          nohup emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 -camera-back none -camera-front none > emu.log 2>&1 &
           sleep 20; pgrep -f qemu > /dev/null || { cat emu.log; ls -R "$ANDROID_AVD_HOME"; exit 1; }
-          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -40 emu.log; adb devices; exit 1; }
+          for i in $(seq 1 120); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; [ $((i % 30)) = 0 ] && { adb devices; adb reconnect offline; }; sleep 5; done
+          [ "$(timeout 5 adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { grep -vE "androidboot" emu.log | tail -30; exit 1; }
           nohup python3 serve.py probe.html out 8791 > serve.log 2>&1 &
           adb reverse tcp:8791 tcp:8791
           V=$(curl -s https://product-details.mozilla.org/1.0/mobile_versions.json | python3 -c "import json,sys;print(json.load(sys.stdin)['version'])")
