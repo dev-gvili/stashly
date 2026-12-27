@@ -124,6 +124,15 @@ const ACTIVITY_KINDS = {
 } as const
 
 /**
+ * From this many rows, `recordItemActivities` drops its connection's kept query
+ * plans first. The foreign keys look up every row with a plan the connection
+ * keeps, and one chosen while these tables were nearly empty reads the whole
+ * table each time: 20,000 rows took 40 s instead of 2 (measured 27 Dec 2026).
+ * Small batches skip it: it costs a transaction, and they are quick either way.
+ */
+const FRESH_PLANS_FROM = 1000
+
+/**
  * Records a trash (`delete`), `restore` or `upload` activity for every item in
  * one statement, instead of a nested `createActivity` per item (8 round-trips
  * each). The four tables are filled from one `unnest` of ids generated here;
@@ -146,7 +155,7 @@ export function recordItemActivities<K extends keyof ActivityItems>(
 ) {
   if (items.length === 0) return
   Promise.resolve()
-    .then(() => {
+    .then(async () => {
       const { model, column, insert } = ACTIVITY_KINDS[kind]
       const rows = items as Array<{
         id: string
@@ -156,7 +165,7 @@ export function recordItemActivities<K extends keyof ActivityItems>(
       }>
       const newIds = (prefixModel: Parameters<typeof getPrefixForModel>[0]) =>
         rows.map(() => toObjectId(getPrefixForModel(prefixModel)))
-      return prisma.$executeRaw`
+      const insertAll = (client: Prisma.TransactionClient) => client.$executeRaw`
         WITH "Input" AS (
           SELECT * FROM unnest(
             ${rows.map((i) => i.id)}::text[],
@@ -185,6 +194,19 @@ export function recordItemActivities<K extends keyof ActivityItems>(
         INSERT INTO "ItemAction" ("id", "activityId", ${column})
         SELECT "actionId", "activityId", "kindId" FROM "Input"
       `
+      if (rows.length < FRESH_PLANS_FROM) {
+        await insertAll(prisma)
+        return
+      }
+      // Prisma's own limits (2 s to start, 5 s to finish) would lose a batch
+      // that waits for a busy database.
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`DISCARD PLANS`
+          await insertAll(tx)
+        },
+        { maxWait: 10_000, timeout: 120_000 }
+      )
     })
     .catch((error) =>
       log.error('activities not recorded', { kind, count: items.length, error })
@@ -1141,8 +1163,14 @@ async function deleteFromTrash(ids: string[], userId: string) {
       FROM "File" f JOIN "Subtree" s ON f."itemId" = s."id"
       JOIN "Item" i ON i."id" = f."itemId"
       WHERE i."category"::text = ANY(${[...ECHO_CATEGORIES]}::text[])
+    ), "Held" AS (
+      -- In id order, as recordItemActivities locks them, so a delete right
+      -- after a trash can't deadlock with that trash's activities.
+      SELECT i."id" FROM "Item" i WHERE i."id" IN (SELECT "id" FROM "Subtree")
+      ORDER BY i."id"
+      FOR UPDATE
     ), "Deleted" AS (
-      DELETE FROM "Item" i USING "Subtree" s
+      DELETE FROM "Item" i USING "Held" s
       WHERE i."id" = s."id" AND NOT EXISTS (SELECT 1 FROM "Blocked")
       RETURNING i."id", i."name", i."type", i."size", i."status", i."driveId"
     )
