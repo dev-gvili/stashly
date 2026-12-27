@@ -53,7 +53,7 @@ If the script can't read its input or keep notes, the edit goes through and the 
 - `rootcause`, `repro-first`, `verify` and `stashly-bug-fixer` all answer to "a bug". The last one covers the other three.
 - `stashly-ai-inference` is twice the size of the next one. Splitting it by feature (OCR, captions, Echo, Earmark, Tripwire) would save the most tokens.
 - Six subagents that skills call are not in the repository: `ui-verifier`, `mockup-diff-auditor`, `convention-reviewer`, `migration-reviewer`, `tech-debt-publisher`, `ui-port-planner`. `ui-verify`, `preflight` and `tech-debt-item` can't do that step until they are back.
-- Of the seven skills opened to sessions, `sql-verify` carries the most risk: it runs SQL on the dev database, in a transaction it rolls back. `db-call-count` edits `app/.server/db.ts` for a while, and a session cut off midway leaves that behind.
+- Of the seven skills opened to sessions, `sql-verify` carries the most risk: it runs SQL on the dev database, in a transaction it rolls back. Since #82 (`docs/database-safety.md`) a script that writes waits for the owner's approval; one that only reads runs. `db-call-count` edits `app/.server/db.ts` for a while, and a session cut off midway leaves that behind.
 - With only the project's skills, every description reaches the session in full (15,000 characters, Claude Code 2.1.358). With many account plugins the list is cut to names, which cost 5 of 31 choices above.
 
 ## Proposal: a shorter CLAUDE.md
