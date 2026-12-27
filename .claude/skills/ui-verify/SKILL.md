@@ -1,7 +1,6 @@
 ---
 name: ui-verify
 description: Use to verify a UI change in the browser in light and dark mode before calling it done or pushing — "/ui-verify <url>", "check this in the browser", "verify the UI". Delegates to the ui-verifier subagent. Stashly repo.
-disable-model-invocation: true
 ---
 
 # UI verify

@@ -1,6 +1,17 @@
 ---
 name: stashly-ai-inference
-description: Stashly browser-side AI inference — the shared WebGPU ai-queue and its priorities, Echo text to speech (BlueV3, RenikudPlus, phonemizer), PDF OCR (PaddleOCR PP-OCRv6 default on onnxruntime-web, Tesseract.js Hebrew+English fallback for low confidence, Florence-2, engine + pixel-budget dev switches, per-page streaming), image captions (Florence-2 in a worker, saved as the item description), the search-embedding backfill, the Tripwire feature, and Earmark sound search (CLAP audio and text towers, the Hebrew query translator, AudioMoment vectors, streamed audio demuxing). Load when working on OCR, embeddings, image captions, the AI queue, Tripwire, Earmark or sound search, or anything that runs a model in the browser in the Stashly repo.
+description: 'Load when changing anything that runs a model in the browser in Stashly: OCR of scans, image captions, embeddings, read aloud (Echo), the depth effect (Parallax), sound search (Earmark), the sensitive-data scan (Tripwire), the settings that switch them on, model downloads, the WebGPU queue and the idle backfill.'
+metadata:
+  clues: >-
+    @huggingface/transformers onnxruntime* tesseract.js phonemizer navigator.gpu 'webgpu' requestAdapter isDeviceLostError
+    aiQueueDepth loadedGpuModels gpuBudgetMB evictModel markGpuLost AiPriority createModelCache MODEL_CACHE modelLibrary
+    defineAiFeature createRegistry aiFeatures AiFeature* AiModel* GpuModel featureMachine runFeature* setAiGates
+    {caption,ocr,echo,earmark,parallax,tripwire}{Feature,Machine,Model,Hint}* run{Caption,Ocr,Echo,Earmark,Parallax,Tripwire}
+    {Caption,Ocr,Echo,Earmark,Parallax,Tripwire,Depth,Embedding,Paddle}{Request,Response,Result,Deps,Input,Data,Timing}
+    {TRIPWIRE,EARMARK,ECHO,CAPTION,OCR,PADDLE,DEPTH,EMBEDDING,FLORENCE,TESSERACT,GLINER,PARALLAX}_*
+    detectSensitive detectEntities detectorsVersion Sensitive{Finding,Kind,Detector} decodeSpans Gliner* buildGlinerInputs
+    cleanCaption captionImage captionChunks isCaptionableImage estimateDepth useDepthMap parallax* useEcho readAloud
+    useTripwireScan embedText* paddleOcrPage recordResult DerivedArtifact
 ---
 
 # Stashly Browser AI Inference

@@ -1,6 +1,11 @@
 ---
 name: stashly-ui-conventions
-description: Stashly UI and component conventions — icons, ItemCard/DataTable, dialogs, dropdowns, cards, filters, pagination, surface/z-index layering, and Tailwind styling. Load before writing or editing any component under app/components in the Stashly repo, or when styling UI.
+description: 'Load before changing anything people see in Stashly: any component, page, icon, dialog, menu, card, table, filter, pagination or layout, even one class. When a colour, corner, text size or shadow changes, load stashly-design-tokens too.'
+metadata:
+  clues: >-
+    jsx className= *ClassName= cva( SVGProps
+  classes: >-
+    {bg,text,border,ring,rounded,p,px,py,pt,pb,pl,pr,m,mx,my,mt,mb,ml,mr,gap,gap-x,gap-y,space-x,space-y,w,h,size,min-w,max-w,min-h,max-h,z,inset,grid-cols,col-span}-* {items,justify,self}-{start,center,end,between,stretch,baseline}
 ---
 
 # Stashly UI Conventions

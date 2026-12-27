@@ -1,6 +1,11 @@
 ---
 name: stashly-item-lifecycle
-description: Stashly item lifecycle — trash, restore, permanent delete and the quota, size triggers, S3 objects and activity each one touches. TRASH_ROOTS and the TrashItem row, the trashed-folder view inside Trash, permission levels per action, UTC stamps in raw SQL, and the orphan sweep. Load when working on trash/restore/delete, the Trash page, quota deltas from those actions, or cleaning up stored objects in the Stashly repo.
+description: Load when changing trash, restore, permanent delete, copy or move in Stashly, the Trash page, what those do to quota and folder sizes, or the clean-up of stored objects left without an item (originals, thumbnails, depth maps, narration).
+metadata:
+  clues: >-
+    {trash,restore,delete,copy,move}Item* deleteFromTrash TRASH_ROOTS TrashItem trashedAt trashedById status:+'trashed' status+===+'trashed'
+    lockSubtreeFolders lockDestinationFolder holdRollupOff onItems{Deleted,Copied,Restored,Trashed} getTrashFolderTrail
+    toTrashRedirectUrl itemScopedId emptyUserBucket orphan orphans orphaned 'orphan-*
 ---
 
 # Stashly Item Lifecycle

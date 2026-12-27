@@ -1,6 +1,12 @@
 ---
 name: stashly-search
-description: Stashly search — the hybrid sparse/dense ranking in search-actions.ts, the SearchChunk passage store, the two-phase keyword-then-semantic client flow, query expansion, evidence cards, and the reindex/backfill intents. Load when working on search ranking, the search view, search API routes, chunking, or the search index in the Stashly repo.
+description: 'Load when changing what Stashly''s search finds or shows: ranking, search by keyword and by meaning, the results page and its evidence snippets, how a query is read, and what gets indexed or reindexed. The models that make the embeddings are in stashly-ai-inference.'
+metadata:
+  clues: >-
+    *earchChunk* upsertSearch* searchItemsHybrid rankSearchResults reciprocalRankFusion RRF_K RANK_DEPTH SEARCH_* EXPANSION_*
+    tokenizeQuery splitQueryTerms normalizeQuery pickExpandedTerms *EvidenceSnippet build*Snippet highlightSegments useItemSearch
+    scopeFromRouteParams parseSearchScope Match{Kind,Tier} MATCH_KIND_* reindex_* reindexTextItem* findReindexCandidates
+    save_search_chunk_embeddings appendSearchPage
 ---
 
 # Stashly Search

@@ -1,6 +1,12 @@
 ---
 name: stashly-prisma-data
-description: Stashly Prisma and data-layer conventions — schema location, DB-level triggers (size/child-count rollups, collection size, notification pg_notify), migrate vs db push, orderBy rules, relation filtering and count sorts, sort URL convention, ItemCard select shapes, the Favorite no-unique-constraint rule, Zod conventions, and SQL simplicity. Load when writing Prisma queries, migrations, schema changes, or Zod schemas in the Stashly repo.
+description: 'Load before touching Stashly''s data layer: a Prisma query, raw SQL, a slow query, a schema change or migration, a database trigger, a list''s sorting or filtering, or a Zod schema for an API route. It holds the rules for every table, so also load the skill of the area the data belongs to (trash, uploads, activity, search).'
+metadata:
+  clues: >-
+    .prisma .sql {prisma,tx,client}.*.{find,create,update,upsert,delete,count,aggregate,groupBy}*
+    .{findMany,findFirst*,findUnique*,createMany*,updateMany*,deleteMany,upsert,groupBy}(
+    $queryRaw $executeRaw $transaction Prisma.{sql,join,raw,empty} Prisma.*{WhereInput,Select,Include,OrderBy,CreateInput,UpdateInput}*
+    z.*( z.coerce FROM+" JOIN+" UPDATE+" INSERT+INTO DELETE+FROM ORDER+BY FOR+UPDATE FOR+KEY+SHARE
 ---
 
 # Stashly Prisma & Data Layer

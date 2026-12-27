@@ -1,6 +1,11 @@
 ---
 name: stashly-e2e-testing
-description: Stashly E2E testing with Playwright — the tests/e2e structure, global-setup auth session seeding, fixtures, page object models, and prerequisites. Load when writing, running, or debugging E2E tests in the Stashly repo.
+description: 'Load when writing, running or fixing Stashly''s browser tests (Playwright, tests/e2e): seeded users and sign-in, fixtures, teardown and test buckets, visual snapshots, and a red or flaky E2E run in CI.'
+metadata:
+  clues: >-
+    @playwright/test page.{goto,getBy,locator,waitFor,setViewportSize,evaluate,route,on,request,reload,keyboard,mouse}*
+    test.{describe,beforeAll,beforeEach,afterAll,step,skip,slow} toBeVisible( toHaveURL( toHaveCount( .evaluate( .evaluateAll(
+    E2E_* 'e2e-*@ TEST_USER_ID global{Setup,Teardown}
 ---
 
 # Stashly E2E Tests (Playwright)

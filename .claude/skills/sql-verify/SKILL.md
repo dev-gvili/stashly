@@ -1,7 +1,6 @@
 ---
 name: sql-verify
 description: Use to run and check a changed or new raw SQL ($queryRaw) or action against the dev database — tsc can't see raw SQL — "verify this query", "run this SQL", "test the raw query". Always read-only or rolled back. Stashly repo.
-disable-model-invocation: true
 ---
 
 # SQL verify

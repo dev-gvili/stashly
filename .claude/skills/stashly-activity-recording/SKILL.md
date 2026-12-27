@@ -1,6 +1,12 @@
 ---
 name: stashly-activity-recording
-description: Stashly activity recording — the fire-and-forget createActivity pattern, per-file record*Activity helpers, ItemAction action types, pins/favorites wiring, openedAt tracking, and StashlyPrefixMap. Load when adding activity tracking, a new action kind, or working on pins/favorites in the Stashly repo.
+description: 'Load when changing Stashly''s activity feed or history, what is recorded as an action, pinned items, favourites or "last opened", and lists built from them, such as Recent and suggestions.'
+metadata:
+  clues: >-
+    createActivity searchActivities getRecentActivityForUser record*Activit* recordCollectionDelete recordBucketEmptied
+    formatActivity* activityScopeFor {prisma,tx,client}.{activity,itemAction,activityTime,pinItem,favorite}. StashlyPrefixMap
+    updateItemOpenedAt pinItem unpinItem reorderPin getPinnedItems {add,remove}Favorite*
+    {Upload,Rename,Delete,Move,Share,Restore,Edit,Copy,Version,Permission}Action
 ---
 
 # Stashly Activity Recording
