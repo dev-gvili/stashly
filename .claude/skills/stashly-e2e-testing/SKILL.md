@@ -70,6 +70,7 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 | `settings.spec.ts` | The six settings sections, and the AI & privacy page |
 | `earmark.spec.ts` | Sound search with the real model on real clips |
 | `tripwire.spec.ts`, `tripwire-rescan.spec.ts` | The sensitive-data check in the share dialog, and when it scans again |
+| `move-origins.spec.ts` | One move from three folders records the folder each file left: real uploads (PDF, JPEG, WebM), read back from `/api/activities` |
 | `lost-connection.spec.ts` | A request that gets no reply keeps the page and offers "Try again" (the connection is really cut) |
 | `empty-state-shift.spec.ts` | An empty page's title doesn't move on hydration |
 | `ui-debt.spec.ts` | Controls that looked finished and weren't: list view in a folder, Favorites and Pinned; card and row controls and the side margins on a touch phone; Move and Add to collection on the file page; a PDF thumbnail showing the top of its page |
