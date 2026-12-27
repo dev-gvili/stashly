@@ -17,6 +17,7 @@ Every session, on any device or in the cloud, shares one handoff: the `handoff` 
 ## Following This File
 
 - **Every instruction here is mandatory.** Never skip one because it seems unnecessary in the case at hand. A rule has no unwritten exceptions: "write the migration" has no "unless the diff is empty" clause.
+- **Open work lives in the debt registers, and `TASKS.md` only points to them** (owner's rule, 27 Dec 2026). Follow this skill for every task, bug, debt item or idea you add, change or close: @.claude/skills/task-management/SKILL.md
 - **If an instruction looks wrong, outdated, or conflicts with another rule, tell the owner and wait for the answer.** Don't resolve it yourself, and don't edit this file unasked.
 - **This file and the auto-memory (`~/.claude/projects/X--stashly/memory/`) must agree.** When a rule changes in one, change it in the other in the same step.
 - **Dated facts** (test counts, error baselines) appear here, in skills and in the session handoff. When they disagree, the newest date wins; update the others to match.

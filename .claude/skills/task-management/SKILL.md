@@ -1,91 +1,58 @@
 ---
 name: task-management
-description: Simple task management using a shared TASKS.md file. Reference this when the user asks about their tasks, wants to add/complete tasks, or needs help tracking commitments.
-user-invocable: false
+description: Use before adding, changing, closing or listing anything that is open in Stashly — a task, bug, debt item, UI problem, idea, follow-up or "later" — and whenever TASKS.md, docs/tech-debt.md, docs/ui-debt.md or the features in docs/roadmap.md change. Says which file holds the item and how TASKS.md follows it.
 ---
 
-# Task Management
+# Tasks and the debt registers
 
-Tasks are tracked in a simple `TASKS.md` file that both you and the user can edit.
+**The register decides. `TASKS.md` is a list that points to it.** What, where,
+when and why go in the register; `TASKS.md` gets one short line with a link. Both
+change in the same commit.
 
-## File Location
+| What it is | Where it lives |
+|---|---|
+| A bug, cleanup, server, data, test or tooling work | [docs/tech-debt.md](../../../docs/tech-debt.md) |
+| Anything wrong or missing on a screen | [docs/ui-debt.md](../../../docs/ui-debt.md) |
+| A feature or an idea | [docs/roadmap.md](../../../docs/roadmap.md), "Next features and ideas" (`F1`, `F2`, …) |
 
-**Always use `TASKS.md` in the current working directory.**
+Search all three first: the item is often there already, and then you add to it.
 
-- If it exists, read/write to it
-- If it doesn't exist, create it with the template below
+## Add
 
-## Dashboard Setup (First Run)
+1. Take the next free number on the newest `main`. Never reuse or renumber one.
+2. Write the entry like its neighbours: the evidence and how it is known, the fix,
+   the date, the owner's words. Don't write what you didn't check.
+   - **Tech Debt** has four places per item; read `.claude/skills/tech-debt-item/SKILL.md` for them.
+   - **UI Debt** has two: the row in *Register* and the `### <n>.` entry. Update the count in *Summary*.
+   - **Roadmap** has one: the `### F<n>.` entry.
+3. Add the line to `TASKS.md`:
+   `- [ ] **<what is wrong, in plain words>** — <what it waits on, if anything> · [Tech Debt <n>](docs/tech-debt.md#<heading>)`
 
-A visual dashboard is available for managing tasks and memory. **On first interaction with tasks:**
+| Section | Holds |
+|---|---|
+| Active | Can be started now, most important first |
+| Waiting On | Needs the owner's yes, an answer or an outside step first |
+| Someday | Put off by the owner, or not worth it yet |
 
-1. Check if `dashboard.html` exists in the current working directory
-2. If not, copy it from `${CLAUDE_PLUGIN_ROOT}/skills/dashboard.html` to the current working directory
-3. Inform the user: "I've added the dashboard. Run `/productivity:start` to set up the full system."
+## Change
 
-The task board:
-- Reads and writes to the same `TASKS.md` file
-- Auto-saves changes
-- Watches for external changes (syncs when you edit via CLI)
-- Supports drag-and-drop reordering of tasks and sections
+Change the register entry and add a dated status line. Touch `TASKS.md` only when
+the title, the section or what it waits on changed.
 
-## Format & Template
+## Close
 
-When creating a new TASKS.md, use this exact template (without example tasks):
+Only for a result you saw. In the register: strike the title and write
+`Resolved` in Tech Debt, `Fixed` in UI Debt, with the date, the commit and how it
+was checked; a built feature moves to *Built* in the roadmap and its `F` entry
+goes. Then delete the line from `TASKS.md`. There is no Done list there.
 
-```markdown
-# Tasks
+An item that says "only when the owner asks" or waits on the owner stays open
+until they say so. Partly done is still open.
 
-## Active
+## "What's open?"
 
-## Waiting On
+Answer from `TASKS.md`. Open the register entry before you start an item or
+say how it stands.
 
-## Someday
-
-## Done
-```
-
-Task format:
-- `- [ ] **Task title** - context, for whom, due date`
-- Sub-bullets for additional details
-- Completed: `- [x] ~~Task~~ (date)`
-
-## How to Interact
-
-**When user asks "what's on my plate" / "my tasks":**
-- Read TASKS.md
-- Summarize Active and Waiting On sections
-- Highlight anything overdue or urgent
-
-**When user says "add a task" / "remind me to":**
-- Add to Active section with `- [ ] **Task**` format
-- Include context if provided (who it's for, due date)
-
-**When user says "done with X" / "finished X":**
-- Find the task
-- Change `[ ]` to `[x]`
-- Add strikethrough: `~~task~~`
-- Add completion date
-- Move to Done section
-
-**When user asks "what am I waiting on":**
-- Read the Waiting On section
-- Note how long each item has been waiting
-
-## Conventions
-
-- **Bold** the task title for scannability
-- Include "for [person]" when it's a commitment to someone
-- Include "due [date]" for deadlines
-- Include "since [date]" for waiting items
-- Sub-bullets for additional context
-- Keep Done section for ~1 week, then clear old items
-
-## Extracting Tasks
-
-When summarizing meetings or conversations, offer to add extracted tasks:
-- Commitments the user made ("I'll send that over")
-- Action items assigned to them
-- Follow-ups mentioned
-
-Ask before adding - don't auto-add without confirmation.
+A tick on `dashboard.html` changes `TASKS.md` alone: close the item in its
+register too. Don't add tasks nobody asked for; offer them.
