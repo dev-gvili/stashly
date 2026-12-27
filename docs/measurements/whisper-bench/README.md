@@ -9,6 +9,7 @@ node docs/measurements/whisper-bench/bench.mjs <checkout with node_modules>
 - **Prints** one JSON result: load time, time to the first 30 s of text, time for the whole clip, word errors, the lowest free memory during each run, and both detectors' answers.
 - **Downloads** about 950 MB into `stashly-whisper-bench` in the system's temp folder and deletes that folder at the end.
 - **Refuses to run** with under 4 GB of free disk, under 2.5 GB of free memory, a processor more than 50% busy, or no real graphics adapter. One model run stops after 12 minutes.
+- `--part=detector`, `small`, `turbo` or `clean` does one piece per command, for a machine where a command can't run long. Run each model part twice (the second run shows a repeat start), and always finish with `clean`, which deletes the downloads. A part stops after 7 minutes, not counting its download.
 - `--smoke` checks the script itself with a tiny model on the processor. Its numbers mean nothing.
 
 **Clips:** `he.ogg` and `en.ogg` are recordings of people reading sentences from [FLEURS](https://huggingface.co/datasets/google/fleurs) (Google, CC BY 4.0), dev split, joined and re-encoded as Opus. The reference text is in `clips.json`. Clean read speech is the easy case: noise, phone calls and mixed Hebrew and English still need real recordings.

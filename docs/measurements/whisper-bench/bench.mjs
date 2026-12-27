@@ -1,6 +1,8 @@
 // Whisper on a weak device: load time, speed, accuracy and memory in a real browser.
-// Usage: node bench.mjs <path to a checkout with playwright-core> [--smoke]
+// Usage: node bench.mjs <path to a checkout with playwright-core> [--smoke] [--part=<part>]
 // Everything it downloads goes to one temp folder, which it deletes at the end.
+// Where one command can't run for long, use one part per command. A part keeps the
+// downloads for the next one: detector, small, turbo (run each model twice), then clean.
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -13,20 +15,23 @@ import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = process.argv[2]
 const SMOKE = process.argv.includes('--smoke')
+const PART = process.argv.find((a) => a.startsWith('--part='))?.slice(7)
 const TMP = path.join(os.tmpdir(), 'stashly-whisper-bench')
 const FILES = path.join(TMP, 'files')
 const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/'
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.0-dev.20260914-8d85527a0/dist/'
 const HF = 'https://huggingface.co/'
 const ECAPA = `${HF}jiangzhuo9357/lang-id-voxlingua107-ecapa-onnx-int8/resolve/5088cde9e2fe60759b69ab506a83e78e0f0dacf3/`
-const MODELS = SMOKE
+const ALL_MODELS = SMOKE
   ? [{ name: 'base q8 (smoke, CPU)', repo: 'onnx-community/whisper-base', rev: '27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c', enc: 'q8', dec: 'q8', device: 'wasm' }]
   : [
       { name: 'small q4', repo: 'onnx-community/whisper-small', rev: '36050c46d777d46dc4b5f43f6d90574fc38f8732', enc: 'q4', dec: 'q4', device: 'webgpu' },
       { name: 'large-v3-turbo q4f16', repo: 'onnx-community/whisper-large-v3-turbo', rev: '360ebcde2559d60bb474678be3c1de9ef347d01a', enc: 'q4f16', dec: 'q4f16', device: 'webgpu' },
     ]
+const PARTS = ['detector', 'small', 'turbo', 'clean']
+const MODELS = PART ? ALL_MODELS.filter((m) => m.name.includes(PART)) : ALL_MODELS
 const SUFFIX = { q4: '_q4', q4f16: '_q4f16', q8: '_quantized' }
-const RUN_LIMIT_MS = 12 * 60_000
+const RUN_LIMIT_MS = (PART ? 7 : 12) * 60_000
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a)
 const freeGB = () => +(os.freemem() / 2 ** 30).toFixed(2)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -74,6 +79,8 @@ function wordErrors(ref, hyp) {
 const result = { when: new Date().toISOString(), os: `${os.type()} ${os.release()}`, cpu: os.cpus()[0].model.trim(), threads: os.cpus().length, ramGB: +(os.totalmem() / 2 ** 30).toFixed(1), models: [] }
 let server, browser
 try {
+  if (PART && !PARTS.includes(PART)) throw new Error(`unknown part, use one of: ${PARTS.join(', ')}`)
+  if (PART === 'clean') throw new Error('cleaned')
   if (!ROOT) throw new Error('give the path of a checkout that has playwright-core')
   mkdirSync(TMP, { recursive: true })
   const disk = statfsSync(TMP)
@@ -118,7 +125,7 @@ try {
       const page = await (await browser.newContext()).newPage()
       const errors = []; page.on('pageerror', (e) => errors.push(String(e).slice(0, 300))); page.on('crash', () => errors.push('page crashed'))
       await page.goto(origin); await page.waitForFunction('window.ready')
-      const value = await Promise.race([fn(page), new Promise((_, no) => { limit = setTimeout(() => no(new Error('stopped after 12 minutes')), RUN_LIMIT_MS) })])
+      const value = await Promise.race([fn(page), new Promise((_, no) => { limit = setTimeout(() => no(new Error(`stopped after ${RUN_LIMIT_MS / 60_000} minutes`)), RUN_LIMIT_MS) })])
       return { ...value, ...(errors.length && { errors }), extraRamGB: +(start - low).toFixed(2) }
     } catch (e) {
       log(name, 'FAILED', String(e).slice(0, 300))
@@ -129,9 +136,11 @@ try {
   result.gpu = await inBrowser('device', async (p) => ({ adapter: await p.evaluate('device()') }))
   log('gpu', JSON.stringify(result.gpu))
   if (!SMOKE && (!result.gpu.adapter || result.gpu.adapter.fallback)) throw new Error('NOT RUN: Chrome gives no real graphics card here')
-  result.ecapa = await inBrowser('ecapa', (p) => p.evaluate('ecapa()'))
-  log('ecapa', JSON.stringify(result.ecapa))
-  for (const m of MODELS) for (const run of SMOKE ? [1] : [1, 2]) {
+  if (!PART || PART === 'detector') {
+    result.ecapa = await inBrowser('ecapa', (p) => p.evaluate('ecapa()'))
+    log('ecapa', JSON.stringify(result.ecapa))
+  }
+  for (const m of MODELS) for (const run of SMOKE || PART ? [1] : [1, 2]) {
     log(m.name, 'run', run)
     const r = await inBrowser(m.name, (p) => p.evaluate((x) => window.whisper(x), m))
     for (const k of ['he', 'en']) if (r[k]) r[k].wordErrorPercent = wordErrors(refs[k].text, r[k].text)
@@ -144,7 +153,7 @@ try {
 } finally {
   await browser?.close().catch(() => {})
   server?.closeAllConnections?.(); server?.close()
-  if (!process.argv.includes('--keep')) rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
+  if (!PART || PART === 'clean') rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 })
   result.tempFolderDeleted = !existsSync(TMP)
   console.log(JSON.stringify(result, null, 1))
 }
