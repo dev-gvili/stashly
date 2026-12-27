@@ -6,7 +6,7 @@ Someone invited to a folder should be able to use what is in it, and the folder'
 
 ## The problem, tested
 
-A real invitation, sent and accepted, on a real Postgres. The first four rows are in `app/.server/__tests__/shared-folder-access.test.ts` as `it.fails`; the rest were run once by hand.
+A real invitation, sent and accepted, on a real Postgres. The first four rows are in `app/.server/__tests__/shared-folder-access.test.ts`, which pins today's refusals until this is built; the rest were run once by hand.
 
 | Who | Does what | Today |
 |---|---|---|
@@ -120,7 +120,7 @@ Then Playwright with two real accounts: invite, accept, open, upload, the owner 
 
 | # | What | Size |
 |---|---|---|
-| 1 | The rule in `permission-actions.ts`, the helper, the tests above; `.fails` dropped from the proof | medium |
+| 1 | The rule in `permission-actions.ts`, the helper, the tests above; the proof's refusals turned into the wanted answers | medium |
 | 2 | The places marked **own** except search: sharing, history, Trash, Storage | medium |
 | 3 | The screens: actions a viewer can't take are not offered, the two-account Playwright run | small |
 | 4 | Search inside a shared folder | medium, after One Space (#62), which changes the same queries |

@@ -15,9 +15,8 @@ import { wipeTestUsers } from './helpers/wipe-test-users'
  * What a person invited to a folder can open in it, and what the folder's
  * owner can open of theirs. Real invitation, real rows in a live database.
  *
- * `it.fails` marks what doesn't work yet (docs/shared-folders-plan.md): such a
- * test passes while the call is refused, and turns red when it starts to work.
- * Drop the `.fails` then.
+ * The refusals are today's behaviour, not the wanted one: they turn red when
+ * docs/shared-folders-plan.md is built, and each then expects the item instead.
  *
  * owner's root / shared (guest: write) / inside.txt
  *                                      / sub / deep.txt
@@ -84,27 +83,30 @@ afterAll(async () => {
 const list = (userId: string, parentId: string) =>
   getFolderContent({ userId, where: { parentId, status: 'normal' } })
 
+/** `toRouteError` throws React Router's `data(…, { status })`. */
+const refused = { init: { status: 403 } }
+
 describe('a folder shared with a person', () => {
   it('lists the names in it to the guest', async () => {
     const { items } = await list(guest, shared)
     expect(items.map((i) => i.name).sort()).toEqual(['from-guest.txt', 'guest-folder', 'inside.txt', 'sub'])
   })
 
-  it.fails('lets the guest open a file in it', async () => {
-    expect((await getFileItem(guest, inside, shared)).id).toBe(inside)
+  it('still refuses the guest a file in it', async () => {
+    await expect(getFileItem(guest, inside, shared)).rejects.toMatchObject(refused)
   })
 
-  it.fails('lets the guest open a folder in it, and what that holds', async () => {
-    expect((await getFolder(sub, guest))?.id).toBe(sub)
-    expect((await list(guest, sub)).items.map((i) => i.id)).toEqual([deep])
-    expect((await getFileItem(guest, deep, sub)).id).toBe(deep)
+  it('still refuses the guest a folder in it, and what that holds', async () => {
+    await expect(getFolder(sub, guest)).rejects.toMatchObject(refused)
+    await expect(list(guest, sub)).rejects.toMatchObject(refused)
+    await expect(getFileItem(guest, deep, sub)).rejects.toMatchObject(refused)
   })
 
-  it.fails('lets the owner open a file the guest uploaded', async () => {
-    expect((await getFileItem(owner, fromGuest, shared)).id).toBe(fromGuest)
+  it('still refuses the owner a file the guest uploaded', async () => {
+    await expect(getFileItem(owner, fromGuest, shared)).rejects.toMatchObject(refused)
   })
 
-  it.fails('lets the owner open a folder the guest made', async () => {
-    expect((await getFolder(guestFolder, owner))?.id).toBe(guestFolder)
+  it('still refuses the owner a folder the guest made', async () => {
+    await expect(getFolder(guestFolder, owner)).rejects.toMatchObject(refused)
   })
 })
