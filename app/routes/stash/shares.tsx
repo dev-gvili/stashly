@@ -48,7 +48,7 @@ export default ({ loaderData }: Route.ComponentProps) => {
   return (
     <Fragment key={id}>
       <SelectionProvider items={items?.map((i) => i.id)}>
-        <GridLayout>
+        <GridLayout always>
           {items.map((item) => (
             <motion.div
               key={item.id}

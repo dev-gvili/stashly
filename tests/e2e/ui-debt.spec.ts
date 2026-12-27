@@ -1,4 +1,5 @@
 import '@dotenvx/dotenvx/config'
+import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
 import { test as base, expect } from './fixtures'
@@ -19,7 +20,8 @@ import { createEmptyFolder } from './helpers/thumbnail-machine'
  * Screens that looked finished and weren't: list view, a card's controls and
  * the left margin on a phone, two dead rows in the file page's menu, a PDF's
  * thumbnail cropped to its middle, a card menu that stayed open, lists without
- * bullets, pages without a title and notification switches that ran nothing
+ * bullets, pages without a title, notification switches that ran nothing, menu
+ * rows with nothing behind them and panels wider than a phone
  * (docs/ui-debt.md).
  */
 
@@ -342,6 +344,154 @@ test('All, Favorites and Pinned say which page they are', async ({ page }) => {
   await page.goto(`/${TEST_USER_ID}/stash/all?layout=grid`)
   await expect(page.getByRole('heading', { level: 1, name: 'All files' })).toBeVisible()
   await expect(page.locator('main nav').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+})
+
+test.describe("a card menu's Preview and Download", () => {
+  test('Preview opens the file, and Download saves it with its own name', async ({ page }) => {
+    const { id, name, folderId } = await uploadPdf(page, 'menu-rows')
+    await page.goto(`/${TEST_USER_ID}/stash/folders/${folderId}?layout=grid`)
+    const card = page.locator('[data-slot="item-card"]').filter({ hasText: name })
+    const pick = (row: string) =>
+      expect(async () => {
+        await card.hover()
+        await card.getByRole('button', { name: `Actions for ${name}` }).click()
+        await page.getByRole('menuitem', { name: row, exact: true }).click({ timeout: 1000 })
+      }).toPass()
+    const saved = page.waitForEvent('download')
+    await pick('Download')
+    const file = await saved
+    expect(file.suggestedFilename()).toBe(name)
+    expect((await stat(await file.path())).size).toBe(
+      (await stat(path.join(process.cwd(), 'tests/e2e/assets/tripwire/payslip.pdf'))).size
+    )
+    await pick('Preview')
+    await expect(page).toHaveURL(new RegExp(`/folders/${folderId}/files/${id}`))
+  })
+
+  test("a folder's Preview opens it, and its Download is off", async ({ page }) => {
+    const parent = await createEmptyFolder(page, `e2e-ui-menu-parent-${Date.now()}`)
+    const name = `e2e-ui-menu-folder-${Date.now()}`
+    const id = await createEmptyFolder(page, name, parent)
+    await page.goto(`/${TEST_USER_ID}/stash/folders/${parent}?layout=grid`)
+    const card = page.locator('[data-slot="item-card"]').filter({ hasText: name })
+    await expect(async () => {
+      await card.hover()
+      await card.getByRole('button', { name: `Actions for ${name}` }).click()
+      await expect(page.getByRole('menuitem', { name: 'Download' })).toBeDisabled({ timeout: 1000 })
+    }).toPass()
+    await page.getByRole('menuitem', { name: 'Preview' }).click()
+    await expect(page).toHaveURL(new RegExp(`/folders/${id}`))
+  })
+})
+
+test.describe('fits a 390px phone', () => {
+  /** How far each match sticks out of the screen, in px. */
+  const overflow = (phone: Page, selector: string) =>
+    phone
+      .locator(selector)
+      .evaluateAll((els) =>
+        els.map((el) => Math.round(el.getBoundingClientRect().right - window.innerWidth))
+      )
+
+  test('a Markdown page with long paths, a wide table and code', async ({ page, phone }) => {
+    const run = `md-wide-${Date.now()}`
+    const folderId = await createEmptyFolder(page, `e2e-ui-${run}`)
+    await page.goto(`/${TEST_USER_ID}/stash/folders/${folderId}?layout=grid`)
+    await new UploadPage(page).dropFilesFromDisk([
+      { path: path.join(process.cwd(), 'docs/ai-pipeline.md'), name: `${run}.md`, type: 'text/markdown' },
+    ])
+    const prisma = await db()
+    const find = () => prisma.item.findFirst({ where: { parentId: folderId }, select: { id: true } })
+    await expect.poll(find, { timeout: 60_000 }).toBeTruthy()
+    await phone.goto(`/${TEST_USER_ID}/stash/folders/${folderId}/files/${(await find())!.id}`)
+    await expect(phone.locator('.markdown-stage table').first()).toBeVisible({ timeout: 20_000 })
+    for (const right of await overflow(
+      phone,
+      '.markdown-stage :is(p, h1, h2, li, pre), .markdown-stage div:has(> table)'
+    ))
+      expect(right).toBeLessThanOrEqual(0)
+    // The table is still whole: it scrolls inside its own box.
+    const box = phone.locator('.markdown-stage div:has(> table)').first()
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0)
+  })
+
+  test('the notifications panel', async ({ phone }) => {
+    await phone.goto(`/${TEST_USER_ID}/stash?layout=grid`)
+    const mark = phone.getByRole('button', { name: /mark all/i })
+    await expect(async () => {
+      await phone.locator('header').getByRole('button', { name: /notifications/i }).tap()
+      await expect(mark).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await expect
+      .poll(async () => (await overflow(phone, '[data-slot="popover-content"]'))[0])
+      .toBeLessThanOrEqual(0)
+  })
+
+  test("the Move window's arrow into a folder with a long name", async ({ phone }) => {
+    const parent = await createEmptyFolder(phone, `e2e-ui-arrow-${Date.now()}`)
+    await createEmptyFolder(phone, 'A folder with quite a long name that cannot fit', E2E_ROOT_FOLDER_ID)
+    const name = `e2e-ui-arrow-item-${Date.now()}`
+    await createEmptyFolder(phone, name, parent)
+    await phone.goto(`/${TEST_USER_ID}/stash/folders/${parent}?layout=grid`)
+    await expect(async () => {
+      await phone.getByRole('button', { name: `Actions for ${name}` }).tap()
+      await phone.getByRole('menuitem', { name: 'Move' }).tap({ timeout: 1000 })
+    }).toPass()
+    const dialog = phone.getByRole('dialog')
+    const row = dialog.getByRole('option').first()
+    await expect(row).toBeVisible()
+    const [inside, outside] = [(await row.boundingBox())!, (await dialog.boundingBox())!]
+    expect(inside.x + inside.width).toBeLessThanOrEqual(outside.x + outside.width)
+  })
+
+  test('Invitations with none says so', async ({ phone }) => {
+    await phone.goto(`/${TEST_USER_ID}/stash/invitations`)
+    await expect(async () => {
+      await phone.getByRole('tab', { name: 'Sent' }).tap()
+      await expect(phone.getByText('No invitations sent yet').first()).toBeInViewport({ timeout: 1000 })
+    }).toPass()
+  })
+})
+
+test('a page with no list view shows its cards and no layout switch', async ({ page }) => {
+  const name = `e2e-ui-trashed-${Date.now()}`
+  const id = await createEmptyFolder(page, name)
+  await page.request.post('/api/items', { form: { intent: 'trash_items', selectedItems: id } })
+  await page.goto(`/${TEST_USER_ID}/stash/trash?layout=list`)
+  await expect(page.locator('[data-slot="item-card"]').filter({ hasText: name })).toBeVisible()
+  const layouts = page.locator('header').getByRole('radio')
+  await expect(layouts).toHaveCount(0)
+  await page.goto(`/${TEST_USER_ID}/settings/profile`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
+  await expect(layouts).toHaveCount(0)
+  await page.goto(`/${TEST_USER_ID}/stash/all`)
+  await expect(layouts).toHaveCount(2)
+})
+
+test("the details panel is headed by the file's name, not the PDF's inner title", async ({ page }) => {
+  const { id, name, url } = await uploadPdf(page, 'heading')
+  const prisma = await db()
+  // The inner title is read after the upload; before that there is nothing to confuse.
+  await expect
+    .poll(async () => (await prisma.pdf.findUnique({ where: { itemId: id } }))?.title, { timeout: 60_000 })
+    .toBe('about:blank')
+  await page.goto(url)
+  const heading = page.getByRole('heading', { level: 1, name: name.replace('.pdf', '') })
+  await expect(heading).toBeVisible({ timeout: 20_000 })
+})
+
+test('Storage offers only what it can do', async ({ page }) => {
+  await page.goto(`/${TEST_USER_ID}/stash/storage`)
+  await expect(page.getByText('Resolve duplicates')).toBeVisible()
+  await expect(page.getByText('Archive large videos')).toHaveCount(0)
+  await expect(page.getByText('Compress images')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Export' })).toHaveCount(0)
+})
+
+test('a page that does not exist leads back to the stash', async ({ page }) => {
+  await page.goto(`/${TEST_USER_ID}/no/such/page`)
+  await page.getByRole('link', { name: 'Back to my stash' }).click()
+  await expect(page).toHaveURL(new RegExp(`/${TEST_USER_ID}/stash`))
 })
 
 test('the notification switches say they are not built yet', async ({ page }) => {

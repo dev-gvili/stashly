@@ -84,6 +84,10 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 **Touch has no hover**: Tailwind's `hover:` / `group-hover:` rules don't apply on a touch screen, so a control revealed by hover also needs its `pointer-coarse:` twin (`pointer-coarse:flex!`, `:visible` or `:opacity-100`). The item cards, `DataTable` rows and the Gallery tile do this.
 
+**A page with no list view** passes `always` to `GridLayout` (without it `?layout=list` draws nothing) (Trash and Shares do). List it in `PAGES_WITHOUT_LAYOUTS` (`layout-toggle.tsx`) too, so the header has no layout switch there.
+
+**`ScrollArea` grows to its widest content.** Radix lays the content out as a table, and the sideways part is hidden, so one long word cuts off every line on a phone. Where content can be wide, add `[&_[data-slot=scroll-area-viewport]>div]:block!` (the Markdown page, the share dialog, the Move window).
+
 **Page margins on a phone**: `app-content.tsx` and the header bring 8px on both sides (`max-md:pl-2`, `pr-2`); from `md` up the sidebar's gutter is the left one. A page adds its own padding evenly, not to one side.
 
 ## Typography, icons & inputs

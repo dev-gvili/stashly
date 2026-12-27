@@ -8,6 +8,15 @@ import {
   RiverFillIcon,
 } from './icons'
 
+/**
+ * Pages with one way to show their content, by the part of the path after
+ * `/:me`. The switch did nothing there and took room from a phone's header
+ * (docs/ui-debt.md, item 23). Shares belongs here too, with new baselines for
+ * `visual.spec.ts`'s shares-empty pictures.
+ */
+const PAGES_WITHOUT_LAYOUTS =
+  /^\/[^/]+\/(settings|stash\/(storage|trash|invitations|demo|ai))(\/|$)/
+
 const LayoutToggle = ({
   className,
   children,
@@ -19,6 +28,7 @@ const LayoutToggle = ({
   // must not depend on the path.
   let [searchParams] = useSearchParams()
   if (location.pathname.includes('/files')) return null
+  if (PAGES_WITHOUT_LAYOUTS.test(location.pathname)) return null
   // The Images page opens on Waterfall; everywhere else defaults to Grid.
   const defaultLayout = location.pathname.endsWith('/images') ? 'waterfall' : 'grid'
 

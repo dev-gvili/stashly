@@ -498,9 +498,9 @@ export function ItemPanel({
   const generatedText = generated?.itemId === item.id ? generated.text : null
   const description = item.description || generatedText
   const displayTitle =
+    // A song's title is its name. A PDF's or a Markdown file's is only what is
+    // written inside it ("about:blank"), and has a row of its own below.
     item.audio?.title ??
-    item.pdf?.title ??
-    item.markdown?.title ??
     item.name.replace(/\.[^.]+$/, '')
   return (
     <Sidebar

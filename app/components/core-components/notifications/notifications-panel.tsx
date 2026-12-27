@@ -185,7 +185,8 @@ export function NotificationsPanel({
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="relative w-md rounded-md shadow-xl overflow-hidden font-stashly border-none ring-2 ring-accent p-2 bg-card"
+        collisionPadding={8}
+        className="relative w-md max-w-[calc(100vw-1rem)] rounded-md shadow-xl overflow-hidden font-stashly border-none ring-2 ring-accent p-2 bg-card"
       >
         {/* ── header ── */}
         <div className="flex items-center justify-between border-b border-input px-4 py-3">

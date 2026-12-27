@@ -39,7 +39,7 @@ export function HomeSearchHero({ firstName, suggestions, onOpenSearch, now = new
         <span className="w-0 min-w-0 flex-1 truncate font-stashly text-base text-muted-foreground">
           Ask your stash — inside documents, audio and images
         </span>
-        <Kbd className="h-6 bg-secondary px-2 font-stashly text-2xs">⌘K</Kbd>
+        <Kbd className="h-6 bg-secondary px-2 font-stashly text-2xs pointer-coarse:hidden">⌘K</Kbd>
       </button>
 
       {suggestions.length > 0 && (

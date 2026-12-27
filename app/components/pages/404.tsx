@@ -14,9 +14,9 @@ export function NotFound() {
           The page you're looking for doesn't exist or has been moved.
         </p>
 
-        {/* <Link to="/">
-          <Button variant="outline">Back to Home</Button>
-        </Link> */}
+        <Button asChild variant="outline">
+          <Link to="/">Back to my stash</Link>
+        </Button>
       </div>
     </div>
   )

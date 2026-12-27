@@ -388,7 +388,9 @@ export function MoveToFolderDialog({
           shouldFilter={false}
           className="flex-1 min-h-12 flex flex-col bg-transparent"
         >
-          <ScrollArea className="h-full">
+          {/* Radix sizes the viewport's content as a table, as wide as its
+              longest name; on a phone that pushed the open-folder arrow off. */}
+          <ScrollArea className="h-full [&_[data-slot=scroll-area-viewport]>div]:block!">
             <CommandList className="max-h-75 flex-1">
               {query ? (
                 /* Search results */
