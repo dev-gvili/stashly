@@ -12,6 +12,6 @@ node docs/measurements/whisper-bench/bench.mjs <checkout with node_modules>
 - `--part=detector`, `small`, `turbo` or `clean` does one piece per command, for a machine where a command can't run long. Run each model part twice (the second run shows a repeat start), and always finish with `clean`, which deletes the downloads. A part stops after 7 minutes, not counting its download.
 - `--smoke` checks the script itself with a tiny model on the processor. Its numbers mean nothing.
 
-**Clips:** `he.ogg` and `en.ogg` are recordings of people reading sentences from [FLEURS](https://huggingface.co/datasets/google/fleurs) (Google, CC BY 4.0), dev split, joined and re-encoded as Opus. The reference text is in `clips.json`. Clean read speech is the easy case: noise, phone calls and mixed Hebrew and English still need real recordings.
+**Clips:** `he.ogg` and `en.ogg` are recordings of people reading sentences from [FLEURS](https://huggingface.co/datasets/google/fleurs) (Google, CC BY 4.0), dev split, joined and re-encoded as Opus. The reference text is in `clips.json`. Every sentence is brought to the same volume: the originals differ by up to 48 dB, and in the first version of these clips Whisper skipped the quiet ones. Clean read speech is the easy case: noise, phone calls and mixed Hebrew and English still need real recordings.
 
 **Overlap:** `stride_length_s: 5` in transformers.js means 5 s on each side of a window, so neighbouring 30 s windows share 10 s. This is the demo's setting, kept as the baseline.
