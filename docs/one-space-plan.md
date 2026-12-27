@@ -1,6 +1,6 @@
 # One Space: one search over everything
 
-> **Plan, 27 Dec 2026. Nothing is built.** Feature 5 in [local-ai-features.md](local-ai-features.md). No code or schema change starts before the owner approves it.
+> **Plan, 27 Dec 2026, corrected the same day with measured memory. Nothing is built.** Feature 5 in [local-ai-features.md](local-ai-features.md). No code or schema change starts before the owner approves it.
 
 You type once, in Hebrew or English, and get one list: photos, videos, sounds and documents about it. Search "סבא צוחק" and the photo, the video, the recording and the letter come up together. Every model runs in the browser.
 
@@ -15,7 +15,7 @@ You type once, in Hebrew or English, and get one list: photos, videos, sounds an
 | Keep the original Hebrew text | Exact words, names and showing the match need it |
 | Speech goes through Whisper large-v3-turbo, later | Has its own plan (PR #65) |
 
-The numbers in this page come from [the model test](measurements/one-space-model-test-2026-12-26.md) and [the mixed drive test](measurements/one-space-mixed-drive-test-2026-12-26.md).
+The numbers in this page come from [the model test](measurements/one-space-model-test-2026-12-26.md), [the mixed drive test](measurements/one-space-mixed-drive-test-2026-12-26.md) and [the memory test](measurements/one-space-memory-2026-12-27.md).
 
 ## When a file comes in
 
@@ -31,10 +31,21 @@ The numbers in this page come from [the model test](measurements/one-space-model
 
 ## When someone searches
 
-1. A Hebrew search is translated to English, and both versions are used. An English search is used as typed.
-2. Three searches run side by side: exact words (today's), Gemma, and Earmark.
+Only **one** model uses the graphics card. The rest runs elsewhere:
+
+| Part of the search | Runs on | Memory |
+|---|---|---|
+| Exact words | Our server, in the database | None on the user's device |
+| Gemma, text side only | Graphics card | 180 MB |
+| Hebrew translator, if Sound search is on | Processor | 660 MB of ordinary memory |
+| Earmark's text side, if Sound search is on | Processor | 258 MB of ordinary memory |
+
+1. Exact words and Gemma start together. Gemma reads the Hebrew as typed, so a search works without the translator.
+2. With Sound search on, the translator runs first and Earmark after it, one after the other, as today. The English version also goes to Gemma, which improves photos from 61% to 69% right in the first five.
 3. The answers are joined into one list, each file once.
 4. Each card says why it is there: the words, the picture, "sound at 0:12", "frame at 1:40".
+
+If Gemma can't run on a device, the exact-word results still show, as today.
 
 ### Joining the answers
 
@@ -58,7 +69,7 @@ Still to solve while building it, on real drives:
 
 | Part today | What happens |
 |---|---|
-| MPNet (`app/ai/embedding-model.ts`, `embedding.worker.ts`) | Replaced by Gemma. MPNet can't read Hebrew: 6% right first, against 84% |
+| MPNet (`app/ai/embedding-model.ts`, `embedding.worker.ts`) | Replaced by Gemma. MPNet can't read Hebrew: 6% right first, against 77% for Gemma (84% with the English version of the search too) |
 | `SearchChunk` passages, OCR, exact-word ranking | Stay |
 | Earmark: model, table, indexing | Untouched. Its search results join the list |
 | `rankByVector`, `rankSearchResults` (`search-actions.ts`) | Extended with the new table and the joining step |
@@ -108,20 +119,34 @@ Every file already in Stashly has to be read once by the new model.
 - Photos, video and translations join as they become ready.
 - A tab closed halfway continues later.
 
+## Does it fit in memory
+
+The app's rule stays: on a 4 GB card the models get **3,000 MB** and 1 GB is left for the browser. With Intel graphics they get a quarter of the computer's memory: 2,000 MB on an 8 GB computer.
+
+**Searching fits.** 180 MB on the card.
+
+**Indexing doesn't fit the way it works today.** The app embeds 16 passages at once. For Gemma that is 2,497 MB, and OCR needs 1,410 MB. So Gemma gets **4 passages at once**:
+
+| Working together | Needs | 4 GB card (3,000) | Intel, 8 GB computer (2,000) |
+|---|---|---|---|
+| Gemma, 16 passages + OCR | 3,907 MB | No | No |
+| **Gemma, 4 passages + OCR** | **2,340 MB** | **Yes** | No: they take turns |
+| Gemma, 4 passages, alone | 930 MB | Yes | Yes |
+| Gemma, a photo | 497 MB | Yes | Yes |
+| Earmark listening to a file | 77 MB | Yes | Yes |
+
+Taking turns already works: the queue in `ai-queue.ts` runs one graphics job at a time and unloads the model used longest ago when the next one doesn't fit. MPNet and OCR already take turns on such a computer today, because they need 2,740 MB. A search typed during indexing waits for the running job only, and 4 passages make that wait shorter than 16.
+
+Gemma's numbers were counted in a browser on a software graphics driver. The same count for MPNet came out 7% below the real GTX 1650 measurement, so the real figures will be a little higher.
+
 ## Weak devices are the baseline
 
-Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices. They are the same two as in the Whisper plan: **a computer with only Intel graphics, and the owner's phone.** The GTX 1650 computer is no longer available.
+Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices.
 
-"Works" means, on both devices (proposed limits):
-
-| Check | Limit |
-|---|---|
-| The model loads | No crash, no lost graphics device, 5 times out of 5 |
-| Answers are right | The same top result as the cloud test on at least 95% of searches |
-| A search | Under 2 s once the model is loaded; exact-word results still show if it fails |
-| Indexing | The page stays usable while it runs |
-
-Every phase that runs a model repeats these checks. Passing them says a stronger device has enough speed and memory. It doesn't rule out a bug in one browser or graphics driver, so the browser checks stay.
+- The check runs remotely, on the owner's computer, **when it is online**. It is offline now, so nothing here depends on a date.
+- It answers what the cloud can't: Gemma's speed, whether its answers match the cloud test, and its real memory.
+- No speed limits are set in advance. They are decided from the results.
+- **Until it passes, One Space stays off for users.** The code can be written and tested before that, but not switched on.
 
 ## What it costs the user
 
@@ -134,28 +159,28 @@ Every phase that runs a model repeats these checks. Passing them says a stronger
 
 Translating documents is the slow part: about 25 s a page on one CPU thread of the cloud machine. So it runs only when idle, only for Hebrew text, and search works before it finishes.
 
-**Not known yet:** Gemma's speed and memory on a graphics card, on integrated graphics and on a phone. This can still change the plan, which is why it is phase 1.
+**Not known:** how long Gemma takes on a graphics card, on Intel graphics or on a phone.
 
 ## Phases, one at a time
 
-| # | What | Done when |
+| # | What | Where it can be checked |
 |---|---|---|
-| 1 | **Measure on the two weak devices.** A small test page, no change to Stashly: Gemma's speed, memory and correctness for text and photos, and the translator's speed | A page in `docs/measurements/`, the limits above met, and a decision to go on or stop |
-| 2 | **The table** and the actions that save and search it | Tests on a real Postgres, including a file the user can't read |
-| 3 | **Text on Gemma**, with the move of existing files | Real Hebrew documents found in the app; English no worse than today |
-| 4 | **Photos** | A Hebrew search finds the right photo in a real drive |
-| 5 | **One list**, with Earmark's results joined | "סבא צוחק" brings several file types on one page; the mixed drive test repeated through the app |
-| 6 | **Video frames** | A video opens at the right second |
-| 7 | **English translation of Hebrew documents** | The gain from the test (54% → 72% right page first) shows in the app |
-| 8 | **Remove MPNet** and its vectors | No drive uses them |
+| 1 | **The table** and the actions that save and search it | Cloud: a real Postgres |
+| 2 | **Text on Gemma**, 4 passages at once, behind a switch that is off | Cloud: memory, and the answers on the CPU |
+| 3 | **Check on the owner's computer**, remotely: speed, memory, answers | **Only when it is online.** Text search is switched on after this |
+| 4 | **Photos** | Cloud for the code; the owner's computer before it is switched on |
+| 5 | **One list**, with Earmark's results joined | Cloud: the mixed drive test again, through the app |
+| 6 | **Video frames** | As phase 4 |
+| 7 | **English translation of Hebrew documents** | Cloud for the gain (54% → 72% right page first); the owner's computer for the time |
+| 8 | **Remove MPNet** and its vectors | When no drive uses them |
 
-After phase 3 Hebrew search by meaning already works, so it is worth having even if we stop there. Phases 4 to 6 change what people see, so each gets its component list and a browser check in light and dark, phone and desktop.
+After phase 3, Hebrew search by meaning already works, so it is worth having even if we stop there. Phases 4 to 6 change what people see, so each gets its component list and a browser check in light and dark, phone and desktop.
 
-**If phase 1 fails**, the plan stops and comes back to the owner. The fallback to test then is the small text half of Gemma alone (about 206 MB with its tokenizer) on weak devices, which search what stronger ones have indexed.
+**If phase 3 fails**, the switch stays off, search stays as it is today, and the plan comes back to the owner.
 
 ## Later, on top of it
 
-- **Whisper:** its text becomes passages, and enters phases 3 and 7 with no extra work here.
+- **Whisper:** its text becomes passages, and enters phases 2 and 7 with no extra work here.
 - **Kin** ("my grandpa Moshe"): vectors know "an older man", not *who*. Kin adds people by face, voice and name, and a search for a person filters this same list. It keeps its own data, so nothing here is built for it now.
 
 ## Not in this plan
@@ -171,4 +196,3 @@ After phase 3 Hebrew search by meaning already works, so it is worth having even
 2. **One mixed list, with exact matches first?** Recommended: yes. The alternative is today's separate groups.
 3. **A switch for photos and videos, "Search what's in pictures", on by default?** Recommended: yes. It adds 109 MB to the text download.
 4. **Translation of documents: automatic when idle, or a switch that starts off?** Recommended: a switch, off by default, because of the 365 MB and the time.
-5. **The baseline limits above?** Recommended: start with them and correct them after phase 1.
