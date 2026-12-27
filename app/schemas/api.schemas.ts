@@ -909,6 +909,18 @@ export const versionsApiRouteInput = z.discriminatedUnion('intent', [
   }),
 ])
 
+/**
+ * A version as `/api/versions` sends it. The payload is JSON, which has no
+ * BigInt, so its size goes out as a number, or null when none was given.
+ */
+export const versionOutput = z.object({ size: z.coerce.number().nullable() }).loose()
+
+/** Answer to `restore_version`: the item's byte counts go out as numbers too. */
+export const restoreVersionOutput = z.object({
+  restored: z.object({ size: z.coerce.number(), inclusiveSize: z.coerce.number() }).loose(),
+  version: versionOutput,
+})
+
 // ====================================================== //
 // =================== Users Api Route ================== //
 // ====================================================== //
