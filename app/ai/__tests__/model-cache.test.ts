@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  DOWNLOAD_STALL_MS,
   downloadFiles,
   evictModel,
   keepModelsStored,
@@ -108,6 +109,46 @@ describe('loadModelFile', () => {
     fakeCaches()
     serve('gone', 404)
     await expect(loadModelFile(file('weights'))).rejects.toThrow(/onnx\/model\.onnx answered 404/)
+  })
+
+  describe('a download that goes silent', () => {
+    /** The first `stalls` answers send part of the file and then nothing, as a dropped Wi-Fi does. */
+    function serveStalled(content: string, stalls: number) {
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        fetched.push(url)
+        if (fetched.length > stalls) return new Response(content)
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(content.slice(0, 2)))
+              init?.signal?.addEventListener('abort', () => controller.error(init.signal!.reason))
+            },
+          })
+        )
+      })
+    }
+
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
+
+    it('starts over once and gets the file', async () => {
+      const spec = file('weights')
+      fakeCaches()
+      serveStalled('weights', 1)
+      const loading = loadModelFile(spec)
+      await vi.advanceTimersByTimeAsync(DOWNLOAD_STALL_MS + 1_000)
+      expect(text(await loading)).toBe('weights')
+      expect(fetched).toHaveLength(2)
+    })
+
+    it('fails, rather than waiting forever, when it stalls again', async () => {
+      fakeCaches()
+      serveStalled('weights', 2)
+      const loading = expect(loadModelFile(file('weights'))).rejects.toThrow('stopped downloading')
+      await vi.advanceTimersByTimeAsync(2 * DOWNLOAD_STALL_MS + 1_000)
+      await loading
+      expect(fetched).toHaveLength(2)
+    })
   })
 
   it('downloads a damaged stored copy again', async () => {
