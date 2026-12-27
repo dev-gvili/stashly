@@ -149,19 +149,30 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 |---|---|---|
 | 1 | The size chosen in Settings, if someone did | Stays as an optional override |
 | 2 | WebGPU's `memoryHeaps` | The exact size, but Chrome shows it only with a developer flag on |
-| 3 | WebGL's card name and ID, looked up in a list: `NVIDIA GeForce RTX 4060 Ti (0x00002805)` | The size that card is sold with. The ID tells the 16 GB version from the 8 GB one |
+| 3 | WebGL's card name, `NVIDIA GeForce RTX 4070`, read by a short rule from the model number | A safe size, never above the real one |
 | 4 | Graphics inside the processor (Intel, Apple, phones) | A quarter of the computer's memory, as today |
 | 5 | Nothing recognised | 4 GB, as today |
 
-- The app already reads the WebGL name, but only to show it. The list is a small file of ours: card ID and name to GB, for NVIDIA, AMD and Intel Arc. No new package.
-- A card with two sizes and no ID to tell them apart gets the **smaller** one.
-- **Firefox hides the real card:** it reports an RTX card as "GeForce GTX 980, or similar". Such a name is never looked up, so it gets line 5.
-- The NVIDIA Spark's chip (GB10) has an ID of its own, so it can be on the list. What a browser reports on a real one isn't checked.
+- **No list of cards** (owner, 27 Dec). The number says how strong the card is, in every generation:
+
+| Card | Ends in 60 | 70 | 80 | 90 |
+|---|---|---|---|---|
+| NVIDIA RTX, desktop and laptop | 6 GB | 8 | 8 | 16 |
+
+| Card | x600 | x700 | x800 | x900 | 9060 | 9070 |
+|---|---|---|---|---|---|---|
+| AMD Radeon RX | 6 GB | 8 | 12 | 16 | 8 | 12 |
+
+- Each number is the smallest that kind of card was sold with, so an RTX 4090 counts as 16 GB and not 24. Any other card, workstation cards and Intel Arc included, gets 4 GB as today.
+- Checked against 138 real cards from a published list, used only for the check: 74 get more than today's 4 GB, and none of those gets more than it really has. The 3 GB GTX 1060 is counted as 4, as today.
+- It runs once per tab, on a name the app already reads. Nothing is downloaded and the card isn't tested.
+- **Firefox hides the real card:** it reports an RTX card as "GeForce GTX 980, or similar". The rule gives that name 4 GB.
+- **NVIDIA Spark:** what a browser reports on one isn't checked, so it gets line 5 until someone can.
 - Details: [what the browser tells us about GPU memory](measurements/gpu-memory-signals-2026-12-13.md#correction-27-dec-2026).
 
 | | Today | In this plan |
 |---|---|---|
-| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so with 12 GB chosen nothing is ever unloaded | The same, without choosing. A 24 GB card counts as 24, not "12 or more" |
+| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so with 12 GB chosen nothing is ever unloaded | The same, without choosing. An RTX xx90 counts as 16 GB |
 | Passages at once | Always 16 | By memory: 8, 16, and more on a strong card once measured |
 | Knowing the card's memory | 4 GB assumed until the person changes it | Automatic, as above |
 | Two models working at the same moment | Never: the queue runs one, because overlapping jobs crashed | Stays off until it is tested on a real strong card. None is available now |

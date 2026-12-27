@@ -23,6 +23,8 @@ How the test sites do it, read from their code and pages:
 - [webgpureport.org](https://webgpureport.org) prints `memoryHeaps`. Chrome's source still marks it `WebGPUDeveloperFeatures`, so it appears only with that flag on.
 - [inspectmypc.com](https://inspectmypc.com/gpu-detector/) matches the name to a card database and shows "the card's published memory size".
 
+**Chosen instead of a list (owner, 27 Dec):** a rule that reads the model number, in [the plan](../one-space-plan.md#strong-graphics-cards). Tested on the 138 RTX, GTX, RX and Arc cards in Hugging Face's published [hardware list](https://github.com/huggingface/huggingface.js/tree/main/packages/tasks/src): 137 never above the real memory, 74 above today's 4 GB. The exception is the GTX 1060, sold with 3 or 6 GB and given 4. None of the 23 sizes stated in PCI ID names was exceeded.
+
 Limits: the looked-up number is what the card is sold with, not what is free. Firefox replaces the name on purpose (an RTX card becomes "GeForce GTX 980, or similar", `SanitizeRenderer.cpp`). `navigator.deviceMemory` now stops at 32 GB in Chrome, 8 on Android.
 
 ## Machine and method
