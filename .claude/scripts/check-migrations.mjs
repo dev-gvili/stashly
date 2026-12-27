@@ -90,7 +90,7 @@ if (problems.length === 0) {
 for (const [file, line, what] of problems) {
   console.log(
     process.env.GITHUB_ACTIONS
-      ? `::error file=${file},line=${line},title=Needs the owner::${file}: ${what}.`
+      ? `::error file=${file},line=${line},title=Needs the owner::${file}:${line}: ${what}.`
       : `${file}:${line}: ${what}.`
   )
 }
