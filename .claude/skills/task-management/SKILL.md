@@ -56,3 +56,8 @@ say how it stands.
 
 A tick on `dashboard.html` changes `TASKS.md` alone: close the item in its
 register too. Don't add tasks nobody asked for; offer them.
+
+## Before you commit
+
+`node .claude/scripts/check-tasks.mjs` reads the four files and says what doesn't
+match. It writes nothing. CI runs it too.
