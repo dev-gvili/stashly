@@ -232,11 +232,9 @@ export function guardDatabase(action, url, { copy = true } = {}) {
       `A copy of ${target.label} was saved first: ${snapshot(url, action)}`
     )
   } catch (error) {
-    const why = /** @type {{ stderr?: Buffer, message: string }} */ (
-      error.stderr?.toString() || String(error)
-    )
-      .trim()
-      .split('\n')[0]
+    const stderr =
+      error instanceof Error && 'stderr' in error ? String(error.stderr) : ''
+    const why = (stderr || String(error)).trim().split('\n')[0]
     if (!person)
       throw new Error(
         `Stopped before touching ${target.label}: no copy could be saved first (${why}).`
