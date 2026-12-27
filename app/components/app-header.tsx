@@ -44,6 +44,7 @@ import { ButtonGroup } from '@/ui/button-group'
 import { DropArea, FileList, Trigger } from '@/components/upload'
 import { INVITE_CAPTION } from '@/components/views/invitations/invite-form-fields'
 import { segmentedControlItemVariants } from '@/ui/segmented-control'
+import type { ItemRole } from '@/utils/item-access'
 
 export function AppHeader() {
   const { folderId, fileId } = useParams()
@@ -61,6 +62,8 @@ export function AppHeader() {
   // At the stash root there's no `:folderId` in the URL; fall back to the
   // user's root folder so New Folder (and uploads) have a real destination.
   const rootId = layoutData?.user?.rootId
+  // A folder the viewer may only look in: nothing can be added to it.
+  const folder = useRouteLoaderData('stash-folder') as { role?: ItemRole } | undefined
   return (
     <header
       className={cn(
@@ -112,7 +115,7 @@ export function AppHeader() {
         // clipped (x only, so focus rings above and below survive) until the
         // narrower layouts take over.
         <div className="flex min-w-0 flex-1 gap-2 items-center overflow-x-clip">
-          <StashlyUpload folderId={folderId} rootId={rootId} />
+          {folder?.role !== 'read' && <StashlyUpload folderId={folderId} rootId={rootId} />}
           {/* Search, filter and sort in one field (⌘K opens it too). It
               replaced the classic search / Filter / Sort controls as the only
               option (owner's call, 13 Nov). */}

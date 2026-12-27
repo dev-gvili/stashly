@@ -41,7 +41,31 @@ Invitation ─────┘         │
 
 - A **ShareLink** creates a Permission at link-creation time. Users are connected to it when they use the link (or when the owner adds them via `scope: 'users'`).
 - An **Invitation** creates a Permission at send time, but the user is only connected when they **accept**. Until then the Permission exists but grants no access.
+- **A grant on a folder covers everything inside it, at any depth**, and every check decides this in one place (`itemAccessSql`, `app/.server/permission-actions.ts`). Workspace items keep their own rule: a grant on the item itself, plus membership.
 - **Workspace invitations** are the exception — they do not create a Permission at all. On accept they create a `WorkspaceMember` record instead.
+
+### Who may do what in a personal folder
+
+Decided 27 Dec 2026; the reasons are in `docs/shared-folders-plan.md`.
+
+| | Can view (`read`) | Can edit (`write`) | Owner |
+| --- | --- | --- | --- |
+| Open and download everything inside | yes | yes | yes |
+| Upload, rename, make folders, move things inside the folder | | yes | yes |
+| Invite people and make links, to view or to edit | | yes | yes |
+| Move to Trash | | only what they uploaded | yes |
+| Restore, or delete for good | | | yes |
+| Change or remove someone's access; change or revoke a link | | | yes |
+| Leave | yes | yes | |
+
+- **The owner is whoever's drive the item sits in**, not who uploaded it. An upload also writes an `owner` Permission for its uploader; in a personal drive that row gives nothing.
+- **Removing someone takes their access to everything inside too** (`revokeItemPermission`) and cancels the invitation they accepted, so taking back their answer can't let them in again. What they uploaded stays with the owner.
+- Access that comes from a folder above is removed there: the request answers 409 and names that folder.
+- **An invitation is worth what its sender may still give.** If the sender loses the right to share, accepting it answers 410. The owner can cancel any invitation to their items. Links an editor made stay until the owner revokes them.
+- `GET /api/permissions` answers with `permissions` (on the item), `inherited` (from folders above that the caller can open), `inside` (people given only something inside; for the owner), `owner` and the caller's `role`.
+- **Leaving** is `revoke_permission` with one's own user id.
+
+Tests: `shared-folder-access.test.ts`, `shared-folder-sharing.test.ts`, `share-access.test.ts`.
 
 ---
 
@@ -75,7 +99,7 @@ All creation is handled in `app/.server/share-actions.ts` and exposed via `POST 
 | `create_embed_link`  | `createEmbedLink(actorId, itemId, options?)`         | scope always `anonymous`  |
 | `create_upload_link` | `createUploadLink(actorId, itemId, scope, options?)` | folder-only by convention |
 
-Every function checks the actor first (`assertCanManageItemShares`: owner or `write` on the item; `assertCanManageShareLink` for an existing link), then the creators call `createShareLinkForItem`, which runs in a `$transaction` — the `ShareLink` and its `Permission` are always created atomically.
+Every function checks the actor first (`assertCanManageItemShares`: the right to edit the item; `assertCanManageShareLink` for an existing link: the item's owner, or `write` on a workspace item), then the creators call `createShareLinkForItem`, which runs in a `$transaction` — the `ShareLink` and its `Permission` are always created atomically.
 
 Optional properties available on all link types:
 
@@ -277,7 +301,8 @@ Both types are handled in `app/.server/invitation-actions.ts` and exposed via `P
 
 **Item invitation guards:**
 
-- Sender must be the item owner or have `write` permission on the item
+- Sender must be able to edit the item, directly or through a folder above it
+- On a personal item: roles are `read` or `write` only, and someone who isn't the owner can't invite a person who already has access (409), or themselves
 - No existing `pending` recipient for the same `email + itemId` across any invitation
 
 **Workspace invitation guards:**
@@ -295,16 +320,17 @@ Both senders may attach an optional `message` — a personal note stored on the 
 ```
 pending ──accept──→ accepted   (connects user to Permission / creates WorkspaceMember)
         ──reject──→ rejected
-        ──cancel──→ canceled   (sender cancels; soft-deletes the Permission)
+        ──cancel──→ canceled   (sender or owner cancels; soft-deletes the Permission)
         ──expire──→ expired    (checked on accept when invitation.expiresAt < now)
 
 accepted ─┐
 rejected ─┴─undo──→ pending    (recipient reverses their own response)
+accepted ──removed─→ canceled   (the owner removes the person, or they leave)
 ```
 
 `accepted` and `rejected` are **not** terminal: the recipient can call `undo_invitation_response` to return the entry to `pending`. Undoing an acceptance also revokes what it granted — the user is disconnected from the item Permission, or their `WorkspaceMember` row is deleted. Undo is refused once the invitation has expired. `canceled` and `expired` are terminal.
 
-The sender can cancel one pending recipient with `cancel_recipient`, or all pending recipients in a batch with `cancel_invitation` (which throws `GONE` if none are pending).
+The sender, or the item's owner, can cancel one pending recipient with `cancel_recipient`, or all pending recipients in a batch with `cancel_invitation` (which throws `GONE` if none are pending).
 
 ### Invitation Flows
 
@@ -359,7 +385,7 @@ Recipient
 Sender
   │
   ├─ POST /api/invitations { intent: 'cancel_invitation', invitationId }
-  │         → verifies senderId matches
+  │         → verifies the caller is the sender or the item's owner
   │         → one $transaction, for every pending recipient:
   ���                ├─ permission.update({ deletedAt: now() })  ← soft-delete
   │                └─ recipient.update({ status: 'canceled' })

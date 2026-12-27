@@ -1,10 +1,10 @@
-import type { Prisma } from '@/prisma/client'
+import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { track } from '@/services/vinktar'
 import { StashlyErrorCode, toRouteError } from '@/utils/api.errors'
 import { toObjectId, getPrefixForModel } from '@/utils/converters'
 import { createActivity } from './activity-actions'
-import { assertItemsAccess, itemAccessWhere } from './permission-actions'
+import { accessibleItemIds, assertItemsAccess, hideClosedFolders } from './permission-actions'
 import { signThumbnails } from './thumbnail-actions'
 
 function recordPinActivity(
@@ -231,12 +231,18 @@ export async function getPinnedItems({
   cursor?: string
   limit?: number
 }) {
+  // A pin outlives the access it was made with (a revoked share, a left
+  // workspace) and the item's trashing; list only what is still readable.
+  const readable = await accessibleItemIds(
+    userId,
+    Prisma.sql`SELECT "itemId" FROM "PinItem" WHERE "pinnedById" = ${userId}`,
+    'read'
+  )
   const rows = await prisma.pinItem.findMany({
-    // A pin outlives the access it was made with (a revoked share, a left
-    // workspace) and the item's trashing; list only what is still readable.
     where: {
       pinnedById: userId,
-      item: { status: { not: 'trashed' }, ...itemAccessWhere(userId, 'read') },
+      itemId: { in: readable },
+      item: { status: { not: 'trashed' } },
     },
     orderBy: [{ position: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
     take: limit + 1,
@@ -255,6 +261,6 @@ export async function getPinnedItems({
   const hasMore = rows.length > limit
   const sliced = hasMore ? rows.slice(0, limit) : rows
   const nextCursor = hasMore ? sliced[sliced.length - 1].id : null
-  const items = await signThumbnails(sliced.map((r) => r.item))
+  const items = await hideClosedFolders(userId, await signThumbnails(sliced.map((r) => r.item)))
   return { items, nextCursor, hasMore }
 }

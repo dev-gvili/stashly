@@ -1,8 +1,8 @@
-import type { Prisma } from '@/prisma/client'
+import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { StashlyErrorCode, toRouteError } from '@/utils/api.errors'
 import { toObjectId, getPrefixForModel } from '@/utils/converters'
-import { assertItemsAccess, itemAccessWhere } from './permission-actions'
+import { accessibleItemIds, assertCanChangeAccess, hasItemPermission } from './permission-actions'
 import { signThumbnails } from './thumbnail-actions'
 
 const itemListSelect = {
@@ -51,8 +51,9 @@ const lockedByOther = () =>
   toRouteError(StashlyErrorCode.ITEM_LOCKED, 'Item is already locked by another user')
 
 /**
- * Locks an item for a user. Needs write access to it (403 otherwise). Locking
- * an item they already hold changes nothing.
+ * Locks an item for a user: the owner's, like the item's other security settings
+ * (`write` on a workspace item; 403 otherwise). Locking an item they already hold
+ * changes nothing.
  *
  * @throws `ITEM_LOCKED` (409) when someone else holds the lock, and
  *   `ITEM_NOT_FOUND` (404) when the item goes away after the access check.
@@ -66,7 +67,7 @@ export async function lockItemForUser(
   expiresAt?: Date,
   client: Prisma.TransactionClient = prisma
 ) {
-  await assertItemsAccess(lockedById, [itemId], 'write')
+  await assertCanChangeAccess(lockedById, itemId, 'Only the owner can lock this')
   const existing = await client.lockedItem.findUnique({ where: { itemId } })
   if (existing) {
     if (existing.lockedById === lockedById) return existing
@@ -96,7 +97,9 @@ export async function unlockItemForUser(
   client: Prisma.TransactionClient = prisma
 ) {
   const row = await client.lockedItem.findUnique({ where: { itemId } })
-  if (!row || row.lockedById !== lockedById) return
+  if (!row) return
+  // The owner also takes off a lock someone else left on their item.
+  if (row.lockedById !== lockedById && !(await hasItemPermission(lockedById, itemId, 'owner'))) return
   await client.lockedItem.delete({ where: { itemId } })
 }
 
@@ -121,8 +124,13 @@ export async function getLockedItems({
   cursor?: string
   limit?: number
 }) {
+  const readable = await accessibleItemIds(
+    userId,
+    Prisma.sql`SELECT "itemId" FROM "LockedItem" WHERE "lockedById" = ${userId}`,
+    'read'
+  )
   const rows = await prisma.lockedItem.findMany({
-    where: { lockedById: userId, item: itemAccessWhere(userId, 'read') },
+    where: { lockedById: userId, itemId: { in: readable } },
     orderBy: [{ lockedAt: 'desc' }, { id: 'asc' }],
     take: limit + 1,
     cursor: cursor ? { id: cursor } : undefined,

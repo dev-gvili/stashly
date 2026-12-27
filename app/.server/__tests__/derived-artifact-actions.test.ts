@@ -111,7 +111,7 @@ describe('the backfill', () => {
     const id = uid('Item')
     await prisma.item.create({
       data: {
-        id, name: 'old file', type: 'file', category, status: 'normal', ownerId: backfillOwnerId, driveId, size: 1000,
+        id, name: 'old file', type: 'file', category, status: 'normal', ownerId: backfillOwnerId, driveId: backfillDriveId, size: 1000,
         createdAt: new Date(Date.now() - DAY),
         file: { create: { id: uid('File'), mimeType, bucket: 'test', key: id, uploadPath: '' } },
         ...extra,
@@ -129,10 +129,12 @@ describe('the backfill', () => {
     }
   }
   const backfillOwnerId = uid('User')
+  const backfillDriveId = uid('Drive')
   beforeAll(async () => {
     await prisma.user.create({
       data: { id: backfillOwnerId, name: 'Backfill test', email: `backfill-${backfillOwnerId}@test.local`, emailVerified: true },
     })
+    await prisma.drive.create({ data: { id: backfillDriveId, ownerId: backfillOwnerId } })
   })
   afterAll(async () => {
     await wipeTestUsers([backfillOwnerId])

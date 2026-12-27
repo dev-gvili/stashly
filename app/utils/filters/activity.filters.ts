@@ -8,6 +8,7 @@ export const activityFilterSchema = z
     timeId: z.object({ equals: z.string().optional() }).optional(),
     itemId: z.object({ equals: z.string().optional() }).optional(),
     ownerId: z.object({ equals: z.string().optional() }).optional(),
+    driveOwnerId: z.object({ equals: z.string().optional() }).optional(),
   })
   .partial()
 
@@ -37,6 +38,11 @@ export const activityFilters = {
       },
     })
   ),
+  /** Activity on what sits in this person's drive, whoever uploaded it. */
+  driveOwnerId: createActivityFilter(
+    z.object({ equals: z.any().optional() }).optional(),
+    (ownerId) => ({ item: { drive: { ownerId } } })
+  ),
 }
 
 export const buildActivityFilters = buildFiltersFactory({
@@ -54,4 +60,6 @@ export type ActivityFilterParams = z.infer<typeof activityFilterSchema>
 | id | String | equals |
 | timeId | String | equals |
 | itemId | String | equals |
+| ownerId | String | equals |
+| driveOwnerId | String | equals |
  */

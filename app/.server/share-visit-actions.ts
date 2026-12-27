@@ -1,5 +1,5 @@
 import { prisma } from '@/services/db'
-import { itemAccessWhere } from '@/services/permission-actions'
+import { accessibleItemIds, hasItemPermission } from '@/services/permission-actions'
 import { getObjectText, getPresignedUrl } from '@/services/s3'
 import {
   forgetShareAttempts,
@@ -129,18 +129,14 @@ async function isInAudience(
   item: LinkItem
 ): Promise<boolean> {
   if (scope === 'organization') {
-    if (!item.workspaceId) return item.ownerId === userId
+    if (!item.workspaceId) return hasItemPermission(userId, item.id, 'owner')
     return (
       (await prisma.workspaceMember.count({
         where: { workspaceId: item.workspaceId, memberId: userId },
       })) > 0
     )
   }
-  return (
-    (await prisma.item.count({
-      where: { id: item.id, ...itemAccessWhere(userId, 'read') },
-    })) > 0
-  )
+  return (await accessibleItemIds(userId, [item.id], 'read')).length > 0
 }
 
 type Check =

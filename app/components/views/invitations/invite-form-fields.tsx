@@ -61,7 +61,7 @@ export const INVITE_BADGE =
 
 /** A row's remove button: hidden until the row is hovered or it is focused. */
 export const INVITE_ROW_REMOVE =
-  'flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition hover:bg-accent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100'
+  'flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition hover:bg-accent hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100'
 
 // ---------------------------------------------------------------------------
 // InviteDialogHeader — the shared thing's tile, title and description

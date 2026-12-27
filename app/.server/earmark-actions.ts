@@ -10,7 +10,7 @@
  */
 import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
-import { assertItemAccess } from '@/services/permission-actions'
+import { assertItemAccess, inOwnDriveSql } from '@/services/permission-actions'
 import { searchResultSelect } from '@/services/search-actions'
 import { getAiPreferences } from '@/services/settings-actions'
 import { signThumbnails } from '@/services/thumbnail-actions'
@@ -169,7 +169,7 @@ export async function canSearchSounds(ownerId: string): Promise<boolean> {
     SELECT EXISTS (
       SELECT 1 FROM "AudioMoment" m
       JOIN "Item" i ON i."id" = m."itemId"
-      WHERE i."ownerId" = ${ownerId} AND i."status" = 'normal'
+      WHERE ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'
     ) AS "indexed"
   `
   return row?.indexed ?? false
@@ -214,7 +214,7 @@ export async function searchSounds(
       SELECT m."itemId", m."tStart", m."tEnd", m."vector" <=> ${literal}::vector AS "distance"
       FROM "AudioMoment" m
       JOIN "Item" i ON i."id" = m."itemId"
-      WHERE i."ownerId" = ${ownerId} AND i."status" = 'normal'
+      WHERE ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'
       ORDER BY m."vector" <=> ${literal}::vector
       LIMIT ${EARMARK_SEARCH_DEPTH}
     `
@@ -243,7 +243,7 @@ export async function searchSounds(
   // with the same owner and status filter: an item trashed between the two
   // queries drops out rather than showing.
   const found = await prisma.item.findMany({
-    where: { id: { in: best.map((match) => match.itemId) }, ownerId, status: 'normal' },
+    where: { id: { in: best.map((match) => match.itemId) }, drive: { ownerId }, status: 'normal' },
     select: searchResultSelect,
   })
   const byId = new Map((await signThumbnails(found)).map((item) => [item.id, item]))

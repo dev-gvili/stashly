@@ -42,6 +42,8 @@ const uid = (model: Parameters<typeof getPrefixForModel>[0]) =>
 let ownerId: string
 let otherId: string
 let driveId: string
+/** `otherId`'s own drive: an item belongs to whoever's drive it sits in. */
+let otherDriveId: string
 let workspaceId: string
 let workspaceMemberId: string
 
@@ -68,7 +70,7 @@ async function makeCollection(name = faker.word.noun()) {
 async function makeItem(
   itemOwnerId: string,
   size = 1000,
-  itemDriveId = driveId
+  itemDriveId = itemOwnerId === otherId ? otherDriveId : driveId
 ) {
   const item = await prisma.item.create({
     data: {
@@ -114,6 +116,8 @@ beforeAll(async () => {
 
   driveId = uid('Drive')
   await prisma.drive.create({ data: { id: driveId, ownerId } })
+  otherDriveId = uid('Drive')
+  await prisma.drive.create({ data: { id: otherDriveId, ownerId: otherId } })
 
   workspaceId = uid('Workspace')
   await prisma.workspace.create({ data: { id: workspaceId, name: 'Test WS' } })
@@ -195,7 +199,7 @@ describe('listCollectionsForUser', () => {
     const live = await makeCollection()
     const trashed = await makeCollection()
     await prisma.item.update({ where: { id: trashed.id }, data: { status: ItemStatus.trashed } })
-    const others = await createCollection({ name: faker.word.noun(), ownerId: otherId, driveId })
+    const others = await createCollection({ name: faker.word.noun(), ownerId: otherId, driveId: otherDriveId })
 
     const ids = (await listCollectionsForUser(ownerId)).map((c) => c.id)
     expect(ids).toContain(live.id)
