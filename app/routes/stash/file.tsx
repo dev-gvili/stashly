@@ -199,9 +199,9 @@ export default function FilePage({ loaderData, params }: Route.ComponentProps) {
   if (!kind) {
     return (
       <div className="flex min-h-0 flex-1 items-center justify-center p-8 text-muted-foreground">
-        <p className="font-stashly text-sm">
+        <h1 className="font-stashly text-sm">
           {item.name} — viewer not yet implemented for this file type
-        </p>
+        </h1>
       </div>
     )
   }
@@ -218,6 +218,8 @@ export default function FilePage({ loaderData, params }: Route.ComponentProps) {
         'absolute inset-0 grid h-screen min-h-0 w-full grid-cols-[minmax(0,1fr)_auto] gap-2 pb-10'
       )}
     >
+      {/* Here and not in the details panel, which a phone and a closed panel don't show. */}
+      <h1 className="sr-only">{item.name}</h1>
       {kind === 'pdf' || kind === 'markdown' || kind === 'text' ? (
         // A document gets Echo's player floating over its bottom-right corner once
         // there is a narration to play. Floating, not stacked: the stages size

@@ -71,7 +71,7 @@ function FeatureLink({
       className="inline-flex items-center gap-1.5 text-xs font-medium hover:text-primary"
     >
       {done ? (
-        <CheckIcon className="size-4 text-success" aria-hidden="true" />
+        <CheckIcon className="size-4 text-success-foreground" aria-hidden="true" />
       ) : (
         <DropdownIcon
           className="size-4 -rotate-90 text-muted-foreground"
@@ -163,7 +163,7 @@ function FeatureDetail({
           {feature.isNew && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-medium text-info">New</span>
+              <span className="font-medium text-info-foreground">New</span>
             </>
           )}
         </div>
@@ -229,7 +229,7 @@ function FeatureDetail({
         {(feature.dependsOn.length > 0 || feature.unlocks.length > 0) && (
           <div className="flex flex-col gap-3 border-t border-input pt-5">
             {isSelected && missing.length > 0 && (
-              <div className="flex items-start gap-2 rounded-md bg-warning/10 px-3 py-2.5 text-xs text-warning">
+              <div className="flex items-start gap-2 rounded-md bg-warning/10 px-3 py-2.5 text-xs text-warning-foreground">
                 <WarningFillIcon
                   className="mt-0.5 size-4 shrink-0"
                   aria-hidden="true"

@@ -3,6 +3,7 @@ import {
   InvitationStatusPill,
 } from '@/components/core-components/invitation-status'
 import { invitationStatusLabel } from '@/utils/formaters'
+import { refusalText } from '@/utils/refusal'
 import {
   AddIcon,
   CalendarFillIcon,
@@ -127,6 +128,7 @@ function RecipientRow({
 }) {
   const cancelFetcher = useFetcher()
   const cancelable = recipient.status === 'pending'
+  const refused = cancelFetcher.state === 'idle' ? refusalText(cancelFetcher.data) : null
 
   return (
     <div className="flex items-center justify-evenly gap-2 rounded-md bg-sidebar-accent  text-sm p-4 h-full flex-1">
@@ -140,6 +142,11 @@ function RecipientRow({
         <p className="text-xs text-muted-foreground">
           {roleLabel(recipient.role)} access
         </p>
+        {refused && (
+          <p role="alert" className="text-xs text-destructive">
+            {refused}
+          </p>
+        )}
       </span>
       {cancelable && (
         <cancelFetcher.Form
@@ -179,6 +186,7 @@ export function SentInvitationDetail({
   const cancelAllFetcher = useFetcher()
   const [open, setOpen] = React.useState(false)
   const isSubmitting = cancelAllFetcher.state !== 'idle'
+  const refused = isSubmitting ? null : refusalText(cancelAllFetcher.data)
 
   const kind = getContextKind(invitation)
   const ContextIcon = getContextIcon(kind)
@@ -269,6 +277,11 @@ export function SentInvitationDetail({
               <p className="text-xs text-muted-foreground">
                 {counts.pending} awaiting reply
               </p>
+              {refused && (
+                <p role="alert" className="text-xs text-destructive">
+                  {refused}
+                </p>
+              )}
               <cancelAllFetcher.Form method="post" action="/api/invitations">
                 <input type="hidden" name="intent" value="cancel_invitation" />
                 <input

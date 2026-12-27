@@ -21,8 +21,8 @@ const STATUS: Record<
   LicencePolicyEntry['status'],
   { label: string; tone: string }
 > = {
-  approved: { label: 'Approved', tone: 'text-success' },
-  verify: { label: 'Verify card', tone: 'text-warning' },
+  approved: { label: 'Approved', tone: 'text-success-foreground' },
+  verify: { label: 'Verify card', tone: 'text-warning-foreground' },
   blocked: { label: 'Blocked (NC)', tone: 'text-destructive' },
 }
 
@@ -74,7 +74,7 @@ export function CostLicencesPanel() {
                 <TableCell className="text-right tabular-nums">
                   {usd(row.cloudCostUsd)}
                 </TableCell>
-                <TableCell className="px-4 text-right text-xs font-medium text-success">
+                <TableCell className="px-4 text-right text-xs font-medium text-success-foreground">
                   {row.stashlyLocal}
                 </TableCell>
               </TableRow>

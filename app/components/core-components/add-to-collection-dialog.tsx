@@ -14,7 +14,8 @@ import { LoadMoreItems } from '@/components/core-components/buttons'
 import { SearchRefineInput } from '@/components/core-components/search-refine'
 import { DropdownIcon } from '@/components/icons'
 import { INVITE_CAPTION } from '@/components/views/invitations/invite-form-fields'
-import { useCollectionMutations } from '@/hooks/useCollectionMutations'
+import { useCollectionMutations, useCollectionReply } from '@/hooks/useCollectionMutations'
+import { useWentThrough } from '@/hooks/useRefusal'
 import type { StashPickerItem } from '@/types/stash.types'
 import { Button } from '@/ui/button'
 import {
@@ -33,6 +34,7 @@ import {
 import { Label } from '@/ui/label'
 import { ScrollArea } from '@/ui/scroll-area'
 import { Switch } from '@/ui/switch'
+import { refusalText } from '@/utils/refusal'
 import { cn } from '@/utils/styles'
 
 export type AddToCollectionItem = StashPickerItem
@@ -228,6 +230,7 @@ export function AddToCollectionDialog({
   function handleOpenChange(next: boolean) {
     setOpen(next)
     if (next) {
+      reply.reset()
       setSelected(new Set())
       setQuery('')
       setKind('all')
@@ -239,10 +242,17 @@ export function AddToCollectionDialog({
   function handleAdd() {
     if (selected.size === 0) return
     addItems({ id: collectionId, name: collectionName }, Array.from(selected))
+  }
+
+  // It closes on the server's yes; refused, it stays with the files picked.
+  const reply = useCollectionReply('add', collectionId)
+  const pending = reply.state !== 'idle'
+  const refused = pending ? null : refusalText(reply.data)
+  useWentThrough(reply, () => {
     setSelected(new Set())
     setOpen(false)
     onAdded?.()
-  }
+  })
 
   const count = selected.size
 
@@ -377,6 +387,11 @@ export function AddToCollectionDialog({
 
         <div className="mx-6 border-t border-dashed border-input sm:mx-8" />
         <div className="flex flex-wrap items-center gap-3 px-6 py-4 sm:px-8 sm:pb-6">
+          {refused && (
+            <p role="alert" className="w-full text-sm text-destructive">
+              {refused}
+            </p>
+          )}
           <span className={cn(INVITE_CAPTION, 'whitespace-nowrap')}>
             {count === 0
               ? 'Select files to add'
@@ -401,7 +416,7 @@ export function AddToCollectionDialog({
           </Button>
           <Button
             className="font-stashly"
-            disabled={count === 0}
+            disabled={count === 0 || pending}
             onClick={handleAdd}
           >
             {count === 0 ? 'Add files' : `Add ${count} ${count === 1 ? 'file' : 'files'}`}

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { href, useFetcher, useNavigate, useParams } from 'react-router'
 import {
   PageToolbarPathRail,
@@ -7,11 +7,12 @@ import {
 import type { LibraryStats, ToolbarContext } from '@/types/stash.types'
 import { MoveToFolderDialog } from '@/components/core-components/move-to-folder-dialog'
 import { ShareDialog } from '@/components/core-components/share-dialog'
+import { RefusalNote } from '@/components/core-components/refusal-note'
 import { useSelection } from '@/hooks/useSelection'
-import { useCollectionMutations } from '@/hooks/useCollectionMutations'
+import { useCollectionMutations, useCollectionReply } from '@/hooks/useCollectionMutations'
 import { useDownloadItems } from '@/hooks/useDownloadItems'
 import useConfirm from '@/hooks/useConfirm'
-import { useRefusalNotice } from '@/hooks/useRefusalNotice'
+import { useRefusal, useWentThrough } from '@/hooks/useRefusal'
 import { itemAccess } from '@/utils/item-access'
 import type { StashItem } from '@/types/stash.types'
 
@@ -120,7 +121,13 @@ export function StashPageToolbar({
     submit('delete_items', href('/api/items'))
   )
   const { openAsync } = useConfirm()
-  useRefusalNotice(fetcher.data, `${count === 1 ? 'This' : 'These'} can’t be moved to Trash`)
+
+  // The group stays while anything is selected, and a refusal keeps the selection.
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const [addedTo, setAddedTo] = useState<string>()
+  const addReply = useCollectionReply('add', addedTo)
+  useWentThrough(addReply, () => unselectAll('selectedItems'))
+  const refusal = useRefusal(fetcher.data, addReply.data)
 
   const trash = async () => {
     if (confirmTrash) {
@@ -147,10 +154,11 @@ export function StashPageToolbar({
   const has = (action: SelectionAction) => actionSet.includes(action) && allowed[action] !== false
 
   const actions = {
+    actionsRef,
     onMove: has('move') ? () => setMoveOpen(true) : undefined,
     onFavorite: () => submit('favorite_items', href('/api/favorites')),
     onShare: has('share') ? () => setShareOpen(true) : undefined,
-    onDownload: has('download') ? () => download(selectedIds) : undefined,
+    onDownload: has('download') ? async () => refusal.show(await download(selectedIds)) : undefined,
     onTrash: has('trash') ? trash : undefined,
     onRestore: () => submit('restore_items', href('/api/items')),
     onDeleteForever: () =>
@@ -163,8 +171,8 @@ export function StashPageToolbar({
       }),
     onAddToCollection: has('addToCollection')
       ? (collection: { id: string; name: string }) => {
+          setAddedTo(collection.id)
           collections.addItems(collection, selectedIds)
-          unselectAll('selectedItems')
         }
       : undefined,
     onClear: has('clear') ? () => unselectAll('selectedItems') : undefined,
@@ -194,6 +202,7 @@ export function StashPageToolbar({
           {...actions}
         />
       )}
+      <RefusalNote anchor={actionsRef} {...refusal} />
       {/* The picker takes a comma-joined id list; it splits back out and
           submits `move_items` for a multi-selection. */}
       <MoveToFolderDialog

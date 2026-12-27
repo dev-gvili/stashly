@@ -57,5 +57,7 @@ export function useFavorite(itemId: string, initiallyFavorited = false) {
     favorited,
     toggle,
     isPending: fetcher.state !== 'idle',
+    /** The last answer, for `useRefusal`. */
+    reply: fetcher.data,
   }
 }

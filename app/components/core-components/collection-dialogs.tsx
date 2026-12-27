@@ -1,5 +1,7 @@
-import { useId, useState, type ReactNode } from 'react'
-import { useCollectionMutations } from '@/hooks/useCollectionMutations'
+import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useCollectionMutations, useCollectionReply } from '@/hooks/useCollectionMutations'
+import { useWentThrough } from '@/hooks/useRefusal'
+import { refusalText } from '@/utils/refusal'
 import { Button } from '@/ui/button'
 import {
   Dialog,
@@ -17,9 +19,11 @@ const DIALOG_CLASS = 'max-w-md gap-4 rounded-2xl bg-popover p-5.5'
 
 /**
  * Name form shared by the New and Rename dialogs: Enter submits, the primary
- * button stays disabled until there is a name.
+ * button stays disabled until there is a name. It closes on the server's yes;
+ * refused, it stays open with the name and says why.
  */
 function NameForm({
+  collectionId,
   title,
   description,
   initialName,
@@ -28,6 +32,8 @@ function NameForm({
   onSubmit,
   onClose,
 }: {
+  /** Whose answer to wait for; left out for a new collection. */
+  collectionId?: string
   title: string
   description?: string
   initialName: string
@@ -39,6 +45,12 @@ function NameForm({
   const formId = useId()
   const [name, setName] = useState(initialName)
   const trimmed = name.trim()
+  const reply = useCollectionReply('rename', collectionId)
+  const pending = reply.state !== 'idle'
+  const refused = pending ? null : refusalText(reply.data)
+  // An answer from the last time it was open isn't about this name.
+  useEffect(() => reply.reset(), [])
+  useWentThrough(reply, onClose)
 
   return (
     <DialogContent className={DIALOG_CLASS}>
@@ -54,9 +66,9 @@ function NameForm({
         id={formId}
         onSubmit={(e) => {
           e.preventDefault()
-          if (!trimmed) return
+          if (!trimmed || pending) return
+          if (trimmed === initialName) return onClose()
           onSubmit(trimmed)
-          onClose()
         }}
       >
         <Input
@@ -68,6 +80,11 @@ function NameForm({
           onFocus={(e) => e.currentTarget.select()}
           aria-label="Collection name"
         />
+        {refused && (
+          <p role="alert" className="mt-2 font-stashly text-sm text-destructive">
+            {refused}
+          </p>
+        )}
       </form>
       <DialogFooter>
         <DialogClose asChild>
@@ -78,7 +95,7 @@ function NameForm({
         <Button
           form={formId}
           type="submit"
-          disabled={!trimmed}
+          disabled={!trimmed || pending}
           className="font-stashly"
         >
           {submitLabel}
@@ -89,8 +106,7 @@ function NameForm({
 }
 
 /**
- * Creates a collection. The action redirects back to the current page without
- * the new id, so this stays put; opening the new (empty) collection needs the
+ * Creates a collection. The action answers without the new id, so this stays put; opening the new (empty) collection needs the
  * action to return the id.
  *
  * @example
@@ -145,7 +161,8 @@ export function RenameCollectionDialog({
           title="Rename collection"
           initialName={collection.name}
           submitLabel="Save"
-          onSubmit={(name) => name !== collection.name && rename(collection, name)}
+          collectionId={collection.id}
+          onSubmit={(name) => rename(collection, name)}
           onClose={() => setOpen(false)}
         />
       )}

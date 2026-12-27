@@ -46,16 +46,20 @@ export default ({ loaderData }: Route.ComponentProps) => {
 
   if (items.length === 0 && !isLoading) {
     return (
-      <GenericEmptyState
-        icon={<EmptySharesVector />}
-        title="Nothing shared with you yet"
-        description="Items shared with you via links or direct invitations will appear here."
-      />
+      <>
+        <h1 className="sr-only">Shares</h1>
+        <GenericEmptyState
+          icon={<EmptySharesVector />}
+          title="Nothing shared with you yet"
+          description="Items shared with you via links or direct invitations will appear here."
+        />
+      </>
     )
   }
 
   return (
     <Fragment key={id}>
+      <h1 className="sr-only">Shares</h1>
       <SelectionProvider items={items?.map((i) => i.id)}>
         <GridLayout always>
           {items.map((item) => (

@@ -158,7 +158,7 @@ export function SearchRefine({
           aria-label={parts.length ? `Search and refine: ${parts.join(', ')}` : 'Search your stash'}
           // max-w-80, the Images page's header search (owner, 14 Nov: the
           // 600px field was too large).
-          className="h-9 min-w-9 w-full max-w-80 flex items-center gap-2 rounded-md border border-input bg-card pl-2.5 pr-1.5 font-stashly text-sm text-muted-foreground transition-colors duration-200 hover:bg-muted cursor-pointer"
+          className="relative touch-target h-9 min-w-9 w-full max-w-80 flex items-center gap-2 rounded-md border border-input bg-card pl-2.5 pr-1.5 font-stashly text-sm text-muted-foreground transition-colors duration-200 hover:bg-muted cursor-pointer"
         >
           <SearchFillIcon className="size-5 shrink-0" />
           {parts.length ? (

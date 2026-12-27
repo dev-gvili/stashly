@@ -540,9 +540,9 @@ export function ItemPanel({
         </TabsList>
         {/* Header */}
         <SidebarHeader className="flex flex-col items-start p-4">
-          <h1 className="max-w-full wrap-break-word text-sm font-semibold leading-snug text-foreground">
+          <h2 className="max-w-full wrap-break-word text-sm font-semibold leading-snug text-foreground">
             {displayTitle}
-          </h1>
+          </h2>
           {(item.audio?.artist ||
             item.pdf?.author ||
             item.markdown?.author) && (

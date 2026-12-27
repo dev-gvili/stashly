@@ -14,7 +14,7 @@ import { cn } from '@/utils/styles'
  * than its container, so a crowded toolbar wraps it onto its own line.
  */
 const segmentedControlItemVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-sm font-stashly font-medium whitespace-nowrap text-muted-foreground outline-none transition hover:cursor-pointer hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm',
+  'relative touch-target inline-flex shrink-0 items-center justify-center gap-1.5 rounded-sm font-stashly font-medium whitespace-nowrap text-muted-foreground outline-none transition hover:cursor-pointer hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm',
   {
     variants: {
       size: {

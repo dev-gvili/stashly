@@ -297,7 +297,7 @@ export function AiRoadmapView() {
           >
             <span
               className={
-                peakMB <= plan.vramBudgetMB ? 'text-success' : 'text-warning'
+                peakMB <= plan.vramBudgetMB ? 'text-success-foreground' : 'text-warning-foreground'
               }
             >
               {tier === 'T0'
@@ -447,7 +447,7 @@ export function AiRoadmapView() {
                             <div className="flex items-center gap-2">
                               <span className="font-medium">{f.name}</span>
                               {f.isNew && (
-                                <span className="text-xs font-medium text-info">
+                                <span className="text-xs font-medium text-info-foreground">
                                   New
                                 </span>
                               )}
@@ -620,7 +620,7 @@ function FeatureTile({
             {feature.isNew && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-medium text-info">New</span>
+                <span className="font-medium text-info-foreground">New</span>
               </>
             )}
           </div>
@@ -845,7 +845,7 @@ function SideColumn({
         </dl>
         {missing.length > 0 && (
           <div className="flex flex-col gap-1.5 border-t border-input pt-2">
-            <p className="text-xs text-warning">
+            <p className="text-xs text-warning-foreground">
               Missing {missing.length} upstream{' '}
               {missing.length === 1 ? 'feature' : 'features'} (#
               {missing.join(', #')}).
