@@ -34,11 +34,13 @@ const FOLDERS = [
   { id: 'item_e2e_vis_dir1000000000000', name: 'Invoices' },
 ]
 
+const MB = 1024 ** 2
+/** Sizes that print as 2.4 MB, 1.1 MB, 800 KB and 5.3 MB, as the baselines show them. */
 const FILES = [
-  { id: VISUAL.imageId, name: 'Report cover.png', category: 'image', ext: 'png', mime: 'image/png', size: 2_400_000, width: 1600, height: 900 },
-  { id: 'item_e2e_vis_im20000000000000', name: 'Report portrait.png', category: 'image', ext: 'png', mime: 'image/png', size: 1_100_000, width: 900, height: 1200 },
-  { id: 'item_e2e_vis_im30000000000000', name: 'Report square.png', category: 'image', ext: 'png', mime: 'image/png', size: 800_000, width: 1200, height: 1200 },
-  { id: 'item_e2e_vis_doc0000000000000', name: 'Report 2025.pdf', category: 'document', ext: 'pdf', mime: 'application/pdf', size: 5_300_000 },
+  { id: VISUAL.imageId, name: 'Report cover.png', category: 'image', ext: 'png', mime: 'image/png', size: Math.round(2.4 * MB), width: 1600, height: 900 },
+  { id: 'item_e2e_vis_im20000000000000', name: 'Report portrait.png', category: 'image', ext: 'png', mime: 'image/png', size: Math.round(1.1 * MB), width: 900, height: 1200 },
+  { id: 'item_e2e_vis_im30000000000000', name: 'Report square.png', category: 'image', ext: 'png', mime: 'image/png', size: 800 * 1024, width: 1200, height: 1200 },
+  { id: 'item_e2e_vis_doc0000000000000', name: 'Report 2025.pdf', category: 'document', ext: 'pdf', mime: 'application/pdf', size: Math.round(5.3 * MB) },
 ] as const
 
 /**
@@ -107,7 +109,7 @@ export async function seedVisualData(prisma: PrismaClient, freePlanId: string) {
     await prisma.item.upsert({
       where: { id },
       create: { id, name, type: 'file', category, size, ...dated(10 + i) },
-      update: dated(10 + i),
+      update: { size, ...dated(10 + i) },
     })
     // No object behind it: the spec answers storage requests itself.
     await prisma.file.upsert({

@@ -37,15 +37,15 @@ describe('parseDownloadProgress', () => {
 })
 
 describe('downloadHint', () => {
-  it('shows a whole percent and the size in decimal megabytes', () => {
+  it('shows a whole percent and the size as Settings shows it', () => {
     expect(downloadHint({ loaded: 158_000_000, total: 352_473_291 })).toBe(
-      'Downloading · 44% of 352 MB'
+      'Downloading · 44% of 336 MB'
     )
   })
 
   it('rounds the percent down, so it never says 100% before it is done', () => {
     expect(downloadHint({ loaded: 352_473_290, total: 352_473_291 })).toBe(
-      'Downloading · 99% of 352 MB'
+      'Downloading · 99% of 336 MB'
     )
   })
 

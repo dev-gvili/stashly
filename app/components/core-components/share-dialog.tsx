@@ -141,6 +141,11 @@ const SCOPE_OPTIONS: {
   },
 ]
 
+// NOT CONNECTED YET, don't delete. "Can upload" is hidden until the page behind
+// an upload link exists (`share-visit-actions.ts` answers "unsupported"); then
+// set this to true. A link made earlier keeps its label. docs/ui-debt.md, item 35.
+const UPLOAD_LINKS_CONNECTED: boolean = false
+
 const GENERAL_ROLE_OPTIONS: {
   value: ShareLinkType
   label: string
@@ -1025,7 +1030,9 @@ export function ShareDialog({
                       className="border-input bg-card shadow-stashly"
                     >
                       {GENERAL_ROLE_OPTIONS.filter(
-                        (r) => r.value !== 'upload' || itemType === 'folder'
+                        (r) =>
+                          r.value !== 'upload' ||
+                          (UPLOAD_LINKS_CONNECTED && itemType === 'folder')
                       ).map((opt) => (
                         <DropdownMenuItem
                           key={opt.value}

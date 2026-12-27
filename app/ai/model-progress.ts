@@ -8,6 +8,8 @@
  * Pure apart from the store, so the parsing and the wording are unit-tested.
  */
 
+import { formatSize } from '@/utils/formaters'
+
 export interface DownloadProgress {
   loaded: number
   total: number
@@ -35,7 +37,7 @@ export function parseDownloadProgress(raw: unknown): DownloadProgress | null {
 export function downloadHint({ loaded, total }: DownloadProgress): string {
   if (loaded >= total) return 'Loading model…'
   const percent = Math.floor((loaded / total) * 100)
-  return `Downloading · ${percent}% of ${Math.round(total / 1e6)} MB`
+  return `Downloading · ${percent}% of ${formatSize('byte', 'unit', total)}`
 }
 
 /** One progress value per feature id. */

@@ -212,6 +212,9 @@ test('a guest who can only view changes nothing, and leaves with a copy', async 
   const rows = await openMenu(guest.page, photo)
   expect(rows).toEqual(expect.arrayContaining(['Preview', 'Download', 'Favorite']))
   for (const row of ['Share', 'Lock', 'Move', 'Rename', 'Trash']) expect(rows).not.toContain(row)
+  // Every heading in the menu has a row under it.
+  await expect(guest.page.getByRole('menu').getByText('Information')).toBeVisible()
+  await expect(guest.page.getByRole('menu').getByText('Organize')).toHaveCount(0)
   await guest.page.keyboard.press('Escape')
 
   // The file opens, with the same menu.

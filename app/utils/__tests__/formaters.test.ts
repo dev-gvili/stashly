@@ -72,21 +72,30 @@ describe('formatTime', () => {
 })
 
 describe('formatSize', () => {
-  it('formats bytes with default parameters', () => {
-    const result = formatSize('byte', 'unit', 1024)
-    expect(result).toContain('1')
-    expect(result).toContain('K')
+  const size = (bytes: number | bigint) => formatSize('byte', 'unit', bytes)
+
+  it('writes a plan and its usage with the same units', () => {
+    // 15 × 1024³ bytes printed as "16 GB" beside a plan named 15 GB.
+    expect(size(15 * 1024 ** 3)).toBe('15 GB')
+    expect(size(15n * 1024n ** 3n)).toBe('15 GB')
+    expect(size(2 * 1024 ** 4)).toBe('2 TB')
   })
 
-  it('formats 0 bytes', () => {
-    const result = formatSize('byte', 'unit', 0)
-    expect(result).toContain('0')
+  it('shows one decimal below 10 and none above it', () => {
+    expect(size(0)).toBe('0 B')
+    expect(size(1023)).toBe('1,023 B')
+    expect(size(1536)).toBe('1.5 KB')
+    expect(size(2_516_582)).toBe('2.4 MB')
+    expect(size(27.4 * 1024 ** 2)).toBe('27 MB')
   })
 
-  it('replaces BB suffix with GB for gigabytes', () => {
-    // 1 billion bytes in compact notation may produce "BB" which should be fixed to "GB"
-    const result = formatSize('byte', 'unit', 1_000_000_000)
-    expect(result).not.toContain('BB')
+  it('goes up a unit instead of printing 1,024 of one', () => {
+    expect(size(1024 ** 2 - 1)).toBe('1 MB')
+    expect(size(1024 ** 3 - 1)).toBe('1 GB')
+  })
+
+  it('keeps the sign of a negative amount', () => {
+    expect(size(-1536)).toBe('-1.5 KB')
   })
 })
 

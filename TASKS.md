@@ -6,9 +6,6 @@
 
 ## Active
 
-- [ ] **Copy and Details in a card's menu do nothing** · [UI Debt 34](docs/ui-debt.md#34-copy-and-details-in-a-cards-menu-do-nothing)
-- [ ] **The share dialog makes links nobody can open** · [UI Debt 35](docs/ui-debt.md#35-the-share-dialog-makes-links-nobody-can-open)
-- [ ] **Storage is written as 15 GB and 16 GB on one page** · [UI Debt 13](docs/ui-debt.md#13-storage-is-15-gb-and-16-gb-on-one-page)
 - [ ] **Buttons are small to tap on a phone** · [UI Debt 14](docs/ui-debt.md#14-touch-targets-are-small)
 - [ ] **The initials in the sidebar use the wrong font** · [UI Debt 18](docs/ui-debt.md#18-small-slips)
 - [ ] **Workspace pages are placeholders** — hide the links until they are built · [UI Debt 17](docs/ui-debt.md#17-workspace-pages-are-placeholders)
@@ -49,6 +46,8 @@
 
 ## Someday
 
+- [ ] **Copy and Details in a card's menu** — hidden until connected · [UI Debt 34](docs/ui-debt.md#34-copy-and-details-in-a-cards-menu-do-nothing)
+- [ ] **Upload links and links to a collection** — hidden until connected · [UI Debt 35](docs/ui-debt.md#35-the-share-dialog-makes-links-nobody-can-open)
 - [ ] **The Stripe webhook saves nothing** — before paid plans go live · [Tech Debt 19](docs/tech-debt.md#19-the-stripe-webhook-acknowledges-events-and-saves-nothing)
 - [ ] **"Add to collection" shows the error screen after a lost request** — parked by the owner · [UI Debt 43](docs/ui-debt.md#43-add-to-collection-shows-the-error-screen-after-a-lost-request)
 - [ ] **Workspace pages, workspace uploads and doubled API addresses** — after the personal stash · [Tech Debt 17](docs/tech-debt.md#17-unfinished-migrations-left-in-place)

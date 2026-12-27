@@ -132,7 +132,13 @@ function Download(props: ItemProps) {
   )
 }
 
+// NOT CONNECTED YET, don't delete. Hidden until the server can copy an item
+// (`/api/items` has no copy action); then give the row an onClick and set this
+// to true. docs/ui-debt.md, item 34.
+const COPY_CONNECTED: boolean = false
+
 function Copy(props: ItemProps) {
+  if (!COPY_CONNECTED) return null
   return (
     <Item {...props}>
       <CopyFillIcon className="text-current" />
@@ -204,7 +210,13 @@ function Rename(props: ItemProps) {
   )
 }
 
+// NOT CONNECTED YET, don't delete. Hidden until a card can open the details
+// panel (`ItemPanel` is on the file page only); then give the row an onClick and
+// set this to true. docs/ui-debt.md, item 34.
+const DETAILS_CONNECTED: boolean = false
+
 function Details(props: ItemProps) {
+  if (!DETAILS_CONNECTED) return null
   return (
     <Item {...props}>
       <DetailsFillIcon className="text-current" />
@@ -292,12 +304,18 @@ function Lock(props: ItemProps) {
 
 // -- Share -------------------------------------------------------------------
 
+// NOT CONNECTED YET, don't delete. A collection has no Share until the page
+// behind a share link can show one (`share-visit-actions.ts` answers
+// "unsupported"); then set this to true. docs/ui-debt.md, item 35.
+const COLLECTION_LINKS_CONNECTED: boolean = false
+
 function Share(props: ItemProps) {
   const [open, setOpen] = React.useState(false)
   const { id, name, type, parentId } = useItemCard()
   const { canEdit } = useItemAccess()
   const itemType = type === 'folder' ? 'folder' : 'file'
   if (!canEdit) return null
+  if (type === 'collection' && !COLLECTION_LINKS_CONNECTED) return null
 
   return (
     <>
@@ -672,11 +690,14 @@ function DefaultMenu() {
           {isOwner && <Lock />}
         </Group>
       )}
-      <Group label="Organize">
-        <Copy />
-        {canMove && <Move />}
-        {canEdit && <Rename />}
-      </Group>
+      {/* No heading over nothing: a viewer has only Copy here. */}
+      {(COPY_CONNECTED || canMove || canEdit) && (
+        <Group label="Organize">
+          <Copy />
+          {canMove && <Move />}
+          {canEdit && <Rename />}
+        </Group>
+      )}
       <Group label="Information">
         <Activity />
         <Details />

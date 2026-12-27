@@ -384,6 +384,92 @@ test.describe("a card menu's Preview and Download", () => {
   })
 })
 
+test.describe('what is not connected yet is not offered', () => {
+  /** Opens a card's menu; a click before hydration does nothing, so it retries. */
+  const openMenu = (page: Page, name: string) =>
+    expect(async () => {
+      const card = page.locator('[data-slot="item-card"]').filter({ hasText: name })
+      await card.hover()
+      await card.getByRole('button', { name: `Actions for ${name}` }).click()
+      await expect(page.getByRole('menuitem', { name: 'Activity' })).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 20_000 })
+  const row = (page: Page, name: string) => page.getByRole('menuitem', { name, exact: true })
+
+  test("a card's menu has no Copy and no Details, in a folder and in a collection", async ({ page }) => {
+    const { id, name, folderId } = await uploadPdf(page, 'no-dead-rows')
+    const member = { collectionId: E2E_GALLERY_COLLECTION.id, itemId: id }
+    const added = await page.request.post('/api/collections', {
+      form: { intent: 'add_items_to_collection', collectionId: member.collectionId, itemIds: member.itemId },
+    })
+    expect(added.ok(), await added.text()).toBe(true)
+    try {
+      for (const url of [`folders/${folderId}`, `collections/${member.collectionId}`]) {
+        await page.goto(`/${TEST_USER_ID}/stash/${url}?layout=grid&take=100`)
+        await openMenu(page, name)
+        await expect(row(page, 'Share')).toBeVisible()
+        await expect(row(page, 'Copy')).toHaveCount(0)
+        await expect(row(page, 'Details')).toHaveCount(0)
+      }
+    } finally {
+      // Other specs count this collection's files.
+      await (await db()).collectionMember.deleteMany({ where: member })
+    }
+  })
+
+  test("a folder's Share has no Can upload, and an upload link made before stays as it is", async ({
+    page,
+  }) => {
+    const name = `e2e-ui-share-${Date.now()}`
+    const parent = await createEmptyFolder(page, `${name}-parent`)
+    const id = await createEmptyFolder(page, name, parent)
+    const openRoles = async (current: string) => {
+      await page.goto(`/${TEST_USER_ID}/stash/folders/${parent}?layout=grid`)
+      await openMenu(page, name)
+      await row(page, 'Share').click()
+      await page.getByRole('dialog').getByRole('button', { name: current }).click()
+      await expect(page.getByRole('menuitem', { name: /^Can view/ })).toBeVisible()
+      await expect(page.getByRole('menuitem', { name: /^Can upload/ })).toHaveCount(0)
+    }
+    await openRoles('Can view')
+
+    const made = await page.request.post('/api/shares', {
+      form: { intent: 'create_upload_link', itemId: id, scope: 'anonymous' },
+    })
+    expect(made.ok(), await made.text()).toBe(true)
+    await openRoles('Can upload')
+    const links = await (await db()).shareLink.findMany({
+      where: { permission: { some: { itemId: id } } },
+      select: { type: true },
+    })
+    expect(links).toEqual([{ type: 'upload' }])
+  })
+
+  test('a collection has no Share', async ({ page }) => {
+    const { id, name } = E2E_GALLERY_COLLECTION
+    const pin = (intent: string) =>
+      page.request.post('/api/pins', { form: { intent, itemId: id } })
+    // No button pins a collection today; Pinned shows one as a card with a menu.
+    expect((await pin('pin')).ok()).toBe(true)
+    try {
+      await page.goto(`/${TEST_USER_ID}/stash/pinned?layout=grid`)
+      await openMenu(page, name)
+      await expect(row(page, 'Share')).toHaveCount(0)
+    } finally {
+      await pin('unpin')
+    }
+  })
+})
+
+test('a plan and what is left of it are written in the same units', async ({ page }) => {
+  // 10 × 1024³ bytes: the usage lines said "11 GB", as a 15 GB plan said "16 GB".
+  await page.goto(`/${TEST_USER_ID}/settings/billing`)
+  await expect(page.getByText(/ \/ 10 GB$/).first()).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('11 GB')
+  await page.goto(`/${TEST_USER_ID}/stash/storage`)
+  await expect(page.getByRole('main').first()).toContainText('of 10 GB')
+  await expect(page.locator('body')).not.toContainText('11 GB')
+})
+
 test.describe('fits a 390px phone', () => {
   /** How far each match sticks out of the screen, in px. */
   const overflow = (phone: Page, selector: string) =>
