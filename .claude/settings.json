@@ -58,6 +58,12 @@
           },
           {
             "type": "command",
+            "command": "node .claude/hooks/protect-paths.mjs",
+            "shell": "bash",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "node .claude/hooks/bugfix-commit-gate.mjs",
             "shell": "bash",
             "timeout": 20

@@ -37,6 +37,7 @@ Applies to UI redesigns, new UI, and big UI updates (small tweaks follow [Fronte
 - Never open unrelated schema files (`prisma/models/*.prisma`) or adjacent feature code unless the user asks or the fix demonstrably requires it. A claim of "one-line fix" followed by a file tour is the pattern to avoid.
 - Do exactly what was asked, nothing more. If a fix touches only one component (e.g. image-stage), do NOT add panel/facet plumbing, refactor unrelated wrappers, or migrate other call sites.
 - Never add or install a new dependency (npm/pnpm packages like prom-client, vite-tsconfig-paths, radix-*) without asking first. Prefer built-in capabilities of Vite/Vitest/existing libs.
+- **Never change the env without the owner's approval** (owner's rule, 27 Dec 2026). This covers adding, changing or removing anything in `.env` or `.env.example`, a variable or secret set on GitHub, Fly or a cloud environment, and code that starts needing a new variable or stops using one. Name the variable, say why and what happens without it, then wait for a yes to exactly that.
 - Before removing a dependency, grep **all of `app/`** for `from '<pkg>` — including source-owned `app/components/ui/`. An "unused" audit that skipped it listed lucide-react/@remixicon/react as removable.
 - Never run destructive git commands (`git checkout -- <file>`, `git reset --hard`, `git clean`) on files with uncommitted changes. Ask first.
 - Never run DB mutations or migrations unless explicitly requested.
