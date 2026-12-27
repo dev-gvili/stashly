@@ -6,6 +6,7 @@ import { parseFormData } from '@/utils/parsers'
 import {
   subscriptionApiRouteInput,
   subscriptionLoaderOutput,
+  updatePlanOutput,
 } from '@/schemas/api.schemas'
 import {
   getActiveSubscription,
@@ -40,7 +41,7 @@ export async function action({ request, context }: Route.ActionArgs) {
         storagePlanType: formData.storagePlanType,
         driveId,
       })
-      return data({ plan })
+      return data(updatePlanOutput.parse({ plan }))
     }
 
     if (formData.intent === 'cancel_subscription') {
