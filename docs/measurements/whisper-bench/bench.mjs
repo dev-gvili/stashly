@@ -3,6 +3,7 @@
 // Everything it downloads goes to one temp folder, which it deletes at the end.
 // Where one command can't run for long, use one part per command. A part keeps the
 // downloads for the next one: detector, small, turbo (run each model twice), then clean.
+// The part `long` compares three ways to cut 5 minutes of speech, with large-v3-turbo only.
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -28,10 +29,10 @@ const ALL_MODELS = SMOKE
       { name: 'small q4', repo: 'onnx-community/whisper-small', rev: '36050c46d777d46dc4b5f43f6d90574fc38f8732', enc: 'q4', dec: 'q4', device: 'webgpu' },
       { name: 'large-v3-turbo q4f16', repo: 'onnx-community/whisper-large-v3-turbo', rev: '360ebcde2559d60bb474678be3c1de9ef347d01a', enc: 'q4f16', dec: 'q4f16', device: 'webgpu' },
     ]
-const PARTS = ['detector', 'small', 'turbo', 'clean']
-const MODELS = PART ? ALL_MODELS.filter((m) => m.name.includes(PART)) : ALL_MODELS
+const PARTS = ['detector', 'small', 'turbo', 'long', 'clean']
+const MODELS = PART === 'long' ? ALL_MODELS.slice(-1) : PART ? ALL_MODELS.filter((m) => m.name.includes(PART)) : ALL_MODELS
 const SUFFIX = { q4: '_q4', q4f16: '_q4f16', q8: '_quantized' }
-const RUN_LIMIT_MS = (PART ? 7 : 12) * 60_000
+const RUN_LIMIT_MS = (PART === 'long' ? 25 : PART ? 7 : 12) * 60_000
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a)
 const freeGB = () => +(os.freemem() / 2 ** 30).toFixed(2)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -140,7 +141,11 @@ try {
     result.ecapa = await inBrowser('ecapa', (p) => p.evaluate('ecapa()'))
     log('ecapa', JSON.stringify(result.ecapa))
   }
-  for (const m of MODELS) for (const run of SMOKE || PART ? [1] : [1, 2]) {
+  if (PART === 'long') for (const m of MODELS) {
+    const r = await inBrowser('long', async (p) => { p.on('console', (c) => log(c.text())); return p.evaluate(([x, s]) => window.long(x, s), [m, SMOKE ? 75 : 0]) })
+    for (const k of ['he', 'en']) for (const way of Object.values(r[k]?.ways ?? {})) way.wordErrorPercent = wordErrors(refs[k + '-long'].text, way.text)
+    result.long = { name: m.name, downloadMB: m.downloadMB, ...r }
+  } else for (const m of MODELS) for (const run of SMOKE || PART ? [1] : [1, 2]) {
     log(m.name, 'run', run)
     const r = await inBrowser(m.name, (p) => p.evaluate((x) => window.whisper(x), m))
     for (const k of ['he', 'en']) if (r[k]) r[k].wordErrorPercent = wordErrors(refs[k].text, r[k].text)

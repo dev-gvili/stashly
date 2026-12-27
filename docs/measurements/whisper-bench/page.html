@@ -15,5 +15,22 @@ window.whisper=async({repo,rev,enc,dec,device})=>{
     a=now();const w=await p(x.slice(0,480000),{language:k,task:'transcribe'});o.firstWindowS=sec(now()-a);o.firstText=w.text
     a=now();const z=await p(x,{language:k,task:'transcribe',chunk_length_s:30,stride_length_s:5});o.audioS=sec(x.length/16);o.fullS=sec(now()-a);o.text=z.text}
   return out}
+// Three ways to cut long audio into pieces of about 60 s. Inside a piece all three use 30 s windows with stride 5.
+const M=16000*60
+const cuts={
+  asBefore:x=>{const r=[];for(let i=0;i<x.length;i+=M)r.push([i,i+M]);return r},
+  share5s:x=>{const r=[];for(let i=0;i<x.length;i+=M-80000){r.push([i,i+M]);if(i+M>=x.length)break}return r},
+  quietCut:x=>{const r=[],N=3200;let i=0;while(x.length-i>M){let at=0,low=Infinity;for(let j=i+M-160000;j+N<=i+M;j+=800){let e=0;for(let q=0;q<N;q++)e+=x[j+q]**2;if(e<low){low=e;at=j+N/2}}r.push([i,at]);i=at}r.push([i,x.length]);return r}}
+const norm=w=>w.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+// drops what two overlapping pieces both heard: joins them at their longest shared run of words near the seam
+function join(a,b){const K=20,s=Math.max(0,a.length-K),A=a.slice(s).map(norm),B=b.slice(0,K).map(norm);let best=[0,0,0];for(let i=0;i<A.length;i++)for(let j=0;j<B.length;j++){let n=0;while(i+n<A.length&&j+n<B.length&&A[i+n]&&A[i+n]===B[j+n])n++;if(n>best[0])best=[n,i,j]}return best[0]?[...a.slice(0,s+best[1]),...b.slice(best[2])]:[...a,...b]}
+window.long=async({repo,rev,enc,dec,device},limitS)=>{
+  const t=await import(T);t.env.allowLocalModels=false;t.env.useBrowserCache=false;t.env.remoteHost=location.origin+'/hf/';t.env.backends.onnx.wasm.wasmPaths='/lib/'
+  const p=await t.pipeline('automatic-speech-recognition',repo,{revision:rev,device,dtype:{encoder_model:enc,decoder_model_merged:dec}}),out={}
+  for(const k of['he','en']){let x=await clip(k+'-long');if(limitS)x=x.slice(0,limitS*16000);out[k]={audioS:sec(x.length/16),ways:{}}
+    await p(x.slice(0,480000),{language:k,task:'transcribe'}) // so the first way doesn't pay for warming up
+    for(const[name,cut]of Object.entries(cuts)){const a=now(),pieces=cut(x);let words=[],firstS;for(const[f,e]of pieces){const w=(await p(x.slice(f,e),{language:k,task:'transcribe',chunk_length_s:30,stride_length_s:5,return_timestamps:true})).text.split(/\s+/).filter(Boolean);words=name==='share5s'&&words.length?join(words,w):[...words,...w];firstS??=sec(now()-a)}
+      out[k].ways[name]={pieces:pieces.map(([f,e])=>[sec(f/16),sec(Math.min(e,x.length)/16)]),firstPieceS:firstS,fullS:sec(now()-a),text:words.join(' ')};console.log(k,name,out[k].ways[name].fullS,'s')}}
+  return out}
 window.ready=true
 </script>
