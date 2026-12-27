@@ -168,7 +168,7 @@ export default function Index({ loaderData }: Route.ComponentProps) {
           the shared selection actor and only enters bulk mode when this route's
           ids are registered. */}
       <SelectionProvider items={items.map((i) => i.id)}>
-        <StashPageToolbar stats={stats} items={items} parentName={location.state?.name ?? location.pathname.split('/').pop()} />
+        <StashPageToolbar title="All files" stats={stats} items={items} parentName={location.state?.name ?? location.pathname.split('/').pop()} />
         <ListLayout items={items} />
         <GridLayout>
           {items?.map((item) =>

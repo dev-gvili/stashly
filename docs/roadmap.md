@@ -47,8 +47,8 @@ at the repo root; open engineering problems with their evidence are in
 - **Audio pipeline.** Language detection, transcription, correction, summary,
   keywords and tags run in a worker, but only the `/:me/stash/demo` page uses
   it. `/:me/stash/ai/studio` is a static mock-up. `/api/ai/*` answers 501.
-- **Notification settings.** The page saves its switches, but nothing reads them
-  when a notification is made.
+- **Notification settings.** Nothing reads a preference when a notification is
+  made, so the page shows its four switches off, marked "Not built yet".
 
 ## Known gaps
 

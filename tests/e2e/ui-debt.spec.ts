@@ -17,8 +17,10 @@ import { createEmptyFolder } from './helpers/thumbnail-machine'
 
 /**
  * Screens that looked finished and weren't: list view, a card's controls and
- * the left margin on a phone, two dead rows in the file page's menu, and a
- * PDF's thumbnail cropped to its middle (docs/ui-debt.md).
+ * the left margin on a phone, two dead rows in the file page's menu, a PDF's
+ * thumbnail cropped to its middle, a card menu that stayed open, lists without
+ * bullets, pages without a title and notification switches that ran nothing
+ * (docs/ui-debt.md).
  */
 
 /** The signed-in user on a touch screen, which the shared fixture isn't. */
@@ -264,4 +266,90 @@ test("a PDF's thumbnail shows the top of its page, a photo's its middle", async 
     .toBe(1)
   await page.reload()
   expect(await position(photo)).toBe('50% 50%')
+})
+
+test.describe("a card's menu", () => {
+  for (const [on, off, route] of [
+    ['Lock', 'Unlock', '/api/locks'],
+    ['Favorite', 'Unfavorite', '/api/favorites'],
+    ['Pin', 'Unpin', '/api/pins'],
+  ] as const) {
+    test(`closes after ${on} and offers ${off} next`, async ({ page }) => {
+      const name = `e2e-ui-menu-${on}-${Date.now()}`
+      await createEmptyFolder(page, name)
+      await page.goto(`/${TEST_USER_ID}/stash/folders/${E2E_ROOT_FOLDER_ID}?take=100&layout=grid`)
+      const card = page.locator('[data-slot="item-card"]').filter({ hasText: name })
+      const openMenu = () =>
+        expect(async () => {
+          await card.hover()
+          await card.getByRole('button', { name: `Actions for ${name}` }).click()
+          await expect(page.getByRole('menu')).toBeVisible({ timeout: 1000 })
+        }).toPass()
+      await openMenu()
+      const saved = page.waitForResponse(
+        (res) => res.url().includes(route) && res.request().method() === 'POST'
+      )
+      await page.getByRole('menuitem', { name: on, exact: true }).click()
+      expect((await saved).ok()).toBe(true)
+      await expect(page.getByRole('menu')).toHaveCount(0)
+      await expect(page).toHaveURL(new RegExp(`folders/${E2E_ROOT_FOLDER_ID}`))
+      await openMenu()
+      // Undone too: the teardown can't delete a user who still holds a lock.
+      const undone = page.waitForResponse(
+        (res) => res.url().includes(route) && res.request().method() === 'POST'
+      )
+      await page.getByRole('menuitem', { name: off, exact: true }).click()
+      expect((await undone).ok()).toBe(true)
+    })
+  }
+})
+
+test('a Markdown file shows its bullets and numbers', async ({ page }) => {
+  const run = `md-${Date.now()}`
+  const folderId = await createEmptyFolder(page, `e2e-ui-${run}`)
+  await page.goto(`/${TEST_USER_ID}/stash/folders/${folderId}?layout=grid`)
+  await new UploadPage(page).dropFilesFromDisk([
+    { path: path.join(process.cwd(), '.claude/skills/task-management/SKILL.md'), name: `${run}.md`, type: 'text/markdown' },
+  ])
+  const prisma = await db()
+  const find = () => prisma.item.findFirst({ where: { parentId: folderId }, select: { id: true } })
+  await expect.poll(find, { timeout: 60_000 }).toBeTruthy()
+  const fileId = (await find())!.id
+  await page.goto(`/${TEST_USER_ID}/stash/folders/${folderId}/files/${fileId}`)
+  const marker = (list: string) =>
+    page
+      .locator(`article.markdown-stage ${list}:not(.contains-task-list) > li`)
+      .first()
+      .evaluate((li) => getComputedStyle(li).listStyleType)
+  await expect(page.locator('article.markdown-stage ul > li').first()).toBeVisible({ timeout: 20000 })
+  expect(await marker('ul')).toBe('disc')
+  expect(await marker('ol')).toBe('decimal')
+})
+
+test('All, Favorites and Pinned say which page they are', async ({ page }) => {
+  await page.request.post('/api/favorites', { form: { intent: 'favorite', itemId: E2E_ITEM_C_ID } })
+  await page.request.post('/api/pins', { form: { intent: 'pin', itemId: E2E_PIN_ITEM_C_ID } })
+  for (const [url, title] of [
+    ['all', 'All files'],
+    ['favorites', 'Favorites'],
+    ['pinned', 'Pinned'],
+  ]) {
+    await page.goto(`/${TEST_USER_ID}/stash/${url}?layout=grid`)
+    await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
+  }
+
+  // The title replaces the path, not the arrow beside it.
+  await page.goto(`/${TEST_USER_ID}/stash/all?layout=grid`)
+  await expect(page.getByRole('heading', { level: 1, name: 'All files' })).toBeVisible()
+  await expect(page.locator('main nav').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
+})
+
+test('the notification switches say they are not built yet', async ({ page }) => {
+  await page.goto(`/${TEST_USER_ID}/settings/notifications`)
+  const switches = page.getByRole('main').getByRole('switch')
+  await expect(switches).toHaveCount(4)
+  for (const control of await switches.all()) {
+    await expect(control).toBeDisabled()
+    await expect(control).toHaveAccessibleDescription(/^Not built yet/)
+  }
 })

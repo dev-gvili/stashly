@@ -47,6 +47,8 @@ export interface StashPageToolbarProps {
   parentId?: string | null
   parentName?: string | null
   driveId?: string
+  /** The page's name, for a page with no path of its own (All files). */
+  title?: string
   /**
    * `rail` (default): the full path rail row. `actions`: only the rail's
    * selection group, rendered while something is selected and nothing
@@ -86,6 +88,7 @@ export function StashPageToolbar({
   parentId = null,
   parentName = null,
   driveId = '',
+  title,
   variant = 'rail',
   actionSet = DEFAULT_ACTIONS,
   confirmTrash = false,
@@ -168,6 +171,7 @@ export function StashPageToolbar({
       ) : (
         <PageToolbarPathRail
           context={context}
+          title={title}
           stats={stats}
           // Trash counts what the bin holds, not what the live drive holds.
           itemCount={context === 'trash' ? 0 : stats.files + stats.folders}
