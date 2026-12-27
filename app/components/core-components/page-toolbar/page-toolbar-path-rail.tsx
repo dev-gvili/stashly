@@ -200,7 +200,7 @@ export function PageToolbarPathRail({
   const location = useLocation()
   const { selectedIds, unselectAll } = useSelection()
   const path = useBreadcrumbs()
-  // A page with a title of its own has no path to show.
+  // A title replaces the path only; the Back button follows the path.
   const crumbs = title ? null : path
   const selectedCount = selectedIds.length
   const active = selectedCount > 0
@@ -226,7 +226,7 @@ export function PageToolbarPathRail({
       <Button
         variant="ghost"
         size="icon"
-        className={cn('rounded-md! shrink-0', !crumbs && 'hidden')}
+        className={cn('rounded-md! shrink-0', !path && 'hidden')}
         aria-label="Back"
         onClick={onBack}
       >

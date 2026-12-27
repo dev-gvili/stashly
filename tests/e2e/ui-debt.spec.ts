@@ -337,6 +337,11 @@ test('All, Favorites and Pinned say which page they are', async ({ page }) => {
     await page.goto(`/${TEST_USER_ID}/stash/${url}?layout=grid`)
     await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible()
   }
+
+  // The title replaces the path, not the arrow beside it.
+  await page.goto(`/${TEST_USER_ID}/stash/all?layout=grid`)
+  await expect(page.getByRole('heading', { level: 1, name: 'All files' })).toBeVisible()
+  await expect(page.locator('main nav').getByRole('button', { name: 'Back', exact: true })).toBeVisible()
 })
 
 test('the notification switches say they are not built yet', async ({ page }) => {
