@@ -532,7 +532,7 @@ export async function listShareTargets(
     }),
     prisma.item.findMany({
       where: {
-        ownerId: userId,
+        drive: { ownerId: userId },
         type: { in: ['file', 'folder'] },
         status: 'normal',
       },

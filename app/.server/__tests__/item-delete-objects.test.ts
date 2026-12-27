@@ -107,12 +107,13 @@ describe('permanent delete requires owner access', () => {
     expect(await prisma.item.count({ where: { id: file } })).toBe(1)
   })
 
-  it('deleteItem allows a user granted owner access', async () => {
+  it('deleteItem refuses everyone but the drive’s owner, whatever grant they hold', async () => {
     const file = await makeItem('file', null, 'shared-owner.pdf')
     await grant(strangerId, file, 'owner')
     interceptDeletes()
 
-    await expect(deleteItem(file, strangerId)).resolves.toMatchObject({ id: file })
+    await expect(deleteItem(file, strangerId)).rejects.toMatchObject({ errorCode: 'FORBIDDEN', status: 403 })
+    await expect(deleteItem(file, ownerId)).resolves.toMatchObject({ id: file })
   })
 
   it('refuses a workspace item to a non-member, even one holding an owner permission on it', async () => {

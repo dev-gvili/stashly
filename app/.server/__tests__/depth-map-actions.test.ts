@@ -11,7 +11,16 @@ const resolveThumbnailBucket = vi.fn()
 const getPresignedUrl = vi.fn()
 const findMany = vi.fn()
 
-vi.mock('@/services/db', () => ({ prisma: { item: { findMany: (...args: unknown[]) => findMany(...args) } } }))
+/** The access check's rows (`accessibleItemIds`): which of the ids asked for the user can read. */
+const readable = vi.fn()
+
+vi.mock('@/services/db', () => ({
+  prisma: {
+    item: { findMany: (...args: unknown[]) => findMany(...args) },
+    $queryRaw: async (_sql: TemplateStringsArray, ids: { values: unknown[] }) =>
+      (readable(ids.values[0]) as string[]).map((id) => ({ id })),
+  },
+}))
 
 vi.mock('@/services/thumbnail-actions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/thumbnail-actions')>()),
@@ -30,6 +39,7 @@ const ITEM = 'item_Kj8-_xQ1'
 
 beforeEach(() => {
   resolveThumbnailBucket.mockResolvedValue(BUCKET)
+  readable.mockImplementation((ids: string[]) => ids)
   getPresignedUrl.mockImplementation(async (_b: string, type: string, key: string) => `https://signed/${type}/${key}`)
 })
 
@@ -125,9 +135,8 @@ describe('getGalleryDepthMaps', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]).toBeInstanceOf(ListObjectsV2Command)
     expect(sent[0].input).toMatchObject({ Bucket: BUCKET, Prefix: 'depth/' })
-    const where = findMany.mock.calls[0][0].where
-    expect(where.id).toEqual({ in: [ITEM, OTHER] })
-    expect(where.AND).toBeDefined() // itemAccessWhere: the read check
+    expect(readable).toHaveBeenCalledWith([ITEM, OTHER])
+    expect(findMany.mock.calls[0][0].where.id).toEqual({ in: [ITEM, OTHER] })
   })
 
   it('follows continuation pages, up to the cap', async () => {

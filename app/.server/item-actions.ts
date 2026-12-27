@@ -7,8 +7,13 @@ import {
   assertItemsAccess,
   getItemPermissions,
   hasItemPermission,
+  hideClosedFolders,
   itemAccessSql,
-  itemAccessWhere,
+  accessibleItemIds,
+  assertCanMove,
+  assertCanRestoreOrDelete,
+  assertCanTrash,
+  canSeeAbove,
 } from '@/services/permission-actions'
 import {
   ensureUserQuota,
@@ -356,6 +361,7 @@ export async function moveItems(
           type: true,
           status: true,
           driveId: true,
+          workspaceId: true,
           owner: { select: { rootId: true } },
         },
       })
@@ -443,14 +449,8 @@ export async function moveItems(
           )
         }
 
-        const canWrite = await hasItemPermission(userId, item.id, 'write', tx)
-        if (!canWrite) {
-          throw toRouteError(
-            StashlyErrorCode.FORBIDDEN,
-            'You do not have write access to one or more items'
-          )
-        }
       }
+      await assertCanMove(userId, items, targetFolderId, tx)
 
       // One move can gather items from several folders (a search, a collection),
       // so the origin is read per item, before the update overwrites it (item 112).
@@ -779,7 +779,7 @@ export async function trashItems(ids: string[], userId: string) {
   if (ids.length === 0) {
     return
   }
-  await assertItemsAccess(userId, ids, 'write')
+  await assertCanTrash(userId, ids)
 
   const changed = await prisma.$transaction(
     async (tx) => {
@@ -920,7 +920,7 @@ export async function restoreItems(ids: string[], userId: string) {
   if (!ids || ids.length === 0) {
     return
   }
-  await assertItemsAccess(userId, ids, 'write')
+  await assertCanRestoreOrDelete(userId, ids, 'write')
 
   // One statement: the items, their descendants and their ancestors go back to
   // 'normal' (only the rows actually in trash), and the restored files' bytes
@@ -1086,8 +1086,8 @@ async function removeStoredObjects(objects: Map<string, string[]>) {
  * so the keys are read before the cascade removes `File` and `Thumbnail`.
  */
 async function deleteFromTrash(ids: string[], userId: string) {
-  // Permanent delete can't be undone, so `owner`; `write` is not enough.
-  await assertItemsAccess(userId, ids, 'owner')
+  // Permanent delete can't be undone, so `owner` in a workspace too.
+  await assertCanRestoreOrDelete(userId, ids, 'owner')
 
   const [result] = await prisma.$queryRaw<
     Array<
@@ -1573,13 +1573,16 @@ const MAX_UPLOAD_FOLDERS = 20_000
  *
  * It never guesses, the rules the walk applied: a trashed folder doesn't match,
  * and two live folders with the same name refuse every path through them
- * (`refused`), even when only one of the copies continues the path. Only
- * folders the uploader owns match.
+ * (`refused`), even when only one of the copies continues the path. A folder
+ * matches whoever made it: everyone who may upload into the root may upload into
+ * what is under it, so a guest's `photos` lands in the owner's `photos`. (Under a
+ * workspace's folder only the uploader's own match, as access isn't inherited there.)
  *
- * Takes one advisory lock per uploader for the caller's transaction, so two
- * batches can't both create the same folder. It is released on commit, before
- * any file row is written. Per uploader, not per root: two uploads into nested
- * destinations (`a` and `a/b`) can create the same folder under different roots.
+ * Takes one advisory lock per drive for the caller's transaction, so two
+ * batches, of one person or of several in a shared folder, can't both create the
+ * same folder. It is released on commit, before any file row is written. Per
+ * drive, not per root: two uploads into nested destinations (`a` and `a/b`) can
+ * create the same folder under different roots.
  *
  * @example
  * const tree = await prisma.$transaction((tx) => resolveFolderTree(tx, rootId, userId, ['photos/2026']))
@@ -1617,7 +1620,10 @@ async function resolveFolderTree(
 
   // `$executeRaw`, not `$queryRaw`: pg_advisory_xact_lock returns `void`,
   // which $queryRaw can't deserialize as a result column.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`folder-tree:${ownerId}`}, 0))`
+  const [place] = await tx.$queryRaw<{ driveId: string; workspaceId: string | null }[]>`
+    SELECT "driveId", "workspaceId" FROM "Item" WHERE "id" = ${rootId}
+  `
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`folder-tree:${place?.driveId ?? rootId}`}, 0))`
   // The root and the folders found below are held FOR KEY SHARE until the
   // transaction commits, as `insertUploadedItem` holds its folder, but only
   // once the tree is known, all in one statement in id order (below). Taken a
@@ -1661,7 +1667,8 @@ async function resolveFolderTree(
           ${lookup.map(nameOf)}::text[]
         ) AS wanted("parentId", "name")
           ON i."parentId" = wanted."parentId" AND i."name" = wanted."name"
-        WHERE i."type" = 'folder' AND i."status" <> 'trashed' AND i."ownerId" = ${ownerId}
+        WHERE i."type" = 'folder' AND i."status" <> 'trashed'
+          ${place?.workspaceId ? Prisma.sql`AND i."ownerId" = ${ownerId}` : Prisma.empty}
       `
       for (const row of rows) {
         const key = `${row.parentId}/${row.name}`
@@ -2735,13 +2742,19 @@ export async function getFolderContent(params: GetFolderContentParams) {
   // --- 3. Execute Query ---
 
   try {
-    const items = await prisma.item.findMany({
-      where,
-      take: limit + 1,
-      orderBy,
-      cursor: cursor ? { id: cursor } : undefined,
-      select: folderCardSelect,
-    })
+    const [showsAbove, items] = await Promise.all([
+      canSeeAbove(userId, parentId),
+      prisma.item.findMany({
+        where,
+        take: limit + 1,
+        orderBy,
+        cursor: cursor ? { id: cursor } : undefined,
+        select: folderCardSelect,
+      }),
+    ])
+    // Every row carries its folder's own folder. Someone the folder was shared
+    // with must not learn the name of what it sits in.
+    if (!showsAbove) for (const item of items) if (item.parent) item.parent.parent = null
 
     // --- 4. Compute Pagination Metadata ---
 
@@ -3332,8 +3345,7 @@ export async function getSuggestedItems(
       -- Own items that were opened or edited. A fresh upload has no openedAt
       -- and updatedAt = createdAt, so it stays out until someone uses it.
       SELECT i.id FROM "Item" i
-      WHERE i."ownerId" = ${userId}
-        AND i."driveId" = ${driveId}
+      WHERE i."driveId" = ${driveId}
         AND (i."openedAt" IS NOT NULL OR ${edited})
       UNION
       SELECT "itemId" FROM grants
@@ -4064,7 +4076,7 @@ export async function getFavoritedItems(
   }))
 
   const hasMore = items.length > limit
-  const data = await signThumbnails(items.slice(0, limit))
+  const data = await hideClosedFolders(userId, await signThumbnails(items.slice(0, limit)))
   const nextCursor = hasMore ? (data[data.length - 1]?.id ?? null) : null
   return { items: data, nextCursor, hasMore }
 }
@@ -4301,12 +4313,29 @@ export async function countItems(
  * and restoring the folder leaves it in Trash (see `restoreItems`).
  *
  * @example
- * prisma.item.findMany({ where: { ownerId, ...TRASH_ROOTS } })
+ * prisma.item.findMany({ where: { AND: [trashOf(userId), TRASH_ROOTS] } })
  */
 export const TRASH_ROOTS = {
   status: 'trashed',
   trash: { isNot: null },
 } satisfies Prisma.ItemWhereInput
+
+/**
+ * The items in `userId`'s Trash: everything trashed in their drive, whoever
+ * uploaded or trashed it, because only the drive's owner can put it back or
+ * delete it for good. A workspace item stays with whoever uploaded it, as before.
+ *
+ * @example
+ * prisma.item.count({ where: { AND: [trashOf(userId), TRASH_ROOTS] } })
+ */
+export function trashOf(userId: string): Prisma.ItemWhereInput {
+  return {
+    OR: [
+      { workspaceId: null, drive: { ownerId: userId } },
+      { workspaceId: { not: null }, ownerId: userId },
+    ],
+  }
+}
 
 /** The id of the synthetic "Trash" crumb that heads every trash folder trail. */
 export const TRASH_CRUMB_ID = 'trash'
@@ -4319,7 +4348,7 @@ export const TRASH_CRUMB_ID = 'trash'
  * stops above the Trash entry the folder sits under, because the live folders
  * above that are not part of what is in Trash.
  *
- * @param userId - The signed-in user; must own the folder.
+ * @param userId - The signed-in user; must be able to delete the folder.
  * @param folderId - The trashed folder to open.
  * @returns Crumbs for the toolbar: `Trash`, then the trashed folders down to
  *   this one.
@@ -4336,11 +4365,14 @@ export async function getTrashFolderTrail(
   userId: string,
   folderId: string
 ): Promise<Array<{ id: string; name: string; parentId: string | null; type: 'folder' }>> {
-  const folder = await prisma.item.findFirst({
-    where: { id: folderId, ownerId: userId, type: 'folder', status: 'trashed' },
-    select: { id: true },
-  })
-  if (!folder) throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Folder not found in Trash')
+  const [folder, owns] = await Promise.all([
+    prisma.item.findFirst({
+      where: { id: folderId, type: 'folder', status: 'trashed' },
+      select: { id: true },
+    }),
+    hasItemPermission(userId, folderId, 'owner'),
+  ])
+  if (!folder || !owns) throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Folder not found in Trash')
 
   // Walk up while the parent is still trashed, so the trail ends at the
   // folder's Trash entry.
@@ -4383,24 +4415,21 @@ export async function retrieveUserUsageMetrics(
   userId: string,
   client: Prisma.TransactionClient = prisma
 ) {
-  const active = { ownerId: userId, status: { not: 'trashed' as const } }
+  const active = { drive: { ownerId: userId }, status: { not: 'trashed' as const } }
 
   const [folders, files, favorites, trashed, quota] = await Promise.all([
     countItems({ where: { ...active, type: 'folder' } }, client),
     countItems({ where: { ...active, type: 'file' } }, client),
     // What the Favorites page lists: items, not rows (no unique constraint, so
     // rows can repeat), and only ones the user can still read.
-    countItems(
-      {
-        where: {
-          favorites: { some: { favoritedById: userId } },
-          ...itemAccessWhere(userId, 'read'),
-        },
-      },
+    accessibleItemIds(
+      userId,
+      Prisma.sql`SELECT "itemId" FROM "Favorite" WHERE "favoritedById" = ${userId}`,
+      'read',
       client
-    ),
+    ).then((ids) => ids.length),
     // What the Trash page lists, so the count matches its cards.
-    countItems({ where: { ownerId: userId, ...TRASH_ROOTS } }, client),
+    countItems({ where: { AND: [trashOf(userId), TRASH_ROOTS] } }, client),
     findQuotaByUserId(userId, client),
   ])
 
@@ -4626,14 +4655,15 @@ export async function getFileItem(
   }
 
   await updateItemOpenedAt(fileId) // record that the user opened this file
-  return signThumbnails(item)
+  const [shown] = await hideClosedFolders(userId, [await signThumbnails(item)])
+  return shown
 }
 
 /**
  * Lists the image/video items sharing a folder, for prev/next navigation on
  * the file page. Ordered by name so the sequence is stable across visits.
  *
- * @param userId - The owner whose items to list (siblings are owner-scoped).
+ * @param userId - The signed-in user; without access to the folder's contents the list is empty.
  * @param folderId - The parent folder to list media items from.
  *
  * @example
@@ -4646,10 +4676,10 @@ export async function getMediaSiblings(
   folderId: string,
   client: Prisma.TransactionClient = prisma
 ) {
+  if (!(await hasItemPermission(userId, folderId, 'read', client))) return []
   return client.item.findMany({
     where: {
       parentId: folderId,
-      ownerId: userId,
       // A trashed file keeps its parentId; without this the counter and the
       // prev/next arrows included it.
       status: 'normal',
@@ -4745,10 +4775,9 @@ export async function getDownloadUrls(
   }
   const rows = await prisma.item.findMany({
     where: {
-      id: { in: ids },
+      id: { in: await accessibleItemIds(userId, ids, 'read') },
       type: 'file',
       status: { not: 'trashed' },
-      ...itemAccessWhere(userId, 'read'),
     },
     select: { id: true, name: true, file: { select: { bucket: true, key: true } } },
   })

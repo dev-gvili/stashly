@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { prisma } from '@/services/db'
 import { Prisma, type PermissionRole } from '@/prisma/client'
 import {
+  accessibleItemIds,
   assertItemAccess,
   assertItemsAccess,
   expirePermissionForUser,
@@ -9,7 +10,6 @@ import {
   hasItemPermission,
   hasLinkPermission,
   itemAccessSql,
-  itemAccessWhere,
   listItemPermissionsForUser,
   revokeItemPermissionForUser,
 } from '@/services/permission-actions'
@@ -104,20 +104,21 @@ async function sqlAccess(who: string, role: PermissionRole) {
   return rows.map((r) => r.id).sort()
 }
 
-/** The same, through the Prisma filter it mirrors. */
-async function whereAccess(who: string, role: PermissionRole) {
-  const rows = await prisma.item.findMany({
-    where: { id: { in: Object.values(items) }, ...itemAccessWhere(who, role) },
-    select: { id: true },
-  })
-  return rows.map((r) => r.id).sort()
+/** The same, asked one item at a time. */
+async function oneByOne(who: string, role: PermissionRole) {
+  const allowed: string[] = []
+  for (const id of Object.values(items)) if (await hasItemPermission(who, id, role)) allowed.push(id)
+  return allowed.sort()
 }
 
-describe('itemAccessSql grants exactly what itemAccessWhere grants', () => {
+describe('a list, a batch and a single check grant the same items', () => {
   it.each(['read', 'write', 'owner'] as const)('for the %s role', async (role) => {
     // The grantee holds a write grant on each item: live, expired, deleted.
-    expect(await sqlAccess(userId, role)).toEqual(await whereAccess(userId, role))
-    expect(await sqlAccess(ownerId, role)).toEqual(await whereAccess(ownerId, role))
+    for (const who of [userId, ownerId]) {
+      const listed = await sqlAccess(who, role)
+      expect(listed).toEqual(await oneByOne(who, role))
+      expect((await accessibleItemIds(who, Object.values(items), role)).sort()).toEqual(listed)
+    }
   })
 
   it('counts only the live grant, up to the role it carries; the owner gets every item', async () => {

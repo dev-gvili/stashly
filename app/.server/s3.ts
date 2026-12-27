@@ -176,7 +176,11 @@ export async function deleteBucket(bucketName: string) {
  * @example
  * await emptyBucket('stashly-johndoe-a1b2c3d4')
  */
-export async function emptyBucket(bucketName: string) {
+export async function emptyBucket(
+  bucketName: string,
+  /** Which of a page's keys to leave in place. Default: none. */
+  keep?: (keys: string[]) => Promise<Set<string>>
+) {
   let isTruncated = true
   let continuationToken: string | undefined
 
@@ -187,8 +191,9 @@ export async function emptyBucket(bucketName: string) {
         ContinuationToken: continuationToken,
       })
     )
-    const objects =
-      listResponse.Contents?.map((obj) => ({ Key: obj.Key! })) ?? []
+    const keys = listResponse.Contents?.map((obj) => obj.Key!) ?? []
+    const kept = keys.length > 0 ? await keep?.(keys) : undefined
+    const objects = keys.filter((key) => !kept?.has(key)).map((Key) => ({ Key }))
     if (objects.length > 0) {
       await s3.send(
         new DeleteObjectsCommand({

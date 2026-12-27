@@ -185,7 +185,7 @@
 | 37 | ~~The `.ts` sniff's result is thrown away~~ | 15 | Resolved 2026-11-01: the S3 read dropped; the client's sniff before upload stays | — |
 | 38 | ~~Which upload concurrency limit applies is unknown~~ | 15 | Resolved 2026-10-26 (`78a63f3`): 100, measured; the code now says 100 too | — |
 | 16 | Overlapping UI primitives | 12 | 5 `@radix-ui/*` importers; one global stylesheet left (25 Dec) | — |
-| 17 | Unfinished migrations | 12 | Workspace stubs, unregistered `workspaces/create.tsx`, duplicate flat/nested API routes; which workspace and owner an upload into a workspace folder gets (from item 22) | Deferred to after personal-first (TASKS.md, 4 Oct) |
+| 17 | Unfinished migrations | 12 | Workspace stubs, unregistered `workspaces/create.tsx`, duplicate flat/nested API routes; an upload into a workspace folder must belong to the workspace (decided 27 Dec 2026, from item 22) | Deferred to after personal-first (TASKS.md, 4 Oct) |
 | 39 | ~~One presign request per part~~ | 12 | Resolved 2026-10-26 (`3ddbf90`): part URLs signed 100 at a time, the first 100 in the create answer; 100 MB upload 30 → 10 requests to our server, measured | — |
 | 40 | ~~Media-metadata writes do extra work~~ | 10 | Resolved 2026-10-26 (`51ca00d`): a file with nothing to save sends no POST; one upsert per facet; 2 → 1 statements per save, 7 of 8 racing first saves refused → 0, measured | — |
 | 41 | ~~Dead upload branches~~ | 10 | Resolved 2026-10-26 (`12e3f74`): the 3 unreachable `shouldRevalidate` checks deleted, the quota machine no longer spawned (file kept); actors per upload manager 6 → 5, measured | — |
@@ -726,6 +726,10 @@ Items marked *TASKS.md* are already root-caused in your backlog; this register s
 - **Status 2026-10-08: unchanged, now deferred.** The 4 Oct TASKS.md triage moved the workspace repointing to *Someday* ("workspace-only, so it waits per personal-first"). The stubs and `create.tsx` are still there, and `create.tsx` is still unregistered.
 - **Status 2026-11-01: one more decision moved here from item 22.** `createUploadedItem` never sets `workspaceId`, so a file uploaded into a workspace folder is the uploader's personal item (checked on `main`: its `INSERT` has no `workspaceId` column). The owner deferred deciding what it should be (inherit the folder's workspace, its owner, or both) until workspaces are built.
 - **Re-checked 2026-12-25: unchanged.** The workspace stubs, the unregistered `create.tsx`, the five resources registered twice and the missing `workspaceId` in `insertUploadedItem` are all still there.
+- **Decided 2026-12-27 by the owner: the files belong to the workspace.** Not built; it comes with workspace uploads.
+  - **The rule:** a member can upload, and delete what they uploaded, which goes to the workspace's Trash. Only the workspace's owner and admins can restore it or delete it for good, and they can delete anything. A member who is removed loses access to everything, their own uploads included, and the files stay. A member who chooses to leave can first save copies to their own drive.
+  - **Why:** the first thought was that files go back to whoever uploaded them. A team would then lose its contracts or designs the day someone leaves. Shared folders in a personal drive got the same rule (`docs/shared-folders-plan.md`), so there is one to learn.
+  - **What the code needs:** an upload into a workspace must set the item's `workspaceId`, and being the uploader must stop giving access: today `directAccessSql` (`permission-actions.ts`) lets a workspace item's `ownerId` open and delete it, and the upload writes an `owner` grant.
 
 ### 18. `/api/quota` lets a signed-in user change their own quota
 

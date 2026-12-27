@@ -3,7 +3,7 @@ import { isSearchIndexSubmission } from '@/utils/revalidation'
 import { isReloadingAfterLostReply } from '@/utils/lost-reply'
 // <head> via `precedence`), so the ligature font never ships on non-markdown
 // pages. Code blocks use 'JetBrains Mono Variable' — see `.markdown-stage code`.
-import { searchActivities } from '@/services/activity-actions'
+import { activityFilterFor, searchActivities } from '@/services/activity-actions'
 import { AudioStage } from '@/components/views/item-page/audio-stage'
 import { ImageStage } from '@/components/views/item-page/image-stage'
 import { ItemPanel } from '@/components/views/item-page/item-panel'
@@ -25,6 +25,7 @@ import {
 } from '@/services/item-actions'
 import { getPresignedUrl } from '@/services/s3'
 import type { StashItemPanel } from '@/types/stash.types'
+import { toErrorInfo } from '@/utils/api.errors'
 import { StashlyPrefixMap } from '@/utils/converters'
 import { detectMediaKind, type MediaKind } from '@/utils/media-kind'
 import { cn } from '@/utils/styles'
@@ -97,50 +98,52 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
         decodeURIComponent(params.fileId)
       )) ?? params.fileId)
 
-  const [allCrumbs, acts, item, siblings] = await Promise.all([
+  const [crumbs, acts, item, siblings] = await Promise.all([
     breadcrumbs(fileId, session.user.id),
-    searchActivities({
-      ownerId: { equals: session.user.id },
-      itemId: { equals: fileId },
-      take: 20,
-      include: {
-        time: true,
-        item: true,
-        action: {
-          include: {
-            create: true,
-            rename: true,
-            move: true,
-            delete: true,
-            restore: true,
-            copy: true,
-            share: true,
-            version: true,
-            comment: true,
-            permission: true,
-            upload: true,
-            pin: true,
-            edit: true,
-            collection: true,
-            favorite: true,
-            bucket: true,
+    // The file's owners see its history; for anyone else it is empty.
+    activityFilterFor(session.user.id, fileId).then((filter) =>
+      searchActivities({
+        ...filter,
+        take: 20,
+        include: {
+          time: true,
+          item: true,
+          action: {
+            include: {
+              create: true,
+              rename: true,
+              move: true,
+              delete: true,
+              restore: true,
+              copy: true,
+              share: true,
+              version: true,
+              comment: true,
+              permission: true,
+              upload: true,
+              pin: true,
+              edit: true,
+              collection: true,
+              favorite: true,
+              bucket: true,
+            },
           },
+          access: true,
         },
-        access: true,
-      },
-      cursor: new URL(request.url)?.searchParams?.get('cursor') || '',
-      orderBy: { time: { observedAt: 'desc' } },
-      strategy: 'cursor',
+        cursor: new URL(request.url)?.searchParams?.get('cursor') || '',
+        orderBy: { time: { observedAt: 'desc' } },
+        strategy: 'cursor',
+      })
+    ).catch((e) => {
+      if (toErrorInfo(e).status !== 403) throw e
+      return { data: [] }
     }),
     getFileItem(session.user.id, fileId, params.folderId),
     // Media items in the same folder, for the prev/next stage navigation. For
-    // non-media files (or folders the user doesn't own) the current item just
+    // non-media files (or folders the user can't open) the current item just
     // won't be in the list and the nav stays hidden.
     getMediaSiblings(session.user.id, params.folderId),
   ])
-
-  const crumbs =
-    item.ownerId === session.user.id ? allCrumbs : allCrumbs.slice(-1)
 
   const kind = detectMediaKind(item)
   const src =

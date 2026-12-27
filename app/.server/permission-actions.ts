@@ -353,11 +353,118 @@ export function findRecipientPermission(
 // ---------------------------------------------------------------------------
 
 /**
- * Return `true` if `userId` has at least the given `role` on `itemId`.
+ * Role hierarchy: owner ≥ write ≥ read. A user with a higher role satisfies
+ * checks for lower roles.
+ */
+function rolesSatisfying(role: PermissionRole): PermissionRole[] {
+  return role === 'read'
+    ? ['read', 'write', 'owner']
+    : role === 'write'
+      ? ['write', 'owner']
+      : ['owner']
+}
+
+/**
+ * A `Permission` row `p`, joined to its user as `pu`, that counts for `userId`
+ * now: not revoked, not expired, one of `roles`.
  *
- * Does an exact role match — passing `'write'` will NOT automatically pass
- * for a user who only has `'read'`. Check both explicitly if you need a
- * hierarchy, or use {@link assertItemPermission} for the most common guard.
+ * `expiresAt` is a `timestamp` column holding UTC wall time (what Prisma
+ * writes), so it is compared with the UTC wall time, not the session's.
+ */
+function liveGrantSql(userId: string, role: PermissionRole): Prisma.Sql {
+  const roles = rolesSatisfying(role).map((r) => Prisma.sql`${r}::"PermissionRole"`)
+  return Prisma.sql`pu."B" = ${userId}
+    AND p."roles" IN (${Prisma.join(roles)})
+    AND p."deletedAt" IS NULL
+    AND (p."expiresAt" IS NULL OR p."expiresAt" > (now() AT TIME ZONE 'UTC'))`
+}
+
+/**
+ * Whether `item` sits in the drive of `userId`: what makes an item theirs. One
+ * lookup per statement, since a user has one drive. A list of "my files" goes by
+ * this and never by `ownerId`, which says who uploaded an item: by that, a guest
+ * would keep finding what they uploaded to a folder they were removed from. In a
+ * Prisma query it is `{ drive: { ownerId: userId } }`.
+ *
+ * @example
+ * prisma.$queryRaw`SELECT i."id" FROM "Item" i WHERE ${inOwnDriveSql(userId)}`
+ */
+export function inOwnDriveSql(userId: string, item: Prisma.Sql = Prisma.raw('i')): Prisma.Sql {
+  return Prisma.sql`${item}."driveId" = (SELECT d."id" FROM "Drive" d WHERE d."ownerId" = ${userId})`
+}
+
+/**
+ * The rule for a workspace item, which shared folders don't change: having
+ * uploaded it, or a grant on the item itself.
+ */
+function directAccessSql(userId: string, role: PermissionRole, item: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(${item}."ownerId" = ${userId} OR EXISTS (
+    SELECT 1 FROM "Permission" p
+    JOIN "_PermissionToUser" pu ON pu."A" = p."id"
+    WHERE p."itemId" = ${item}."id" AND ${liveGrantSql(userId, role)}
+  ))`
+}
+
+/**
+ * The rule for a personal item (docs/shared-folders-plan.md): whoever's drive it
+ * sits in is its owner, and a live grant on it or on any folder above it gives
+ * that grant's level. **Who uploaded it gives nothing here**, or a removed guest
+ * would keep what they added: `ownerId` says who that was, not whose it is.
+ *
+ * - `owner` is the drive's owner alone. A grant never gives more than `write`.
+ * - An upload writes an `owner` grant for its uploader. It says the same as
+ *   `ownerId`, so it is skipped.
+ * - An item in Trash opens only for the drive's owner.
+ * - The climb goes up `parentId` with UNION, not UNION ALL, so a loop in the
+ *   tree ends it, and it stays among personal items.
+ */
+function personalAccessSql(userId: string, role: PermissionRole, item: Prisma.Sql): Prisma.Sql {
+  if (role === 'owner') return inOwnDriveSql(userId, item)
+  return Prisma.sql`(${inOwnDriveSql(userId, item)} OR (${item}."status" <> 'trashed' AND EXISTS (
+    WITH RECURSIVE "up" AS (
+      SELECT a."id", a."parentId", a."ownerId" FROM "Item" a WHERE a."id" = ${item}."id"
+      UNION
+      SELECT a."id", a."parentId", a."ownerId" FROM "Item" a JOIN "up" ON a."id" = "up"."parentId"
+      WHERE a."workspaceId" IS NULL
+    )
+    SELECT 1 FROM "up"
+    JOIN "Permission" p ON p."itemId" = "up"."id"
+    JOIN "_PermissionToUser" pu ON pu."A" = p."id"
+    WHERE ${liveGrantSql(userId, role)}
+      AND NOT (p."roles" = 'owner' AND "up"."ownerId" = ${userId})
+  )))`
+}
+
+/**
+ * The right to an item, before workspace membership, as a SQL condition on the
+ * `Item` row aliased `item`. {@link itemAccessSql} adds membership.
+ */
+export function itemRightSql(userId: string, role: PermissionRole, item: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(CASE WHEN ${item}."workspaceId" IS NULL
+    THEN ${personalAccessSql(userId, role, item)}
+    ELSE ${directAccessSql(userId, role, item)} END)`
+}
+
+const ITEM = Prisma.raw('i')
+
+/** Whether one item passes `condition`, a condition on the row aliased `i`. */
+async function itemPasses(
+  itemId: string,
+  condition: Prisma.Sql,
+  tx?: Prisma.TransactionClient
+): Promise<boolean> {
+  const rows = await (tx ?? prisma).$queryRaw<{ id: string }[]>`
+    SELECT i."id" FROM "Item" i WHERE i."id" = ${itemId} AND ${condition}
+  `
+  return rows.length > 0
+}
+
+/**
+ * Return `true` if `userId` has at least the given `role` on `itemId`: it sits
+ * in their drive, or they hold a live grant on it or on a folder above it
+ * (`itemAccessSql`). A missing item answers `false`.
+ *
+ * Does not check workspace membership; {@link assertItemAccess} does.
  *
  * @param userId - The user to check.
  * @param itemId - The item to check against.
@@ -373,39 +480,13 @@ export function findRecipientPermission(
  * // Inside a transaction:
  * const canWrite = await hasItemPermission(userId, itemId, 'write', tx)
  */
-/**
- * Role hierarchy: owner ≥ write ≥ read. A user with a higher role satisfies
- * checks for lower roles.
- */
-function rolesSatisfying(role: PermissionRole): PermissionRole[] {
-  return role === 'read'
-    ? ['read', 'write', 'owner']
-    : role === 'write'
-      ? ['write', 'owner']
-      : ['owner']
-}
-
-export async function hasItemPermission(
+export function hasItemPermission(
   userId: string,
   itemId: string,
   role: PermissionRole = 'read',
   tx?: Prisma.TransactionClient
 ): Promise<boolean> {
-  const db = tx ?? prisma
-  const satisfyingRoles = rolesSatisfying(role)
-  const [perm, item] = await Promise.all([
-    db.permission.findFirst({
-      where: {
-        itemId,
-        users: { some: { id: userId } },
-        roles: { in: satisfyingRoles },
-        // Only a live grant counts: a revoked or expired one keeps its row.
-        ...livePermission(),
-      },
-    }),
-    db.item.findUnique({ where: { id: itemId }, select: { ownerId: true } }),
-  ])
-  return !!perm || item?.ownerId === userId
+  return itemPasses(itemId, itemRightSql(userId, role, ITEM), tx)
 }
 
 /**
@@ -582,15 +663,11 @@ export async function assertItemAccess(
 }
 
 /**
- * `itemAccessWhere` as a SQL condition on the `Item` row aliased `i` (pass
- * `item` for another alias), for raw queries that must filter before they join
- * (a Prisma `findMany` runs its relation joins on every candidate row before
- * `take`). Mirrors the SQL Prisma
- * generates for `itemAccessWhere`; `permission-live-grants.test.ts` checks the
- * two grant the same items.
- *
- * `expiresAt` is a `timestamp` column holding UTC wall time (what Prisma
- * writes), so it is compared with the UTC wall time, not the session's.
+ * The access rule as a SQL condition on the `Item` row aliased `i` (pass `item`
+ * for another alias): the right to the item (`itemRightSql`) and, for a
+ * workspace item, membership of that workspace. The one definition every check
+ * and list goes through. A Prisma filter can't climb the folders above an item,
+ * so a Prisma query asks {@link accessibleItemIds} first.
  *
  * @example
  * prisma.$queryRaw`SELECT i."id" FROM "Item" i WHERE ${itemAccessSql(userId, 'read')}`
@@ -598,45 +675,102 @@ export async function assertItemAccess(
 export function itemAccessSql(
   userId: string,
   role: PermissionRole,
-  item: Prisma.Sql = Prisma.raw('i')
+  item: Prisma.Sql = ITEM
 ): Prisma.Sql {
-  const roles = rolesSatisfying(role).map((r) => Prisma.sql`${r}::"PermissionRole"`)
-  return Prisma.sql`(
-    (${item}."ownerId" = ${userId} OR EXISTS (
-      SELECT 1 FROM "Permission" p
-      JOIN "_PermissionToUser" pu ON pu."A" = p."id"
-      WHERE p."itemId" = ${item}."id"
-        AND pu."B" = ${userId}
-        AND p."roles" IN (${Prisma.join(roles)})
-        AND p."deletedAt" IS NULL
-        AND (p."expiresAt" IS NULL OR p."expiresAt" > (now() AT TIME ZONE 'UTC'))
-    ))
-    AND (${item}."workspaceId" IS NULL OR EXISTS (
-      SELECT 1 FROM "WorkspaceMember" m
-      WHERE m."workspaceId" = ${item}."workspaceId" AND m."memberId" = ${userId}
-    ))
-  )`
+  return Prisma.sql`(${itemRightSql(userId, role, item)} AND ${memberSql(userId, item)})`
+}
+
+const memberSql = (userId: string, item: Prisma.Sql) => Prisma.sql`(
+  ${item}."workspaceId" IS NULL OR EXISTS (
+    SELECT 1 FROM "WorkspaceMember" m
+    WHERE m."workspaceId" = ${item}."workspaceId" AND m."memberId" = ${userId}
+  )
+)`
+
+/**
+ * Which of `items` the user may act on with `role`, for a query that must
+ * *list* only what they can still see rather than refuse a request.
+ *
+ * @param items - Ids, or a query that selects them.
+ *
+ * @example
+ * // Pins the user can still read: a revoked share drops off the list.
+ * const ids = await accessibleItemIds(
+ *   userId,
+ *   Prisma.sql`SELECT "itemId" FROM "PinItem" WHERE "pinnedById" = ${userId}`,
+ *   'read'
+ * )
+ */
+export async function accessibleItemIds(
+  userId: string,
+  items: string[] | Prisma.Sql,
+  role: PermissionRole,
+  tx?: Prisma.TransactionClient
+): Promise<string[]> {
+  if (Array.isArray(items) && items.length === 0) return []
+  const among = Array.isArray(items)
+    ? Prisma.sql`ANY(${items}::text[])`
+    : Prisma.sql`ANY(${items})`
+  const rows = await (tx ?? prisma).$queryRaw<{ id: string }[]>`
+    SELECT i."id" FROM "Item" i
+    WHERE i."id" = ${among} AND ${itemAccessSql(userId, role)}
+  `
+  return rows.map((row) => row.id)
 }
 
 /**
- * The items a user may act on with `role`: their own, or ones a live grant gives
- * them, and — for a workspace item — only while they are a member.
- *
- * The filter form of `assertItemsAccess`, for a query that must *list* only
- * what the user can still see rather than refuse a request.
+ * Whether the user may see the folder that holds `folderId`. A folder's listing
+ * carries that folder's name on every row, and someone given only `folderId`
+ * must not learn what it sits in. `false` when nothing is above it.
  *
  * @example
- * // Favorites the user can still read — a revoked share drops off the list:
- * prisma.item.findMany({
- *   where: { favorites: { some: { favoritedById: userId } }, ...itemAccessWhere(userId, 'read') },
- * })
+ * const showsParent = await canSeeAbove(userId, folderId)
  */
-export function itemAccessWhere(
+export function canSeeAbove(userId: string, folderId: string): Promise<boolean> {
+  return itemPasses(
+    folderId,
+    Prisma.sql`EXISTS (
+      SELECT 1 FROM "Item" "holder"
+      WHERE "holder"."id" = i."parentId" AND ${itemRightSql(userId, 'read', Prisma.raw('"holder"'))}
+    )`
+  )
+}
+
+/**
+ * Takes `parent` off the items whose folder the user can't open, before they
+ * are sent: a file shared on its own must not tell its reader the name of the
+ * folder it sits in.
+ *
+ * @example
+ * return hideClosedFolders(userId, items)
+ */
+export async function hideClosedFolders<T extends { parentId: string | null; parent: unknown }>(
+  userId: string,
+  items: T[]
+): Promise<T[]> {
+  const folderIds = [...new Set(items.flatMap((item) => item.parentId ?? []))]
+  const open = new Set(await accessibleItemIds(userId, folderIds, 'read'))
+  return items.map((item) =>
+    item.parentId && !open.has(item.parentId) ? { ...item, parent: null } : item
+  )
+}
+
+/**
+ * Items of one workspace that the user may act on, as a Prisma filter. Only for
+ * a query already narrowed to a `workspaceId`: a personal item also opens
+ * through the folders above it, which no Prisma filter can climb
+ * ({@link accessibleItemIds}).
+ *
+ * @example
+ * prisma.item.findMany({ where: { workspaceId, ...workspaceItemWhere(userId, 'read') } })
+ */
+export function workspaceItemWhere(
   userId: string,
   role: PermissionRole
 ): Prisma.ItemWhereInput {
   return {
     AND: [
+      { workspace: { members: { some: { memberId: userId } } } },
       {
         OR: [
           { ownerId: userId },
@@ -649,12 +783,6 @@ export function itemAccessWhere(
               },
             },
           },
-        ],
-      },
-      {
-        OR: [
-          { workspaceId: null },
-          { workspace: { members: { some: { memberId: userId } } } },
         ],
       },
     ],
@@ -677,7 +805,6 @@ export function itemAccessWhere(
  * @throws `FORBIDDEN` (403) when any item fails either check.
  *
  * @example
- * // Trash is reversible, so `write` is enough:
  * await assertItemsAccess(userId, ids, 'write')
  */
 export async function assertItemsAccess(
@@ -686,16 +813,145 @@ export async function assertItemsAccess(
   role: PermissionRole
 ): Promise<void> {
   const ids = [...new Set(itemIds)]
-  if (ids.length === 0) return
-  const allowed = await prisma.item.count({
-    where: { id: { in: ids }, ...itemAccessWhere(userId, role) },
-  })
-  if (allowed !== ids.length) {
+  const allowed = await accessibleItemIds(userId, ids, role)
+  if (allowed.length !== ids.length) {
     throw toRouteError(
       StashlyErrorCode.FORBIDDEN,
       `Access denied: ${role} access is required on every item`
     )
   }
+}
+
+/** The refusal of someone who may edit an item but not delete it. */
+const notTheirsToDelete = (message = 'Only the owner can delete this') =>
+  toRouteError(StashlyErrorCode.FORBIDDEN, message)
+
+/**
+ * Requires the right to put every one of `itemIds` in Trash. **The one place
+ * that decides who may.**
+ *
+ * A personal item: the owner of the drive it sits in, or whoever uploaded it
+ * while they can still edit it. Another editor can't. A folder also needs
+ * everything inside it to be theirs, or a guest could delete other people's
+ * files by trashing the folder they sit in. It goes to the drive owner's Trash,
+ * and from there only the drive's owner moves it ({@link assertCanRestoreOrDelete}).
+ *
+ * A workspace item keeps its own rule: `write` on it, and membership.
+ *
+ * @throws `FORBIDDEN` (403) when any item fails; nothing is changed.
+ *
+ * @example
+ * await assertCanTrash(userId, ids)
+ */
+export async function assertCanTrash(
+  userId: string,
+  itemIds: string[],
+  tx?: Prisma.TransactionClient
+): Promise<void> {
+  const ids = [...new Set(itemIds)]
+  if (ids.length === 0) return
+  const db = tx ?? prisma
+  const editable = await db.$queryRaw<{ id: string; byPlace: boolean }[]>`
+    SELECT i."id", (i."workspaceId" IS NOT NULL OR ${inOwnDriveSql(userId, ITEM)}) AS "byPlace"
+    FROM "Item" i
+    WHERE i."id" = ANY(${ids}::text[]) AND ${itemAccessSql(userId, 'write')}
+  `
+  if (editable.length !== ids.length) throw notTheirsToDelete()
+
+  const inOthersDrive = editable.filter((row) => !row.byPlace).map((row) => row.id)
+  if (inOthersDrive.length === 0) return
+  const [{ others }] = await db.$queryRaw<{ others: boolean }[]>`
+    WITH RECURSIVE "Inside" AS (
+      SELECT "id", "ownerId" FROM "Item" WHERE "id" = ANY(${inOthersDrive}::text[])
+      UNION
+      SELECT i."id", i."ownerId" FROM "Item" i JOIN "Inside" n ON i."parentId" = n."id"
+    )
+    SELECT EXISTS (SELECT 1 FROM "Inside" WHERE "ownerId" <> ${userId}) AS "others"
+  `
+  if (others) throw notTheirsToDelete('Only the owner can delete files other people added')
+}
+
+/**
+ * Requires the right to take every one of `itemIds` out of Trash, or to delete
+ * it for good: for a personal item, only the owner of the drive it sits in, who
+ * is charged for it. A guest's deleted upload is therefore still the drive
+ * owner's to put back. A workspace item needs `workspaceRole`, and membership.
+ *
+ * @throws `FORBIDDEN` (403) when any item fails; nothing is changed.
+ *
+ * @example
+ * await assertCanRestoreOrDelete(userId, ids, 'write') // restore
+ * await assertCanRestoreOrDelete(userId, ids, 'owner') // for good
+ */
+export async function assertCanRestoreOrDelete(
+  userId: string,
+  itemIds: string[],
+  workspaceRole: PermissionRole
+): Promise<void> {
+  const ids = [...new Set(itemIds)]
+  if (ids.length === 0) return
+  const allowed = await prisma.$queryRaw<{ id: string }[]>`
+    SELECT i."id" FROM "Item" i
+    WHERE i."id" = ANY(${ids}::text[])
+      AND (CASE WHEN i."workspaceId" IS NULL
+        THEN ${itemAccessSql(userId, 'owner')}
+        ELSE ${itemAccessSql(userId, workspaceRole)} END)
+  `
+  if (allowed.length !== ids.length) {
+    throw notTheirsToDelete('Only the owner can restore this or delete it for good')
+  }
+}
+
+/**
+ * Requires the right to move `items` into `targetId`, a folder the user may
+ * already edit. Inside a folder they were given, editing is enough. Out of it,
+ * the people there lose the item, so it needs the right to trash it
+ * ({@link assertCanTrash}); without that, a move would be a way to remove.
+ *
+ * @throws `FORBIDDEN` (403) when any item fails.
+ *
+ * @example
+ * await assertCanMove(userId, items, targetFolderId, tx)
+ */
+export async function assertCanMove(
+  userId: string,
+  items: { id: string; parentId: string | null; workspaceId: string | null }[],
+  targetId: string,
+  tx: Prisma.TransactionClient
+): Promise<void> {
+  const ids = items.map((item) => item.id)
+  const editable = await tx.$queryRaw<{ id: string }[]>`
+    SELECT i."id" FROM "Item" i
+    WHERE i."id" = ANY(${ids}::text[]) AND ${itemRightSql(userId, 'write', ITEM)}
+  `
+  if (editable.length !== new Set(ids).size) {
+    throw toRouteError(StashlyErrorCode.FORBIDDEN, 'You do not have write access to one or more items')
+  }
+
+  const personal = items.filter((item) => !item.workspaceId)
+  const parentIds = [...new Set(personal.flatMap((item) => item.parentId ?? []))]
+  // Folders the user was given that hold the target, then which of the items'
+  // folders sit under one of them too.
+  const staying = await tx.$queryRaw<{ id: string }[]>`
+    WITH RECURSIVE "above" AS (
+      SELECT "id", "parentId" FROM "Item" WHERE "id" = ${targetId}
+      UNION
+      SELECT a."id", a."parentId" FROM "Item" a JOIN "above" ON a."id" = "above"."parentId"
+    ), "given" AS (
+      SELECT DISTINCT "above"."id" FROM "above"
+      JOIN "Permission" p ON p."itemId" = "above"."id"
+      JOIN "_PermissionToUser" pu ON pu."A" = p."id"
+      WHERE ${liveGrantSql(userId, 'write')}
+    ), "from" AS (
+      SELECT "id" AS "folder", "id", "parentId" FROM "Item" WHERE "id" = ANY(${parentIds}::text[])
+      UNION
+      SELECT "from"."folder", a."id", a."parentId" FROM "Item" a JOIN "from" ON a."id" = "from"."parentId"
+    )
+    SELECT DISTINCT "folder" AS "id" FROM "from" WHERE "id" IN (SELECT "id" FROM "given")
+  `
+  const stays = new Set(staying.map((row) => row.id))
+  const leaving = personal.filter((item) => !item.parentId || !stays.has(item.parentId))
+  await assertCanTrash(userId, leaving.map((item) => item.id), tx)
 }
 
 // ---------------------------------------------------------------------------

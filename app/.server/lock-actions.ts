@@ -1,8 +1,8 @@
-import type { Prisma } from '@/prisma/client'
+import { Prisma } from '@/prisma/client'
 import { prisma } from '@/services/db'
 import { StashlyErrorCode, toRouteError } from '@/utils/api.errors'
 import { toObjectId, getPrefixForModel } from '@/utils/converters'
-import { assertItemsAccess, itemAccessWhere } from './permission-actions'
+import { accessibleItemIds, assertItemsAccess } from './permission-actions'
 import { signThumbnails } from './thumbnail-actions'
 
 const itemListSelect = {
@@ -121,8 +121,13 @@ export async function getLockedItems({
   cursor?: string
   limit?: number
 }) {
+  const readable = await accessibleItemIds(
+    userId,
+    Prisma.sql`SELECT "itemId" FROM "LockedItem" WHERE "lockedById" = ${userId}`,
+    'read'
+  )
   const rows = await prisma.lockedItem.findMany({
-    where: { lockedById: userId, item: itemAccessWhere(userId, 'read') },
+    where: { lockedById: userId, itemId: { in: readable } },
     orderBy: [{ lockedAt: 'desc' }, { id: 'asc' }],
     take: limit + 1,
     cursor: cursor ? { id: cursor } : undefined,
