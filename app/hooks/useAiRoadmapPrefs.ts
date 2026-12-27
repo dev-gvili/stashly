@@ -1,8 +1,10 @@
 import {
   aiBudgetMB,
   aiTier,
-  chosenGpuMemoryGB,
+  describeGpuMemory,
   detectAiDevice,
+  gpuMemoryGB,
+  learnedGpuBudgetMB,
   storedGpuMemoryGB,
   type AiDevice,
   type AiTier,
@@ -18,8 +20,8 @@ const TIERS: readonly AiTier[] = ['T0', 'T1', 'T2', 'T3']
 export interface RoadmapDevice {
   device: AiDevice
   tier: AiTier
-  /** The memory chosen in Settings → AI & privacy, or the 4 GB default. */
-  memoryGB: number
+  /** The graphics memory and where the number came from, in words. */
+  memory: string
   /** What loaded models may take together in this browser. */
   budgetMB: number
 }
@@ -74,13 +76,13 @@ export function useAiRoadmapPrefs() {
 
     void detectAiDevice().then((device) => {
       if (cancelled) return
-      const memoryGB = chosenGpuMemoryGB()
-      const detected = aiTier(device, memoryGB)
+      const chosenGB = storedGpuMemoryGB()
+      const detected = aiTier(device, gpuMemoryGB(device))
       setLocal({
         device,
         tier: detected,
-        memoryGB,
-        budgetMB: aiBudgetMB(device, storedGpuMemoryGB()),
+        memory: describeGpuMemory(device, chosenGB),
+        budgetMB: aiBudgetMB(device, chosenGB, learnedGpuBudgetMB(device)),
       })
       if (!savedTier) setTierState(detected)
     })

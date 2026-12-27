@@ -75,7 +75,7 @@ One page, opened in each real browser. The test machines have no real graphics c
 - `requestAdapter()` gave no adapter on any of them, so WebGPU's vendor and architecture weren't seen here.
 - **iPhone and iPad weren't run.** WebKit's source returns the fixed text "Apple GPU" with no platform condition, and on [web3dsurvey.com](https://web3dsurvey.com/webgpu/vendors/apple) 99.83% of iOS reports that name a GPU say `apple`.
 - Not run: Chrome, Edge, Firefox and Opera on a Mac (they didn't answer on the test Mac), Opera and Samsung Internet on Android.
-- **A phone gets too large a budget today.** An iPhone counts as integrated and reports no memory, so `aiBudgetMB` assumes 8 GB and allows 2,000 MB. Whether that ends the tab on a real iPhone isn't measured.
+- **A phone got too large a budget.** An iPhone counts as integrated and reports no memory, so `aiBudgetMB` assumed 8 GB and allowed 2,000 MB. Since 27 Dec a phone gets at most 1,000 MB (`PHONE_BUDGET_MB`). Neither number was tried on a real phone.
 
 ## Machine and method
 

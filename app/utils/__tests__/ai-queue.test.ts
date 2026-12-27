@@ -296,6 +296,83 @@ describe('the GPU memory budget', () => {
   })
 })
 
+describe('a stall from too little graphics memory', () => {
+  const CARD = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)'
+  const stored = new Map<string, string>()
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    stored.clear()
+  })
+
+  /** A fresh queue on a 8 GB card, with a clock the jobs move by hand. */
+  async function queueOnCard() {
+    vi.resetModules()
+    const queue = await import('@/workers/ai-queue')
+    const capabilities = await import('@/ai/capabilities')
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    })
+    const gl = {
+      getExtension: (name: string) => (name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 1 } : null),
+      getParameter: () => CARD,
+    }
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => gl }) })
+    const adapter = { info: { vendor: 'nvidia' }, features: new Set(), limits: { maxBufferSize: 2 ** 31 } }
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: async () => adapter } })
+    await capabilities.detectAiDevice()
+    let clock = 0
+    vi.stubGlobal('performance', { now: () => clock })
+    const model = (id: string, vramMB: number) => {
+      const m: GpuModel = { id, vramMB, release: () => queue.gpuModelEnded(m) }
+      return m
+    }
+    const run = (m: GpuModel, ms: number) => queue.enqueue(async () => void (clock += ms), 'default', m)
+    const loaded = () => queue.loadedGpuModels().map((m) => m.id)
+    return { ...capabilities, model, run, loaded }
+  }
+
+  it('lowers the budget to what ran well, and keeps to it from the next job on', async () => {
+    const { model, run, loaded, learnedGpuBudgetMB, knownAiDevice } = await queueOnCard()
+    const a = model('a', 2_000)
+    const b = model('b', 1_500)
+    const c = model('c', 1_500)
+    // The 20 s first runs are loading, and aren't judged.
+    await run(a, 20_000)
+    for (const ms of [400, 900, 500, 600]) await run(a, ms)
+    await run(b, 20_000)
+    await run(a, 700)
+    await run(c, 20_000)
+    await run(a, 10_300)
+    expect(learnedGpuBudgetMB(knownAiDevice())).toBe(3_500)
+    await run(a, 500)
+    expect(loaded()).toEqual(['c', 'a'])
+  })
+
+  it('does nothing when the same models ran well together before', async () => {
+    const { model, run, learnedGpuBudgetMB, knownAiDevice } = await queueOnCard()
+    const a = model('a', 2_000)
+    await run(a, 0)
+    await run(model('b', 2_000), 0)
+    for (const ms of [500, 500, 500, 500, 10_300]) await run(a, ms)
+    expect(learnedGpuBudgetMB(knownAiDevice())).toBeNull()
+  })
+
+  it('does nothing within the 4 GB default, or on a size chosen in Settings', async () => {
+    const { model, run, learnedGpuBudgetMB, knownAiDevice } = await queueOnCard()
+    const a = model('a', 2_000)
+    await run(a, 0)
+    for (const ms of [500, 500, 500, 10_300]) await run(a, ms)
+    expect(learnedGpuBudgetMB(knownAiDevice())).toBeNull()
+    stored.set('stashly:gpu-memory-gb', '8')
+    await run(model('b', 2_000), 0)
+    await run(a, 10_300)
+    expect(learnedGpuBudgetMB(knownAiDevice())).toBeNull()
+  })
+})
+
 describe('a lost WebGPU device', () => {
   // Each test loads fresh copies: the loss count and the tab's lost flag are per page load.
   async function freshQueue() {

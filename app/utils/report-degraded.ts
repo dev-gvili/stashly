@@ -11,7 +11,7 @@
  * This sends one counter increment per occurrence — no stack traces, no item
  * ids, no filenames, and nothing that blocks the main thread.
  */
-import { aiTier, chosenGpuMemoryGB, detectAiDevice, type AiTier } from '@/ai/capabilities'
+import { aiTier, detectAiDevice, gpuMemoryGB, type AiTier } from '@/ai/capabilities'
 import type { DegradedReason, DegradedStage } from '@/schemas/api.schemas'
 import { isDeviceLostError } from '@/workers/ai-queue'
 
@@ -126,7 +126,8 @@ export async function reportAiFailure(
   if (!AI_FEATURES.includes(featureId)) return false
   const reason = isDeviceLostError(error) ? 'device_lost' : classifyDegradation(error)
   if (notice) noteCapability(reason)
-  return send(featureId as DegradedStage, reason, aiTier(await detectAiDevice(), chosenGpuMemoryGB()))
+  const device = await detectAiDevice()
+  return send(featureId as DegradedStage, reason, aiTier(device, gpuMemoryGB(device)))
 }
 
 /** One report per stage and reason in a page load. */

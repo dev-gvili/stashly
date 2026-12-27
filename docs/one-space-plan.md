@@ -143,15 +143,16 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 
 ## Strong graphics cards
 
-**The memory is found automatically (owner, 27 Dec).** Nobody has to choose it. The first line that gives an answer wins:
+**The memory is found automatically (owner, 27 Dec). Built 27 Dec** in `app/ai/capabilities.ts` and `app/workers/ai-queue.ts`. Nobody has to choose it. The first line that gives an answer wins:
 
 | # | How | Gives |
 |---|---|---|
 | 1 | The size chosen in Settings, if someone did | Stays as an optional override |
 | 2 | WebGPU's `memoryHeaps` | The exact size, but Chrome shows it only with a developer flag on |
 | 3 | A formula over WebGL's card name: generation, class, laptop or desktop, Ti or SUPER | The real size for 9 cards in 10 |
-| 4 | Graphics inside the processor (Intel, Apple, phones) | A quarter of the computer's memory, as today |
-| 5 | Nothing recognised | 4 GB, as today |
+| 4 | Graphics inside the processor (Intel, Apple) | A quarter of the computer's memory, at most 3,000 MB |
+| | A phone or a tablet | The same quarter, at most 1,000 MB |
+| 5 | Nothing recognised | 4 GB |
 
 - **No list of cards** (owner, 27 Dec): one short formula. `RTX 4070 Laptop GPU` reads as generation 4, class 70, laptop. In most cases a laptop card has the memory of the desktop card one class below it, so it gets the 4060's 8 GB, which is right.
 - **Checked against two public sets of real cards**, used only for the check:
@@ -162,10 +163,10 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 | Second, 171 cards, scored once | **154 (90%)** | 11 | 4 | 2 |
 
 - **When it is wrong:** the four too high are two 2 GB GTX 1050s (counted as 4, as today), a 6 GB laptop RTX 3060 variant (8) and a China-only RTX 5090 D V2 (32 for 24). A card with two sizes and one name gets the smaller one, or the size when the name states it.
-- **The app corrects itself, proposal, not tested yet:** on the GTX 1650, going past the real memory showed as one step of 10.3 s against 0.4 to 1 s. The app loads the models anyway, so if a load suddenly stalls like that it lowers the number and remembers it in that browser. No extra work runs in the background.
+- **The app corrects itself.** It times the jobs that run anyway. When one takes 8 times the model's slowest normal run and at least 5 s, with more models loaded than ever ran well, it lowers the number to what did run well and remembers it for that card in that browser. On the GTX 1650, going past the real memory showed as one step of 10.3 s against 0.4 to 1 s. Tested with a clock moved by hand, **not on a real card that ran out of memory**. A model's first run isn't judged, because it includes loading, so a stall that happens only there is missed.
 - Shared memory (Intel, Apple, phones, NVIDIA Spark) isn't on the card, so it is read from the computer's memory. Chrome reports that up to 32 GB, so 128 GB reads as 32. Safari and Firefox don't report it.
 - The formula runs once per tab, on a name the app already reads.
-- **Phones need their own, smaller number.** An iPhone gives neither its name nor its memory, so today it is treated as an 8 GB computer and allowed 2,000 MB. The right number needs a real phone.
+- **Phones have their own limit, 1,000 MB.** An iPhone gives neither its name nor its memory, and before this it was treated as an 8 GB computer and allowed 2,000 MB. The number is a choice, not a measurement: it needs a real phone. It stops two models staying loaded together, but a single model bigger than it (OCR, 1,410 MB) still runs.
 - **Checked in real browsers** on Windows, Linux, macOS and an Android emulator: [what each one gives](measurements/gpu-memory-signals-2026-12-13.md#what-each-browser-gives-a-page-27-dec-2026). Brave reports a false computer memory.
 - **Firefox hides the real card:** it reports an RTX card as "GeForce GTX 980, or similar". The formula ignores that name, so it gets line 5.
 - **NVIDIA Spark:** the name a browser gives on one isn't checked.
@@ -173,9 +174,9 @@ Gemma's numbers were counted in a browser on a software graphics driver. The sam
 
 | | Today | In this plan |
 |---|---|---|
-| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so with 12 GB chosen nothing is ever unloaded | The same, without choosing. An RTX 4090 counts as 24 GB, an RTX 5090 as 32 |
+| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so on a 12 GB card nothing is ever unloaded | The same. An RTX 4090 counts as 24 GB, an RTX 5090 as 32 |
 | Passages at once | Always 16 | By memory: 8, 16, and more on a strong card once measured |
-| Knowing the card's memory | 4 GB assumed until the person changes it | Automatic, as above |
+| Knowing the card's memory | Automatic since 27 Dec, as above | The same |
 | Two models working at the same moment | Never: the queue runs one, because overlapping jobs crashed | Stays off until it is tested on a real strong card. None is available now |
 
 ## Streaming
