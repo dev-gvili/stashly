@@ -1,11 +1,12 @@
 # Dev tunnel: Google login, only the owner gets through.
+# `pnpm tunnel` (scripts/tunnel.ts) fills in the account from .env.
 on_http_request:
   - actions:
       - type: oauth
         config:
           provider: google
   - expressions:
-      - "actions.ngrok.oauth.identity.email != 'asingvili@gmail.com'"
+      - "actions.ngrok.oauth.identity.email != '__TUNNEL_ALLOWED_EMAIL__'"
     actions:
       - type: deny
         config:
