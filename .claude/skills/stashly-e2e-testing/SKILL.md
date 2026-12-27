@@ -53,7 +53,7 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 | `global-teardown.ts` | Cleanup after all tests |
 | `fixtures.ts` | Exports an authenticated `test` fixture (loads session cookie from `.auth/`) |
 | `pages/*.page.ts` | Page Object Models: `auth`, `layout`, `stash`, `upload` |
-| `helpers/` | Shared spec helpers: `quota.ts`, `thumbnail-machine.ts`, `visual-seed.ts` |
+| `helpers/` | Shared spec helpers: `quota.ts`, `thumbnail-machine.ts`, `visual-seed.ts`, `session.ts` (writes a signed-in browser state) |
 | `e2e-bucket.ts` | Gives the seeded E2E user a real S3 bucket on first run (`createUserBucket`, same as onboarding); later runs just `HeadBucket` it. Also `deleteTestBucket`, the one way tests delete a bucket |
 | `constants.ts` | Shared test constants |
 | `auth.spec.ts` | Unauthenticated flows (sign-in, redirects) |
@@ -80,12 +80,13 @@ The `e2e` job in `.github/workflows/ci.yml` runs every spec on every push (tech-
 | `empty-state-shift.spec.ts` | An empty page's title doesn't move on hydration |
 | `ui-debt.spec.ts` | Controls that looked finished and weren't: list view in a folder, Favorites and Pinned; card and row controls and the side margins on a touch phone; Move and Add to collection on the file page; a PDF thumbnail showing the top of its page; a card menu's Preview and Download; Markdown, notifications, Move and Invitations fitting a 390 px phone |
 | `share-link.spec.ts` | Opening a share link as a visitor with no session: a real folder with eight file kinds shown and downloaded, nothing outside it, the password form, and sign-in that comes back to the link |
+| `shared-folder.spec.ts` | A folder shared between two accounts, the guest a new account made per test: invite and accept, open and upload, what an editor and a viewer are offered, removal, leaving with a copy |
 | `ai-roadmap.spec.ts` | The `/stash/ai/roadmap` page |
 
 ## Prerequisites
 
 - `.env` must have `DATABASE_URL` and `BETTER_AUTH_SECRET`
-- A `free` storage plan must exist in the DB (run `pnpm prisma migrate dev` + seed)
+- A `free` storage plan must exist in the DB. **Never run `prisma db seed` for it on a database with data: it empties every table first.** Add that one row the way CI does (`Seed the free storage plan` in `ci.yml`)
 
 ## Seeded users
 

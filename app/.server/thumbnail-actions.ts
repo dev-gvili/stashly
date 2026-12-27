@@ -3,7 +3,7 @@ import { track } from '@/services/vinktar'
 import { log } from '@/services/log'
 import { thumbnailSourceRange } from '@/utils/thumbnail-backfill'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
-import { itemAccessWhere } from '@/services/permission-actions'
+import { accessibleItemIds, workspaceItemWhere } from '@/services/permission-actions'
 import { requireMembership } from '@/services/workspace-actions'
 import { getPresignedUrl } from '@/services/s3'
 import { StashlyError, StashlyErrorCode, toRouteError } from '@/utils/api.errors'
@@ -96,21 +96,36 @@ export function thumbnailLocation(
 }
 
 /**
- * The items `userId` may reach through the thumbnail calls: read access, as
- * `itemAccessWhere`, and an item in trash only for its owner, whose Trash page
- * still draws it. Without the status a grantee kept signing a trashed
- * original (tech-debt item 88).
+ * The item `itemId` for a thumbnail call, when `userId` may reach it: read
+ * access, and an item in trash only for its owners, whose Trash page still
+ * draws it. Without that a grantee kept signing a trashed original (tech-debt
+ * item 88). `itemAccessSql` already refuses a personal item in trash to anyone
+ * else; a workspace item's rule doesn't look at the status, so it is here.
+ *
+ * Both reads run at once, so the check adds no round trip. `null` means no
+ * access or no item, and the callers don't say which.
  */
-function thumbnailAccessWhere(
+async function findThumbnailItem<S extends Prisma.ItemSelect>(
   userId: string,
+  itemId: string,
+  select: S,
   role: PermissionRole = 'read'
-): Prisma.ItemWhereInput {
-  return {
-    AND: [
-      itemAccessWhere(userId, role),
-      { OR: [{ status: { not: ItemStatus.trashed } }, { ownerId: userId }] },
-    ],
-  }
+): Promise<Prisma.ItemGetPayload<{ select: S }> | null> {
+  const [allowed, item] = await Promise.all([
+    accessibleItemIds(userId, [itemId], role),
+    prisma.item.findFirst({
+      where: {
+        id: itemId,
+        OR: [
+          { status: { not: ItemStatus.trashed } },
+          { workspaceId: null },
+          { ownerId: userId },
+        ],
+      },
+      select,
+    }),
+  ])
+  return allowed.length > 0 ? (item as Prisma.ItemGetPayload<{ select: S }> | null) : null
 }
 
 /**
@@ -118,7 +133,7 @@ function thumbnailAccessWhere(
  * file. Resolved server-side so a collaborator backfilling a shared item writes
  * next to the owner's file instead of into their own bucket.
  *
- * Also the read check: the item is read through `itemAccessWhere`, so access
+ * Also the read check: the item is read through `findThumbnailItem`, so access
  * and the bucket come back in one statement, where `hasItemPermission` and
  * then this read took three (measured, tech-debt item 43).
  *
@@ -134,10 +149,7 @@ export async function resolveThumbnailBucket(
   itemId: string,
   role: PermissionRole = 'read'
 ): Promise<string> {
-  const item = await prisma.item.findFirst({
-    where: { id: itemId, ...thumbnailAccessWhere(userId, role) },
-    select: { file: { select: { bucket: true } } },
-  })
+  const item = await findThumbnailItem(userId, itemId, { file: { select: { bucket: true } } }, role)
   if (!item) {
     throw toRouteError(
       StashlyErrorCode.FORBIDDEN,
@@ -419,10 +431,7 @@ export async function createThumbnail(
   view: ViewType = 'grid',
   size: ThumbnailSize = 'medium'
 ) {
-  const item = await prisma.item.findFirst({
-    where: { id: itemId, ...thumbnailAccessWhere(userId) },
-    select: { id: true },
-  })
+  const item = await findThumbnailItem(userId, itemId, { id: true })
   if (!item) {
     throw toRouteError(
       StashlyErrorCode.FORBIDDEN,
@@ -604,22 +613,18 @@ export async function getThumbnailSource(
   userId: string,
   itemId: string
 ): Promise<ThumbnailSource> {
-  // The read check is in the `where` (`itemAccessWhere`): one statement, where
-  // `hasItemPermission` first added two. No row means no access, or no item.
-  const item = await prisma.item.findFirst({
-    where: { id: itemId, ...thumbnailAccessWhere(userId) },
-    select: {
-      id: true,
-      name: true,
-      size: true,
-      type: true,
-      file: { select: { bucket: true, key: true, mimeType: true } },
-      thumbnails: {
-        where: { bucket: { not: null }, stage: { in: [2, 3] } },
-        orderBy: { stage: 'desc' },
-        select: { bucket: true, stage: true },
-        take: 1,
-      },
+  // Nothing found means no access, or no item.
+  const item = await findThumbnailItem(userId, itemId, {
+    id: true,
+    name: true,
+    size: true,
+    type: true,
+    file: { select: { bucket: true, key: true, mimeType: true } },
+    thumbnails: {
+      where: { bucket: { not: null }, stage: { in: [2, 3] } },
+      orderBy: { stage: 'desc' },
+      select: { bucket: true, stage: true },
+      take: 1,
     },
   })
 
@@ -715,7 +720,7 @@ function galleryWhere(
   workspaceId?: string
 ): Prisma.ItemWhereInput {
   // One `AND`, never spreads: the URL filters arrive as `{ AND: [...] }`
-  // and `itemAccessWhere` is one too, so spreading the scope after the
+  // and `workspaceItemWhere` is one too, so spreading the scope after the
   // filters replaced them (and their default status) wholesale. Each clause
   // can only narrow, so no URL filter can widen the scope.
   return {
@@ -729,10 +734,10 @@ function galleryWhere(
       // `buildFiltersFactory` answers `[]` when no filter is set.
       Array.isArray(where) ? {} : where,
       workspaceId
-        ? { workspaceId, ...itemAccessWhere(userId, 'read') }
-        : // `workspaceId: null`: a workspace item the user uploaded belongs
+        ? { workspaceId, ...workspaceItemWhere(userId, 'read') }
+        : // What sits in their drive. `workspaceId: null`: a workspace item belongs
           // to that workspace's gallery, not their personal one.
-          { ownerId: userId, workspaceId: null },
+          { drive: { ownerId: userId }, workspaceId: null },
     ],
   }
 }

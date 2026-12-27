@@ -12,7 +12,7 @@
 - **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` of the main app is still unconfirmed (item 2). Pull requests deploy to a separate preview app since 25 Dec (`fly.preview.toml`).
 - **Thumbnails:** reads are signed and uploads are private.
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
-- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109, 117 and 118 on the owner's word; items 10, 13, 16, 113–116 and 119 open and unblocked.
+- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109, 117, 118 and 120 on the owner's word; items 10, 13, 16, 113–116 and 119 open and unblocked.
 
 **Status at 27 Dec 2026 (items 113–119):** 98 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 12 new and open: 13, 113–116 and 119 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109, 117 and 118 waiting on the owner's word. Items 113–119 aren't new findings: they were open only in TASKS.md, which now points here instead of holding the detail. Items 16 and 17 took in five more of its tasks.
 
@@ -187,7 +187,7 @@
 | 37 | ~~The `.ts` sniff's result is thrown away~~ | 15 | Resolved 2026-11-01: the S3 read dropped; the client's sniff before upload stays | — |
 | 38 | ~~Which upload concurrency limit applies is unknown~~ | 15 | Resolved 2026-10-26 (`78a63f3`): 100, measured; the code now says 100 too | — |
 | 16 | Overlapping UI primitives | 12 | 5 `@radix-ui/*` importers; one global stylesheet left (25 Dec) | — |
-| 17 | Unfinished migrations | 12 | Workspace stubs, unregistered `workspaces/create.tsx`, duplicate flat/nested API routes; which workspace and owner an upload into a workspace folder gets (from item 22) | Deferred to after personal-first (TASKS.md, 4 Oct) |
+| 17 | Unfinished migrations | 12 | Workspace stubs, unregistered `workspaces/create.tsx`, duplicate flat/nested API routes; an upload into a workspace folder must belong to the workspace (decided 27 Dec 2026, from item 22) | Deferred to after personal-first (TASKS.md, 4 Oct) |
 | 39 | ~~One presign request per part~~ | 12 | Resolved 2026-10-26 (`3ddbf90`): part URLs signed 100 at a time, the first 100 in the create answer; 100 MB upload 30 → 10 requests to our server, measured | — |
 | 40 | ~~Media-metadata writes do extra work~~ | 10 | Resolved 2026-10-26 (`51ca00d`): a file with nothing to save sends no POST; one upsert per facet; 2 → 1 statements per save, 7 of 8 racing first saves refused → 0, measured | — |
 | 41 | ~~Dead upload branches~~ | 10 | Resolved 2026-10-26 (`12e3f74`): the 3 unreachable `shouldRevalidate` checks deleted, the quota machine no longer spawned (file kept); actors per upload manager 6 → 5, measured | — |
@@ -269,6 +269,7 @@
 | 117 | **new** Old test users and uploads are still in the dev data | 10 | Two PinTest users, five audit uploads, five test folders in Trash, one worktree, two branches | The owner's word |
 | 118 | **new** The old home overview is unused code | 10 | Delete `overview-components/` (17 files) | The owner's word |
 | 119 | **new** Page loaders repeat their cursor and filter code | 8 | One way to read the cursor, one `parseItemFilters` | Low priority since 9 Oct |
+| 120 | **new** SQL that hides itself can still empty a database | 20 | A login that can't drop or empty tables, daily copies of the dev database, no migration on the preview before a yes | The owner's word |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -395,6 +396,7 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 117 | Old test users and uploads are still in the dev data | Infrastructure | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
 | 118 | The old home overview is unused code | Code | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
 | 119 | Page loaders repeat their cursor and filter code | Code | 1 | 1 | 2 | **8** (Low) | 0.5 day | New 27 Dec |
+| 120 | SQL that hides itself can still empty a database | Infrastructure | 1 | 4 | 2 | **20** (Medium) | 1 day | New 27 Dec |
 
 ## Details
 
@@ -748,6 +750,10 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
   - **Move the flat item API routes to the nested ones.** `shares`, `favorites`, `versions`, `invitations` and `comments/*` answer on a flat address and on `items/:itemId/…`. Move the remaining flat callers, then remove the flat registrations. `pins` and `locks` have only a flat address and aren't part of this.
   - **Who owns a file uploaded into a workspace** (raised 3 Oct). Today the uploader becomes the item's owner and `workspaceId` is never set, so someone whose access to the folder is revoked keeps every file they put there. Decided by the owner on 27 Dec: it belongs to the workspace. The full rule is written out in [#77](https://github.com/dev-gvili/stashly/pull/77). Build it with workspace uploads.
 - **Re-checked 2026-12-25: unchanged.** The workspace stubs, the unregistered `create.tsx`, the five resources registered twice and the missing `workspaceId` in `insertUploadedItem` are all still there.
+- **Decided 2026-12-27 by the owner: the files belong to the workspace.** Not built; it comes with workspace uploads.
+  - **The rule:** a member can upload, and delete what they uploaded, which goes to the workspace's Trash. Only the workspace's owner and admins can restore it or delete it for good, and they can delete anything. A member who is removed loses access to everything, their own uploads included, and the files stay. A member who chooses to leave can first save copies to their own drive.
+  - **Why:** the first thought was that files go back to whoever uploaded them. A team would then lose its contracts or designs the day someone leaves. Shared folders in a personal drive got the same rule (`docs/shared-folders-plan.md`), so there is one to learn.
+  - **What the code needs:** an upload into a workspace must set the item's `workspaceId`, and being the uploader must stop giving access: today `directAccessSql` (`permission-actions.ts`) lets a workspace item's `ownerId` open and delete it, and the upload writes an `owner` grant.
 
 ### 18. `/api/quota` lets a signed-in user change their own quota
 
@@ -1967,6 +1973,14 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Fix:** one cursor helper, and `parseItemFilters(request, seed)`.
 - **Done from the same audit:** `toLibraryStats` (`app/utils/library-stats.ts`, 6 Nov, 5 tests) replaced 12 identical lines in `all.tsx` and `trash.tsx`; the bare `Error` that made a bad parameter a 500 was fixed by `65fe46b` (item 28).
 - **Status 2026-12-27: open, low priority.** Moved to Someday on 9 Oct after 26 days without a start.
+
+### 120. SQL that hides itself can still empty a database
+
+*Infrastructure debt · Impact 1 · Risk 4 · Effort 2 → **20** · est. 1 day · source: the owner, 27 Dec*
+
+- **Evidence:** the owner asked for a real block after a session once migrated on its own and broke the whole database. Three locks went in on 27 Dec ([database-safety.md](database-safety.md)). Tried against a throwaway Postgres with both guards on, a script that put `DROP TABLE` together from pieces still dropped the table. Where hooks don't run (threads of a Claude project), a plain `psql` isn't stopped either.
+- **Fix:** the four proposals in [database-safety.md](database-safety.md#proposals-that-need-the-owner). The first closes the gap: a login for the app that can't drop, empty or alter a table. On the throwaway server Postgres itself then refused every one of those.
+- **Status 2026-12-27: open, waits on the owner.** Each proposal changes the env, a database or a setting. The app and its tests haven't run on such a login yet.
 
 ## Changes since the audit
 

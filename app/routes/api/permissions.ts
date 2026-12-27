@@ -8,6 +8,7 @@ import {
   permissionsApiRouteInput,
 } from '@/schemas/api.schemas'
 import { parseOrRespond, rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
+import { leaveItem } from '@/services/item-actions'
 import {
   listItemPermissionsForUser,
   grantItemPermissionForUser,
@@ -28,8 +29,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
     ).itemId
 
   try {
-    const permissions = await listItemPermissionsForUser(session.user.id, itemId)
-    return data({ permissions })
+    return data(await listItemPermissionsForUser(session.user.id, itemId))
   } catch (e) {
     const err = toErrorInfo(e)
     return data(
@@ -64,6 +64,11 @@ export async function action({ request, context }: Route.ActionArgs) {
         formData.userId,
         formData.itemId
       )
+      return data({ success: true })
+    }
+
+    if (formData.intent === 'leave_item') {
+      await leaveItem(session.user, formData.itemId, { keepCopy: formData.keepCopy })
       return data({ success: true })
     }
 

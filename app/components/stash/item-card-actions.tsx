@@ -2,6 +2,8 @@
 import React from 'react'
 import { useFetcher, useNavigate, href } from 'react-router'
 import { useItemCard } from '@/hooks/useItemCard'
+import { useItemAccess } from '@/hooks/useItemAccess'
+import { useRefusalNotice } from '@/hooks/useRefusalNotice'
 import { usePinItem } from '@/hooks/usePinItem'
 import { useFavorite } from '@/hooks/useFavorite'
 import { useLockItem } from '@/hooks/useLockItem'
@@ -42,6 +44,7 @@ import {
   TrashFillIcon,
   UnlockFillIcon,
 } from '@/components/icons'
+import { LeaveItemDialog } from '@/components/core-components/leave-item-dialog'
 import { RenameDialog } from '@/components/core-components/rename-dialog'
 
 // -- Group primitive ---------------------------------------------------------
@@ -292,7 +295,9 @@ function Lock(props: ItemProps) {
 function Share(props: ItemProps) {
   const [open, setOpen] = React.useState(false)
   const { id, name, type, parentId } = useItemCard()
+  const { canEdit } = useItemAccess()
   const itemType = type === 'folder' ? 'folder' : 'file'
+  if (!canEdit) return null
 
   return (
     <>
@@ -382,6 +387,7 @@ function Activity(props: ItemProps) {
 function Trash(props: ItemProps) {
   const fetcher = useFetcher()
   const { id } = useItemCard()
+  useRefusalNotice(fetcher.data, 'This can’t be moved to Trash')
 
   return (
     <Item
@@ -465,6 +471,34 @@ function Delete(props: ItemProps) {
   )
 }
 
+// -- Leave -------------------------------------------------------------------
+
+/** Gives up what someone shared, with a copy first for whoever wants one. */
+function Leave(props: ItemProps) {
+  const [open, setOpen] = React.useState(false)
+  const { id, name } = useItemCard()
+
+  return (
+    <>
+      <Item
+        variant="destructive"
+        {...props}
+        className={cn('mt-2 items-start hover:cursor-pointer', props.className)}
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          setOpen(true)
+          props.onClick?.(e)
+        }}
+      >
+        <MinusFillIcon className="text-current" />
+        <span className="text-nowrap shrink-0">Leave</span>
+      </Item>
+      <LeaveItemDialog open={open} onOpenChange={setOpen} itemId={id} itemName={name} />
+    </>
+  )
+}
+
 // -- RemoveFromCollection ----------------------------------------------------
 
 interface RemoveFromCollectionProps extends ItemProps {
@@ -531,7 +565,7 @@ interface ActionsRootProps extends React.ComponentPropsWithoutRef<
 
 function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   const fetcher = useFetcher()
-  const { id, name, status, searchParams } = useItemCard()
+  const { id, name, searchParams } = useItemCard()
   const hasChildren = React.Children.count(children) > 0
   const [wasOpened, setWasOpened] = React.useState(false)
 
@@ -548,6 +582,7 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
     .filter(Boolean)
   const selectedKey = selectedIds.join(',')
   const ownsDeleteShortcut = !hasChildren && selectedIds[0] === id
+  useRefusalNotice(fetcher.data, 'These can’t be moved to Trash')
 
   React.useEffect(() => {
     if (!ownsDeleteShortcut) return
@@ -597,7 +632,7 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
       >
         <ScrollArea className="h-full pr-2" type="hidden">
           <section className="max-h-80 space-y-2">
-            {hasChildren ? children : <DefaultMenu status={status} />}
+            {hasChildren ? children : <DefaultMenu />}
           </section>
         </ScrollArea>
       </DropdownMenuContent>
@@ -605,7 +640,13 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   )
 }
 
-function DefaultMenu({ status }: { status: string }) {
+/**
+ * The card's whole menu. In a folder someone else shared, only what the viewer
+ * may do: the server refuses the rest.
+ */
+function DefaultMenu() {
+  const { status } = useItemCard()
+  const { isOwner, canEdit, canMove, canTrash } = useItemAccess()
   if (status === 'trashed') {
     return (
       <>
@@ -625,20 +666,22 @@ function DefaultMenu({ status }: { status: string }) {
         <Favorite />
         <Pin />
       </Group>
-      <Group label="Access">
-        <Share />
-        <Lock />
-      </Group>
+      {canEdit && (
+        <Group label="Access">
+          <Share />
+          {isOwner && <Lock />}
+        </Group>
+      )}
       <Group label="Organize">
         <Copy />
-        <Move />
-        <Rename />
+        {canMove && <Move />}
+        {canEdit && <Rename />}
       </Group>
       <Group label="Information">
         <Activity />
         <Details />
       </Group>
-      <Trash />
+      {canTrash && <Trash />}
     </>
   )
 }
@@ -646,6 +689,7 @@ function DefaultMenu({ status }: { status: string }) {
 // -- Public API --------------------------------------------------------------
 
 export const Actions: typeof ActionsRoot & {
+  Default: typeof DefaultMenu
   Group: typeof Group
   Item: typeof Item
   Preview: typeof Preview
@@ -660,11 +704,13 @@ export const Actions: typeof ActionsRoot & {
   Share: typeof Share
   Invite: typeof Invite
   Activity: typeof Activity
+  Leave: typeof Leave
   Trash: typeof Trash
   Restore: typeof Restore
   Delete: typeof Delete
   RemoveFromCollection: typeof RemoveFromCollection
 } = Object.assign(ActionsRoot, {
+  Default: DefaultMenu,
   Group,
   Item,
   Preview,
@@ -679,6 +725,7 @@ export const Actions: typeof ActionsRoot & {
   Share,
   Invite,
   Activity,
+  Leave,
   Trash,
   Restore,
   Delete,

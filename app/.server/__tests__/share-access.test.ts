@@ -160,20 +160,32 @@ describe('the owner and a live write grantee can manage links', () => {
     }
   })
 
-  it('a live write grantee lists, re-scopes, and creates and revokes a link', async () => {
+  it('a live write grantee sees the links and makes one, and only the owner changes or revokes it', async () => {
     expect((await listShareLinksForItem(writerId, itemId)).map((l) => l.id)).toContain(linkId)
-    expect((await updateShareLinkScope(writerId, linkId, 'users')).scope).toBe('users')
 
     const extra = await createEditLink(writerId, itemId, 'users')
     createdLinks.push(extra.id)
-    await revokeShareLink(writerId, extra.id)
+    // Even a link they made: its password, end date and kind are the item's
+    // security settings, and those are the owner's.
+    for (const change of [
+      () => updateShareLinkScope(writerId, extra.id, 'anonymous'),
+      () => updateShareLinkType(writerId, extra.id, 'view'),
+      () => expireShareLink(writerId, extra.id, new Date()),
+      () => updateShareLinkSettings(writerId, extra.id, { password: 'x' }),
+      () => revokeShareLink(writerId, extra.id),
+      () => revokeAllShareLinksForItem(writerId, itemId),
+    ]) {
+      expect(await outcome(change)).toBe(403)
+    }
+    expect((await updateShareLinkScope(ownerId, linkId, 'users')).scope).toBe('users')
+    await revokeShareLink(ownerId, extra.id)
     expect(await prisma.shareLink.findUnique({ where: { id: extra.id } })).toBeNull()
   })
 })
 
 describe('a link id, which is all it takes to open the link', () => {
   it('is not in the permission list a reader gets, only that one is a link', async () => {
-    const permissions = await listItemPermissionsForUser(readerId, itemId)
+    const { permissions } = await listItemPermissionsForUser(readerId, itemId)
     expect(permissions.filter((p) => p.linkId).map((p) => p.linkId)).toEqual(['link'])
     expect(JSON.stringify(permissions)).not.toContain(linkId)
   })

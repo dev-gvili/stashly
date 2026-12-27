@@ -6,7 +6,7 @@ import type { Prisma } from '@/prisma/client'
 import { buildItemVersionFilters } from '@/utils/filters/itemVersion.filters'
 import { searchFactory } from '@/utils/search'
 import { createActivity } from './activity-actions'
-import { assertItemsAccess } from './permission-actions'
+import { assertItemsAccess, hasItemPermission } from './permission-actions'
 
 // ---------------------------------------------------------------------------
 // Search
@@ -167,7 +167,7 @@ export async function restoreVersion({
 }
 
 /**
- * Delete a version by ID. The item owner (userId) must own the parent item.
+ * Delete a version by ID. Only the item's owner may, as for deleting the item.
  */
 export async function deleteVersion({
   versionId,
@@ -178,12 +178,11 @@ export async function deleteVersion({
 }) {
   const version = await prisma.itemVersion.findUnique({
     where: { id: versionId },
-    include: { item: { select: { ownerId: true } } },
   })
   if (!version) {
     throw toRouteError(StashlyErrorCode.NOT_FOUND, 'Version not found')
   }
-  if (version.item?.ownerId !== ownerId) {
+  if (!version.itemId || !(await hasItemPermission(ownerId, version.itemId, 'owner'))) {
     throw toRouteError(
       StashlyErrorCode.FORBIDDEN,
       'You do not have permission to delete this version'

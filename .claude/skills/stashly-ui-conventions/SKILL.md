@@ -52,6 +52,8 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 
 **Header vs Toolbar**: `app-header.tsx` — sticky top bar with the primary New button, the search/filter/sort field, layout toggle, notifications and color mode. The page toolbar is `PageToolbarPathRail` (`core-components/page-toolbar/`, drawn by `StashPageToolbar`) — back, path, stats badges, and the bulk-action group when a selection exists. The old bottom bar `app-toolbar.tsx` was deleted on 15 Nov 2026.
 
+**An item in someone else's drive carries a `role`** (`withRoles(session.user, items)` in the loader; none means it is theirs). `useItemAccess()` in a card, or `itemAccess(item, userId)`, says what to offer: `isOwner`, `canEdit`, `canMove`, `canTrash`. The server refuses the rest anyway, and `useRefusalNotice` says why where a control has no room to.
+
 **`DataTable` styling**: Accepts a `className` prop applied to the `<Table>` element — use it for background/border/rounding (e.g. `className="bg-card rounded-md"`).
 
 **`DataTable` with `ItemCard` actions**: To use `ItemCard.Actions` inside a `DataTable` row, create a wrapper component that provides `ItemCardContext.Provider` (with `useRouteLoaderData` + `useSearchParams`) and pass it to the `actions` prop: `actions={(item) => <ListRowActions item={item} />}`.
@@ -75,7 +77,7 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 </ItemCard.Actions>
 ```
 
-Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`, `Rename`, `Details`, `Favorite`, `Pin`, `Lock`, `Share`, `Invite`, `Activity`, `Trash`, `Restore`, `Delete`, `RemoveFromCollection`. They read the current item from `useItemCard()`, so they only work inside an `ItemCard`. Menu contents render inside a Radix `DropdownMenuContent` (not force-mounted), so a closed menu costs no DOM.
+Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`, `Rename`, `Details`, `Favorite`, `Pin`, `Lock`, `Share`, `Invite`, `Activity`, `Leave`, `Trash`, `Restore`, `Delete`, `RemoveFromCollection`, and `Default`, the whole menu, to add a row to. They read the current item from `useItemCard()`, so they only work inside an `ItemCard`. Menu contents render inside a Radix `DropdownMenuContent` (not force-mounted), so a closed menu costs no DOM.
 
 ## Layout, surface & z-index
 

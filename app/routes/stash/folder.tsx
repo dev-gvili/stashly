@@ -14,6 +14,7 @@ import {
   getFolderContent,
   retrieveFolderStats,
 } from '@/services/item-actions'
+import { withRoles } from '@/services/permission-actions'
 import { formatSize } from '@/utils/formaters'
 import { StashPageToolbar } from '@/components/views/stash-page-toolbar'
 import type { LibraryStats } from '@/types/stash.types'
@@ -78,8 +79,17 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   // The owner-vs-recipient trim now lives inside breadcrumbs(), so all three
   // callers get it rather than only this one.
 
+  // For someone else's folder only: what the viewer may do, here and with each
+  // item. Their own folders cost no query.
+  const [here, ...items] = await withRoles(session.user, [
+    { id: folder.id, driveId: folder.driveId, workspaceId: folder.workspaceId },
+    ...folderContent.items,
+  ])
+
   return {
     ...folderContent,
+    items: items as typeof folderContent.items,
+    role: here.role,
     crumbs,
     me: params.me,
     folderName: folder?.name ?? null,
@@ -170,6 +180,7 @@ export default ({ loaderData, params }: Route.ComponentProps) => {
           <FilesEmptyState
             variant="folder"
             folderId={params.folderId}
+            readOnly={loaderData.role === 'read'}
             className="h-auto py-16"
           />
         ) : (

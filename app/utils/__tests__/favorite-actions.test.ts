@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { prisma } from '@/services/db'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { toErrorInfo } from '@/utils/api.errors'
-import { ItemType, ItemStatus } from '@/prisma/client'
+import { ItemType, ItemStatus, Prisma } from '@/prisma/client'
 import {
   addFavorite,
   addFavorites,
@@ -11,7 +11,7 @@ import {
   retrieveUserUsageMetrics,
   favoriteItemSelect,
 } from '@/services/item-actions'
-import { itemAccessWhere } from '@/services/permission-actions'
+import { accessibleItemIds } from '@/services/permission-actions'
 import { signThumbnails } from '@/services/thumbnail-actions'
 
 // `Favorite` has no unique constraint (migration
@@ -254,7 +254,9 @@ describe('getFavoritedItems matches the Prisma query it replaced', () => {
 
   const prismaReference = async (cursor: string | undefined, limit: number) => {
     const items = await prisma.item.findMany({
-      where: { favorites: { some: { favoritedById: userId } }, ...itemAccessWhere(userId, 'read') },
+      where: {
+        id: { in: await accessibleItemIds(userId, Prisma.sql`SELECT "itemId" FROM "Favorite" WHERE "favoritedById" = ${userId}`, 'read') },
+      },
       take: limit + 1,
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       cursor: cursor ? { id: cursor } : undefined,

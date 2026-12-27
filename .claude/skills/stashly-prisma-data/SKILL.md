@@ -31,6 +31,8 @@ Models are split across `prisma/models/*.prisma` files and merged. Generated cli
 
 The size/collection functions, and the `Item` write of `stashly_apply_folder_deltas()`, are guarded by `stashly_is_wiping_user()`, so a full user wipe (`emptyUserBucket()`) must set both `stashly.delete_all_data_for_user` and `stashly.delete_all_data_for_user_consent` session flags. Full reference: `docs/data_profile_stashly _prisma_schema.md` → *Custom PostgreSQL Functions & Triggers*.
 
+**Whose is it: the drive, never `ownerId`** (27 Dec): a list of the user's own files filters `drive: { ownerId: userId }`, or `inOwnDriveSql(userId)` in raw SQL. `Item.ownerId` is who uploaded it. Access also comes from any folder above, which no Prisma filter can climb: use `itemAccessSql` in raw SQL, or `accessibleItemIds(userId, ids, role)` and `id: { in }`. A row that carries its parent goes through `hideClosedFolders`, or it tells a guest the name of a folder they can't open.
+
 **Nullable relation filtering**: To filter on fields inside a nullable relation, use `relation: { is: { field: value } }` — **not** `relation: { isNot: null, field: value }`. Prisma's TS types reject field filters alongside `isNot`.
 
 **`orderBy` one-field-per-object rule**: `ItemOrderByWithRelationInput` allows exactly one relation field per object. Never merge two relation sorts into one object — Prisma throws at runtime. Use an array: `[{ folder: { childCount: 'asc' } }, { members: { _count: 'asc' } }]`.
@@ -49,7 +51,7 @@ The size/collection functions, and the `Item` write of `stashly_apply_folder_del
 
 - Import Prisma client from `app/prisma/client` — do NOT use the generated client via tsx or any other path. Concretely: the instance is `import { prisma } from '@/services/db'` (it carries the `PrismaPg` adapter — `new PrismaClient()` throws under Prisma 7 without one), and the `Prisma` namespace/types come from `@/prisma/client` (browser code imports types from `@/prisma/browser` and enums from `@/prisma/enums`), never `@prisma/client` (no app file imports it; it has no `Prisma` export here).
 - **No `--schema` flag**: schema lives in `prisma/models/*.prisma` and is wired through `prisma.config.ts`. Passing `--schema=` fails with "file not found".
-- **DB drift recovery**: if `prisma migrate dev` reports drift and wants to reset (destructive), prefer `prisma db push --accept-data-loss` for non-destructive changes (new nullable columns). The "data loss" warning on adding a unique constraint to a new nullable column is spurious — existing rows are NULL, no duplicates possible.
+- **DB drift: stop and tell the owner.** When `prisma migrate dev` reports drift it suggests `migrate reset`, which deletes everything. Don't run that, `db push --accept-data-loss` or `migrate resolve` to get past it: show the owner the drift (`prisma migrate diff`, which only reads) and wait. A command that writes to a real database is refused until they approve it (`docs/database-safety.md`).
 - **`db push` does NOT auto-regenerate the client** in this repo (Prisma 7 + `prisma.config.ts`). If TS still shows `Property 'X' does not exist on type 'never'` for a new field after push, run `pnpm prisma generate` explicitly.
 - After Prisma schema changes, remind the user to restart the dev server (cached client issues observed).
 

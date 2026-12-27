@@ -1108,13 +1108,18 @@ describe('moveItems', () => {
     expect(origins.get(fromB)).toMatchObject({ fromParentId: b, fromParentName: 'origin-b', toParentId: to })
   })
 
-  it('lets a collaborator with write on the items and the destination move them in the owner’s drive', async () => {
-    const from = await makeFolder('collab-move-from', rootId)
-    const to = await makeFolder('collab-move-to', rootId)
+  it('lets a collaborator move items inside a folder they can edit, in the owner’s drive', async () => {
+    const shared = await makeFolder('collab-move', rootId)
+    const from = await makeFolder('collab-move-from', shared)
+    const to = await makeFolder('collab-move-to', shared)
     const file = await makeFile('collab-moved.txt', from, 5n)
+    // Write on the item and on the destination, each on its own, is no way to
+    // take the item from the people `from` is shared with.
     await grant(file, strangerId, 'write')
     await grant(to, strangerId, 'write')
+    await expect(moveItems([file], to, strangerId)).rejects.toMatchObject({ status: 403 })
 
+    await grant(shared, strangerId, 'write')
     await moveItems([file], to, strangerId)
 
     expect(await prisma.item.findUniqueOrThrow({ where: { id: file } })).toMatchObject({
