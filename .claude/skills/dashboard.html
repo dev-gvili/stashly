@@ -269,7 +269,7 @@ let pollTimer = null;
 
 function parseTasks(md) {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
-  const doc = { title: "Tasks", sections: [] };
+  const doc = { title: "Tasks", intro: [], sections: [] };
   let section = null;
   let item = null;
 
@@ -285,6 +285,7 @@ function parseTasks(md) {
       item = null;
       continue;
     }
+    if (!section && !/^-\s*\[/.test(line)) { doc.intro.push(line); continue; }
     if (!section) { section = { name: "Active", items: [] }; doc.sections.push(section); }
 
     if ((m = line.match(/^-\s*\[([ xX])\]\s?(.*)$/))) {
@@ -307,6 +308,7 @@ function parseTasks(md) {
 
 function serialize(doc) {
   const out = ["# " + doc.title, ""];
+  if (doc.intro && doc.intro.length) { out.push(...doc.intro, ""); }
   for (const sec of doc.sections) {
     out.push("## " + sec.name, "");
     for (const it of sec.items) {
@@ -327,7 +329,7 @@ function inline(src) {
   s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
   s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s = s.replace(/\[([^\]]+)\]\(((?:https?:|docs\/)[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
   s = s.replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
   return s;
 }
