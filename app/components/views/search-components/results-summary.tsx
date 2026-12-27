@@ -43,7 +43,7 @@ export function ResultsSummary({
           top {totalCount === 1 ? 'match' : 'matches'}
         </span>
         {indexedPassages != null && (
-          <span className="text-muted-foreground/70 text-xs tabular-nums">
+          <span className="text-muted-foreground text-xs tabular-nums">
             ({indexedPassages.toLocaleString()} passages indexed)
           </span>
         )}

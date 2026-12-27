@@ -372,7 +372,7 @@ const Item = React.memo(
           {/* The only thing that tells the user whether to retry or sign in
               again, so it is in the row: a touch screen shows no tooltip. */}
           {isFailure(mediafile.status) && mediafile.error && (
-            <p className="line-clamp-2 font-stashly text-xs text-destructive">
+            <p className="line-clamp-2 font-stashly text-xs text-rejected-foreground">
               {mediafile.error}
             </p>
           )}
@@ -488,49 +488,49 @@ const FileIcon = React.forwardRef<
 FileIcon.displayName = 'FileIcon'
 
 const FileName = React.forwardRef<
-  React.ComponentRef<'h1'>,
-  React.ComponentPropsWithoutRef<'h1'>
+  React.ComponentRef<'p'>,
+  React.ComponentPropsWithoutRef<'p'>
 >(({ className, children, ...props }, ref) => (
-  <h1
+  <p
     ref={ref}
     title={`${children}`}
     className={cn(Styles.FileName, className)}
     {...props}
   >
     {children}
-  </h1>
+  </p>
 ))
 FileName.displayName = 'FileName'
 
 export const Total = React.forwardRef<
-  React.ComponentRef<'h1'>,
-  React.ComponentPropsWithoutRef<'h1'>
+  React.ComponentRef<'p'>,
+  React.ComponentPropsWithoutRef<'p'>
 >(({ className, children, ...props }, ref) => {
   const { total } = useUploadCounts()
 
   return (
-    <h1
+    <p
       ref={ref}
       title={`${children}`}
       className={cn(Styles.Total, className)}
       {...props}
     >
       {total}
-    </h1>
+    </p>
   )
 })
 Total.displayName = 'Total'
 
 export const CountDown = React.forwardRef<
-  React.ComponentRef<'h1'>,
-  React.ComponentPropsWithoutRef<'h1'> & { mediafileId: string }
+  React.ComponentRef<'p'>,
+  React.ComponentPropsWithoutRef<'p'> & { mediafileId: string }
 >(({ className, children, mediafileId, ...props }, ref) => {
   const progress = useUploadProgress(mediafileId)
 
   return (
-    <h1 ref={ref} className={cn(Styles.CountDown, className)} {...props}>
+    <p ref={ref} className={cn(Styles.CountDown, className)} {...props}>
       {formatCountdown(progress)}
-    </h1>
+    </p>
   )
 })
 CountDown.displayName = 'CountDown'

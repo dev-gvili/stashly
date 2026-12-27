@@ -33,7 +33,7 @@ export function RefusalNote({
         align="end"
         sideOffset={8}
         collisionPadding={8}
-        className="w-max max-w-64 border-input px-3 py-2 font-stashly text-sm text-destructive shadow-stashly"
+        className="w-max max-w-64 border-input px-3 py-2 font-stashly text-sm text-rejected-foreground shadow-stashly"
         // The focus stays on the page, and a menu closing elsewhere takes the
         // focus back without taking the reason away.
         onOpenAutoFocus={(e) => e.preventDefault()}

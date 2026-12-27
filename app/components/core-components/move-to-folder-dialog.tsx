@@ -560,7 +560,7 @@ export function MoveToFolderDialog({
               <MoveFillIcon className="size-5" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs uppercase tracking-[0.12em] text-muted-foreground/60">
+              <div className="text-xs uppercase tracking-[0.12em] text-muted-foreground">
                 Destination
               </div>
               <div
@@ -615,7 +615,7 @@ function EmptyState({
       <FolderFillIcon className="size-10 opacity-40 text-muted-foreground" />
       <div>
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        {sub && <p className="text-xs mt-1 text-muted-foreground/60">{sub}</p>}
+        {sub && <p className="text-xs mt-1 text-muted-foreground">{sub}</p>}
       </div>
     </div>
   )

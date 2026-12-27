@@ -66,7 +66,7 @@ export function SignInPage({
                 />
                 <div className="flex items-center gap-3">
                   <Separator className="flex-1 bg-sidebar-border" />
-                  <span className="text-xs text-muted-foreground/70">or</span>
+                  <span className="text-xs text-muted-foreground">or</span>
                   <Separator className="flex-1 bg-sidebar-border" />
                 </div>
               </>
@@ -86,7 +86,7 @@ export function SignInPage({
             ) : null}
           </div>
         </div>
-        <p className="text-xs text-muted-foreground/70">
+        <p className="text-xs text-muted-foreground">
           By continuing you agree to the{' '}
           <a href={termsHref} className="text-primary hover:underline">Terms</a> and{' '}
           <a href={privacyHref} className="text-primary hover:underline">Privacy Policy</a>.
