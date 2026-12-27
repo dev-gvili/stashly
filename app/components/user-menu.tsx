@@ -34,7 +34,7 @@ export function UserMenu() {
         >
           <Avatar className="h-8 w-8 rounded-md shadow-stashly">
             <AvatarImage src={user.image || ''} alt={user.name} />
-            <AvatarFallback className="rounded-sm font-stashly">
+            <AvatarFallback className="rounded-sm font-sans">
               {toUserInitial(user.name)}
             </AvatarFallback>
           </Avatar>

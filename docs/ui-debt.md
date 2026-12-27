@@ -4,7 +4,7 @@
 
 ## Summary
 
-**19 open items:** 5 important · 11 minor · 3 cosmetic. 23 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the eleven marked "Fixed (27 Dec)" together. The details below describe what was found. The owner decides the order of the rest.
+**21 open items:** 6 important · 12 minor · 3 cosmetic, two of them partly done. 21 are fixed: 2, 3, 4, 5 and 7 in [#60](https://github.com/dev-gvili/stashly/pull/60), 1, 6 and 8 in [#63](https://github.com/dev-gvili/stashly/pull/63), 9 to 12 in [#70](https://github.com/dev-gvili/stashly/pull/70), and the nine marked "Fixed (27 Dec)" together. The details below describe what was found. The owner decides the order of the rest.
 
 **The second look, 27 Dec.** Every item was opened again in the app, fixed ones too. The twelve fixes from #60, #63 and #70 hold. Items 33 to 42 are new. Item 32 was larger than described, and so was 27.
 
@@ -47,12 +47,12 @@ Related: [tech-debt.md](tech-debt.md) holds what isn't visible on screen (its it
 | 15 | An empty Invitations page on a phone | Missing feedback | Invitations | 3 | 2 | 1 | 25 | Important | Fixed (27 Dec) |
 | 16 | The file panel shows the PDF's inner title | Wording | File page, side panel | 2 | 3 | 1 | 25 | Important | Fixed (27 Dec) |
 | 17 | Workspace pages are placeholders | Missing | Workspaces | 4 | 1 | 1 | 25 | Important | Open |
-| 18 | Small slips | Cosmetic | Several | 1 | 4 | 1 | 25 | Important | Fixed (27 Dec) |
+| 18 | Small slips | Cosmetic | Several | 1 | 4 | 1 | 25 | Important | Partly (27 Dec) |
 | 19 | A refused action says nothing | Missing feedback | Cards, toolbar, new folder, share, collections | 4 | 4 | 3 | 24 | Minor | Open |
 | 20 | The phone header is crowded | Mobile | Every page | 3 | 5 | 3 | 24 | Minor | Open |
 | 21 | The floating bar covers the text | Layout | Markdown page | 3 | 3 | 2 | 24 | Minor | Open |
 | 22 | Search shows AI notices that contradict each other | Wording | Search | 3 | 3 | 2 | 24 | Minor | Open |
-| 23 | The layout switch shows where it does nothing | Consistency | Settings, Trash when empty, Storage, Shares when empty | 2 | 4 | 2 | 24 | Minor | Fixed (27 Dec) |
+| 23 | The layout switch shows where it does nothing | Consistency | Settings, Trash when empty, Storage, Shares when empty | 2 | 4 | 2 | 24 | Minor | Partly (27 Dec) |
 | 24 | Storage offers actions that don't exist | Wording | Storage | 2 | 2 | 1 | 20 | Minor | Fixed (27 Dec) |
 | 25 | Low contrast in light mode | Accessibility | AI roadmap, demo, Search, Invitations | 2 | 2 | 1 | 20 | Minor | Open |
 | 26 | Half a settings tab on a phone | Mobile | Settings | 2 | 3 | 2 | 20 | Minor | Open |
@@ -229,7 +229,7 @@ A file named "Bank statement.pdf" is headed "about:blank", the title stored insi
 
 The search box on a phone shows the ⌘K key. "1 / 3" breaks into two lines in the PDF bar. The initials in the sidebar use a serif font.
 
-**Fix:** Done, all three. The search field in the header had already lost its key; Home's still had it.
+**Fix:** Two are done. The search field in the header had already lost its key and Home's has now, and "1 / 3" stays on one line. Left: the initials (`user-menu.tsx` and `item-panel.tsx`, `font-sans` to `font-stashly`). They are in 12 comparison pictures of `visual.spec.ts`, which have to be replaced from a CI report in the same change.
 
 ### 19. A refused action says nothing
 
@@ -269,7 +269,7 @@ Without a usable GPU the page says "WebGPU available" and "WebGPU unavailable" t
 
 Grid and list buttons appear in the header of pages that have no layout.
 
-**Fix:** Settings, Storage, Trash, Shares, Invitations and the AI pages no longer show it. The unfinished workspace pages and the 404 page still do.
+**Fix:** Settings, Storage, Trash, Invitations and the AI pages no longer show it. Shares still does, because the switch is in its comparison pictures (`visual.spec.ts`), and so do the unfinished workspace pages and the 404 page.
 
 ### 24. Storage offers actions that don't exist
 
@@ -377,7 +377,7 @@ The other two rows of item 33 (`item-card-actions.tsx`). Nothing in the app make
 
 Item 4 on the two pages it left out: with `?layout=list`, a Trash or a Shares page with items in it drew nothing.
 
-**Fix:** Both always show cards, and the layout switch is gone from them (item 23). A real list for Trash is a feature of its own: its folders open inside Trash, not where the list's links go.
+**Fix:** Both always show cards, and Trash has no layout switch any more (item 23). A real list for Trash is a feature of its own: its folders open inside Trash, not where the list's links go.
 
 ### 37. The notifications panel runs off a phone
 

@@ -86,7 +86,7 @@ function UserAvatar({
     <div className="flex items-center gap-2.5">
       <Avatar className="h-8 w-8 rounded-md">
         <AvatarImage src={image || ''} alt={name!} />
-        <AvatarFallback className="rounded-sm font-stashly">
+        <AvatarFallback className="rounded-sm font-sans">
           {toUserInitial(name!)}
         </AvatarFallback>
       </Avatar>
