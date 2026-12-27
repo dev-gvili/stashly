@@ -132,7 +132,7 @@ ShareLink ──── Permission[] (link-based access)
 - **Favorite** — 4 plain indexes (`[favoritedById, id]`, `[itemId, id]`, `[favoritedById, itemId]`, `createdAt`) and **no** unique constraint
 - **Search / SearchChunk** — `Search_vector_idx` and `SearchChunk_vector_idx` are both HNSW with `vector_cosine_ops` (the chunk index was rebuilt as HNSW in `20260815000000_search_query_indexes`; Prisma can't express it, so the model keeps only the name); plus `search_content_trgm_idx` (trigram Gin on `Search.content`), temporal / `itemId` indexes and `@@unique([itemId, ord])` on chunks
 - **AudioMoment** — `AudioMoment_vector_idx` (HNSW, `vector_cosine_ops`, created by hand in the migration) + `@@unique([itemId, tStart])`
-- **SpaceVector** — one partial HNSW index per `kind` (`SpaceVector_<kind>_idx`, created by hand in the migration), which `searchSpace` doesn't use yet, + `@@unique([itemId, kind, ord])` + `@@index([chunkId])` for the cascade
+- **SpaceVector** — no index on `vector`: `searchSpace` reads only the owner's own vectors, and the four HNSW indexes it never used were dropped on 27 Dec 2026. `@@unique([itemId, kind, ord])` + `@@index([chunkId])` for the cascade
 - **OcrLine** — `@@unique([itemId, pageNum, ord])` + `itemId`; **DerivedArtifact** — `@@unique([itemId, featureId])`; **SensitiveFinding** — `scanId`; **TrashItem** — `[trashId, trashedAt]`
 - **File** — `file_bucket_key` on `[bucket, key]`, plus `@unique` on `itemId`
 

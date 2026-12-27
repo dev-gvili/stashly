@@ -38,10 +38,6 @@ model SpaceVector {
   @@unique([itemId, kind, ord])
   /// For the cascade from SearchChunk, which would scan the table without it.
   @@index([chunkId])
-  /// One HNSW cosine index per kind, because each kind is searched by itself.
-  /// Created by hand in the migration.
-  @@index([vector], where: raw("(kind = 'text'::\"SpaceKind\")"), map: "SpaceVector_text_idx")
-  @@index([vector], where: raw("(kind = 'text_en'::\"SpaceKind\")"), map: "SpaceVector_text_en_idx")
-  @@index([vector], where: raw("(kind = 'photo'::\"SpaceKind\")"), map: "SpaceVector_photo_idx")
-  @@index([vector], where: raw("(kind = 'frame'::\"SpaceKind\")"), map: "SpaceVector_frame_idx")
+  /// No index on `vector`, on purpose: a search compares the owner's own vectors
+  /// only (`searchSpace`).
 }

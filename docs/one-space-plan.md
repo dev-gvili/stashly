@@ -100,7 +100,7 @@ One new table. Nothing existing is changed or removed until phase 8.
 | `vector` | `vector(768)` | What the search compares |
 | `createdAt` | date | When it was made |
 
-Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplicating. One cosine index per `kind`, written by hand in the migration, because each kind is searched and scored separately.
+Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplicating. No index on the vectors, see below.
 
 **New column on `SearchChunk`, with phase 7. Not approved yet:**
 
@@ -112,15 +112,15 @@ Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplic
 
 - **Why a table and not more columns:** old and new vectors sit side by side during the switch, and photos and frames have no passage to hang on.
 - **Why save the translation:** a newer model can be applied without translating again. It is never shown as a quote from the file.
-- **The four cosine indexes exist, but the search doesn't use them.** An index holds all drives together and the owner is checked afterwards, so other people's files push a small drive's out. Measured on 21 made-up drives with 20,060 vectors, reading 400 rows. Postgres was told to use the index here; at this size it chose to skip it by itself, but that isn't something to rely on as the table grows:
+- **No cosine index.** Phase 1 made four, one per kind, and they were dropped the same day (owner, 27 Dec). An index holds all drives together and the owner is checked afterwards, so other people's files push a small drive's out. Measured on 21 made-up drives with 20,060 vectors, reading 400 rows. Postgres was told to use the index here; at this size it chose to skip it by itself, but that isn't something to rely on as the table grows:
 
 | Drive | Its passages | Found through the shared index | Found by reading only its own |
 |---|---|---|---|
 | Small | 60 | **0** | 60 |
 | Bigger | 1,000 | 16 of the 400 asked | 400 |
 
-  Reading only the drive's own vectors took about 55 ms for 10,000 and 210 to 470 ms for 50,000 (4 processors, Postgres 16). Until something uses the indexes, they only cost time on every save and space on disk. Phase 2 doesn't use them either, so whether to drop them is for the owner (it needs a migration). Today's MPNet and Earmark searches can also be answered from an index shared by all drives. Whether they lose results that way isn't checked.
-- **Size:** about 3 KB per vector, plus its index. A Hebrew passage takes two.
+  Reading only the drive's own vectors took about 55 ms for 10,000 and 210 to 470 ms for 50,000 (4 processors, Postgres 16). Today's MPNet and Earmark searches can also be answered from an index shared by all drives. Whether they lose results that way isn't checked.
+- **Size:** about 3 KB per vector. A Hebrew passage takes two.
 
 ## Moving existing files
 
@@ -275,6 +275,4 @@ After phase 3, Hebrew search by meaning already works, so it is worth having eve
 
 ## For the owner to decide
 
-1. **Drop the four unused indexes on `SpaceVector`?** Recommended: yes, because they cost time on every save and disk space, and no search reads them. It needs a migration.
-
-Decided 27 Dec: the `SpaceVector` table, one mixed list, the switch for pictures and videos, and translation as the second step. The `contentEn` column is asked about with phase 7.
+Nothing now. Decided 27 Dec: the `SpaceVector` table, one mixed list, the switch for pictures and videos, translation as the second step, and dropping the four unused indexes. The `contentEn` column is asked about with phase 7.

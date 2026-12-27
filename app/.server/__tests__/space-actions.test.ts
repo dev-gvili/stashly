@@ -432,6 +432,13 @@ describe('searchSpace', () => {
     expect(found[0]).toMatchObject({ itemId: mine })
   })
 
+  it('has no index on the vectors, which would only slow each save', async () => {
+    const indexes = await prisma.$queryRaw<{ indexdef: string }[]>`
+      SELECT indexdef FROM pg_indexes WHERE tablename = 'SpaceVector'`
+    expect(indexes.length).toBeGreaterThan(0)
+    expect(indexes.filter(({ indexdef }) => /hnsw|ivfflat/i.test(indexdef))).toEqual([])
+  })
+
   it('refuses a vector it cannot compare', async () => {
     const params = { kind: 'text' as const, model: MODEL }
     await expect(
