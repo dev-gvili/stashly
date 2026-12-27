@@ -15,7 +15,7 @@ You type once, in Hebrew or English, and get one list: photos, videos, sounds an
 | Keep the original Hebrew text | Exact words, names and showing the match need it |
 | Speech goes through Whisper large-v3-turbo, later | Has its own plan (PR #65) |
 
-The numbers in this page come from [the model test](measurements/one-space-model-test-2026-12-26.md), [the mixed drive test](measurements/one-space-mixed-drive-test-2026-12-26.md) and [the memory test](measurements/one-space-memory-2026-12-27.md).
+The numbers in this page come from [the model test](measurements/one-space-model-test-2026-12-26.md), [the mixed drive test](measurements/one-space-mixed-drive-test-2026-12-26.md), [the memory test](measurements/one-space-memory-2026-12-27.md) and [the translation test](measurements/one-space-translation-2026-12-27.md).
 
 ## When a file comes in
 
@@ -23,7 +23,7 @@ The numbers in this page come from [the model test](measurements/one-space-model
 |---|---|---|
 | Document with text | Gemma | One vector per passage |
 | Scan | OCR (today's), then Gemma | The same. Not a vector of the page's picture: that made results worse |
-| Hebrew document or scan | The translator Earmark already uses, then Gemma | A second vector per passage, from its English translation |
+| Hebrew document or scan, **only if translation gets fast enough** | A translator, then Gemma | A second vector per passage, from its English translation |
 | Photo | Gemma | One vector |
 | Video | Gemma on frames, Earmark on the sound track | One vector per frame with its second, plus Earmark's own rows |
 | Sound | Earmark | Earmark's own rows, unchanged |
@@ -80,7 +80,7 @@ One thing to check on the way: Earmark's search raises `hnsw.ef_search`, because
 
 ## Database (needs approval)
 
-One new table and one new column. Nothing existing is changed or removed until phase 8.
+One new table. Nothing existing is changed or removed until phase 8.
 
 **New table `SpaceVector`**: one row for each thing Gemma read.
 
@@ -98,7 +98,7 @@ One new table and one new column. Nothing existing is changed or removed until p
 
 Unique on `itemId` + `kind` + `ord`, so running again replaces instead of duplicating. One cosine index per `kind`, written by hand in the migration, because each kind is searched and scored separately.
 
-**New column on `SearchChunk`:**
+**New column on `SearchChunk`, only if phase 7 is built:**
 
 | Column | Type | What it holds |
 |---|---|---|
@@ -125,19 +125,45 @@ The app's rule stays: on a 4 GB card the models get **3,000 MB** and 1 GB is lef
 
 **Searching fits.** 180 MB on the card.
 
-**Indexing doesn't fit the way it works today.** The app embeds 16 passages at once. For Gemma that is 2,497 MB, and OCR needs 1,410 MB. So Gemma gets **4 passages at once**:
+**Indexing: one model after the other.** OCR and Gemma never work at the same moment, so they don't have to be loaded together either (owner, 27 Dec). OCR reads the whole document first, then Gemma embeds all of it. The app does it page by page today, which is why both stay loaded.
 
-| Working together | Needs | 4 GB card (3,000) | Intel, 8 GB computer (2,000) |
+| Step | Needs | 4 GB card (3,000) | Intel, 8 GB computer (2,000) |
 |---|---|---|---|
-| Gemma, 16 passages + OCR | 3,907 MB | No | No |
-| **Gemma, 4 passages + OCR** | **2,340 MB** | **Yes** | No: they take turns |
-| Gemma, 4 passages, alone | 930 MB | Yes | Yes |
+| 1. OCR, every page | 1,410 MB | Yes | Yes |
+| 2. Gemma, 16 passages at once | 2,497 MB | **Yes** | No |
+| 2. Gemma, 8 passages at once | 1,304 MB | Yes | **Yes** |
 | Gemma, a photo | 497 MB | Yes | Yes |
 | Earmark listening to a file | 77 MB | Yes | Yes |
 
-Taking turns already works: the queue in `ai-queue.ts` runs one graphics job at a time and unloads the model used longest ago when the next one doesn't fit. MPNet and OCR already take turns on such a computer today, because they need 2,740 MB. A search typed during indexing waits for the running job only, and 4 passages make that wait shorter than 16.
+- Each page's text is still saved as soon as it is read, so exact words find it at once and a closed tab loses nothing.
+- Models swap once per document instead of once per page. With MPNet a reload took 3.1 to 3.35 s on the GTX 1650.
+- The number of passages at once follows the memory the device has. Whether 16 is really faster than 8 or 4 isn't measured, and a search typed meanwhile waits for the running batch.
 
 Gemma's numbers were counted in a browser on a software graphics driver. The same count for MPNet came out 7% below the real GTX 1650 measurement, so the real figures will be a little higher.
+
+## Strong graphics cards
+
+A browser tells a page the card's name but not its memory. So the app assumes 4 GB until the person picks a size in Settings, up to "12 GB or more" (11,000 MB for the models).
+
+| | Today | In this plan |
+|---|---|---|
+| Models kept loaded | Everything measured so far adds up to about 7,000 MB, so at 12 GB nothing is ever unloaded | The same |
+| Passages at once | Always 16 | By memory: 8, 16, and more on a strong card once measured |
+| Asking the person | Hidden in Settings | Suggest the size when the card's name isn't a weak one. Needs UI, so its own approval |
+| Two models working at the same moment | Never: the queue runs one, because overlapping jobs crashed | Stays off until it is tested on a real strong card. None is available now |
+
+## Streaming
+
+The upload isn't what takes the time. The file is already on the person's computer, and after an upload the models read it from there, not from storage. What helps is not waiting for a whole step to end:
+
+| Where | Today | Change |
+|---|---|---|
+| OCR | Saves page by page | Stays |
+| Earmark | Reads a stored file in pieces and saves about two minutes of sound at a time | Stays |
+| Whisper, later | Its plan already works in short windows | Text saved and searchable window by window |
+| Processor and graphics card | Take turns | Can work at the same moment: translate page 1 on the processor while OCR reads page 2 on the card |
+
+Starting the models **during** the upload is possible, since the file is local. The app holds them back on purpose until uploads are idle for 2 s, so that is worth trying only with a before-and-after measurement of the upload.
 
 ## Weak devices are the baseline
 
@@ -157,7 +183,11 @@ Owner's rule, 27 Dec: a feature is ready only when it works on the weak devices.
 | Translator, only for Hebrew | 365 MB; people who search sounds in Hebrew have it |
 | Earmark, only with Sound search on | 187 MB, as today |
 
-Translating documents is the slow part: about 25 s a page on one CPU thread of the cloud machine. So it runs only when idle, only for Hebrew text, and search works before it finishes.
+**Translating documents is too slow today.** One page takes 55 s in a browser as the translator runs now, 22 s with 8 sentences together, and 10 s with 4 threads as well. So it isn't in the plan as a given:
+
+- Search works without it: Gemma reads Hebrew directly, right page first 54%, in the first five 89%. Translation raises that to 72% and 93–95%.
+- Next try: the same translator on the graphics card, in batches. An fp16 version exists (728 MB). It is built only if a page takes a few seconds on the owner's computer.
+- **Whisper can't do it.** It translates only from sound, never from text, and its `turbo` model isn't trained to translate: OpenAI says it returns the original language.
 
 **Not known:** how long Gemma takes on a graphics card, on Intel graphics or on a phone.
 
@@ -166,12 +196,12 @@ Translating documents is the slow part: about 25 s a page on one CPU thread of t
 | # | What | Where it can be checked |
 |---|---|---|
 | 1 | **The table** and the actions that save and search it | Cloud: a real Postgres |
-| 2 | **Text on Gemma**, 4 passages at once, behind a switch that is off | Cloud: memory, and the answers on the CPU |
-| 3 | **Check on the owner's computer**, remotely: speed, memory, answers | **Only when it is online.** Text search is switched on after this |
-| 4 | **Photos** | Cloud for the code; the owner's computer before it is switched on |
-| 5 | **One list**, with Earmark's results joined | Cloud: the mixed drive test again, through the app |
-| 6 | **Video frames** | As phase 4 |
-| 7 | **English translation of Hebrew documents** | Cloud for the gain (54% → 72% right page first); the owner's computer for the time |
+| 2 | **Text on Gemma**, after OCR ends, batch size by memory, behind a switch that is off | Cloud: memory, and the answers on the CPU |
+| 3 | **Check on the owner's computer**, remotely: speed, memory, answers, and the translator on the card | **Only when it is online.** Text search is switched on after this |
+| 4 | **One list**: words, Gemma's text and Earmark's sounds together | Cloud: the mixed drive test again, through the app |
+| 5 | **Photos** join the list | Cloud for the code; the owner's computer before it is switched on |
+| 6 | **Video frames** join the list | As phase 5 |
+| 7 | **English translation of Hebrew documents**, only if phase 3 shows a few seconds a page | The owner's computer |
 | 8 | **Remove MPNet** and its vectors | When no drive uses them |
 
 After phase 3, Hebrew search by meaning already works, so it is worth having even if we stop there. Phases 4 to 6 change what people see, so each gets its component list and a browser check in light and dark, phone and desktop.
@@ -192,7 +222,7 @@ After phase 3, Hebrew search by meaning already works, so it is worth having eve
 
 ## For the owner to decide
 
-1. **The new table and the `contentEn` column?** Recommended: yes.
+1. **The new `SpaceVector` table?** Recommended: yes. The `contentEn` column waits for phase 7.
 2. **One mixed list, with exact matches first?** Recommended: yes. The alternative is today's separate groups.
 3. **A switch for photos and videos, "Search what's in pictures", on by default?** Recommended: yes. It adds 109 MB to the text download.
-4. **Translation of documents: automatic when idle, or a switch that starts off?** Recommended: a switch, off by default, because of the 365 MB and the time.
+4. **Leave document translation out until it takes a few seconds a page?** Recommended: yes.

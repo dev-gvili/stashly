@@ -90,4 +90,4 @@ These passages were translated from English in the first place, which favours tr
 
 English only would lose exact-word search, names and quoting the match, so the Hebrew text stays either way.
 
-**Cost:** two vectors per Hebrew passage instead of one, and the translation itself: about 9 s per 1,200 characters on one CPU thread here, roughly 25 s a page. Not measured in a browser.
+**Cost:** two vectors per Hebrew passage instead of one, and the translation itself: about 9 s per 1,200 characters on one CPU thread here, roughly 25 s a page. Measured in a browser the next day: 55 s as it runs today, 10 s at best ([translation test](one-space-translation-2026-12-27.md)).

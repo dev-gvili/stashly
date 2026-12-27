@@ -2,7 +2,7 @@
 
 **Question (owner).** A search uses several models. On a 4 GB card we take 3 GB and leave 1 GB for the browser. Do they fit together?
 
-**Answer.** For a search, yes: only one model uses the graphics card, and it takes 180 MB. For indexing, not as the app works today: Gemma with today's batch of 16 passages takes 2,497 MB, which doesn't fit beside OCR. With 4 passages at a time it takes 930 MB, and it does.
+**Answer.** For a search, yes: only one model uses the graphics card, and it takes 180 MB. For indexing, not as the app works today: Gemma with today's batch of 16 passages takes 2,497 MB, which doesn't fit beside OCR. Loaded one after the other, each fits (owner, 27 Dec): see [the plan](../one-space-plan.md#does-it-fit-in-memory).
 
 ## Method
 
