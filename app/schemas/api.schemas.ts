@@ -762,6 +762,12 @@ export const sharesLoaderInput = z.object({
   itemId: z.string().nonempty(),
 })
 
+/** A share link's password: any text, "1234" and "true" included. */
+const sharePassword = toUserText(z.string().max(256))
+
+/** Schema for POST /s/:linkId, a visitor giving the link's password. */
+export const sharePasswordInput = z.object({ password: sharePassword })
+
 export const sharesApiRouteInput = z.discriminatedUnion('intent', [
   // Create a view-only share link
   z.object({
@@ -769,7 +775,7 @@ export const sharesApiRouteInput = z.discriminatedUnion('intent', [
     itemId: z.string().nonempty(),
     scope: shareScopeSchema,
     downloadable: z.coerce.boolean().optional(),
-    password: z.string().optional(),
+    password: sharePassword.optional(),
     expiresAt: z.coerce.date().optional(),
   }),
   // Create an edit share link
@@ -777,14 +783,14 @@ export const sharesApiRouteInput = z.discriminatedUnion('intent', [
     intent: z.literal('create_edit_link'),
     itemId: z.string().nonempty(),
     scope: shareScopeSchema,
-    password: z.string().optional(),
+    password: sharePassword.optional(),
     expiresAt: z.coerce.date().optional(),
   }),
   // Create an embed share link (always anonymous)
   z.object({
     intent: z.literal('create_embed_link'),
     itemId: z.string().nonempty(),
-    password: z.string().optional(),
+    password: sharePassword.optional(),
     expiresAt: z.coerce.date().optional(),
   }),
   // Create an upload share link (folder-only)
@@ -792,7 +798,7 @@ export const sharesApiRouteInput = z.discriminatedUnion('intent', [
     intent: z.literal('create_upload_link'),
     itemId: z.string().nonempty(),
     scope: shareScopeSchema,
-    password: z.string().optional(),
+    password: sharePassword.optional(),
     expiresAt: z.coerce.date().optional(),
   }),
   // Change the scope of an existing link
@@ -828,7 +834,16 @@ export const sharesApiRouteInput = z.discriminatedUnion('intent', [
   z.object({
     intent: z.literal('update_link_password'),
     linkId: z.string().nonempty(),
-    password: z.coerce.string().optional(),
+    password: sharePassword.optional(),
+  }),
+  // Save several settings of a link at once; one left out stays as it is
+  z.object({
+    intent: z.literal('update_link_settings'),
+    linkId: z.string().nonempty(),
+    expiresAt: z.coerce.date().nullable().optional(),
+    downloadable: z.coerce.boolean().optional(),
+    password: sharePassword.optional(),
+    removePassword: z.literal(true).optional(),
   }),
   // Revoke (delete) a specific share link
   z.object({
@@ -893,6 +908,18 @@ export const versionsApiRouteInput = z.discriminatedUnion('intent', [
     versionId: z.string().nonempty(),
   }),
 ])
+
+/**
+ * A version as `/api/versions` sends it. The payload is JSON, which has no
+ * BigInt, so its size goes out as a number, or null when none was given.
+ */
+export const versionOutput = z.object({ size: z.coerce.number().nullable() }).loose()
+
+/** Answer to `restore_version`: the item's byte counts go out as numbers too. */
+export const restoreVersionOutput = z.object({
+  restored: z.object({ size: z.coerce.number(), inclusiveSize: z.coerce.number() }).loose(),
+  version: versionOutput,
+})
 
 // ====================================================== //
 // =================== Users Api Route ================== //

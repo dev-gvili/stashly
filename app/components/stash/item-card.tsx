@@ -6,6 +6,8 @@ import { ItemCardContext, useItemCard } from '@/hooks/useItemCard'
 import { useItemDragDrop } from '@/hooks/useItemDragDrop'
 import { useItemUrl } from '@/hooks/useItemUrl'
 import { useSelection } from '@/hooks/useSelection'
+import { toFileKind } from '@/components/views/home-components/home-data'
+import type { FileKind } from '@/types/home.types'
 import type { StashItem } from '@/types/stash.types'
 import {
   CardContent,
@@ -283,11 +285,14 @@ function useThumbnailRecovery() {
   }, [revalidator])
 }
 
+/** The kinds whose thumbnail is a picture of a page (PDF, text, code). */
+const PAGE_KINDS = new Set<FileKind>(['document', 'code'])
+
 const ItemThumbnailImage = React.forwardRef<
   HTMLImageElement,
   Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'>
 >((props, ref) => {
-  const { id, thumbnails, name } = useItemCard()
+  const { id, thumbnails, name, category } = useItemCard()
   const live = useLiveThumbnail(id)
   const persisted = thumbnails?.find((t) => t.url && !t.url.startsWith('#'))
   const { className, alt, onError, onLoad, ...rest } = props
@@ -338,6 +343,9 @@ const ItemThumbnailImage = React.forwardRef<
       }}
       className={cn(
         'absolute inset-0 w-full h-full object-cover rounded-md',
+        // A document's or code file's thumbnail is its first page: keep the
+        // top, where the title is, rather than the middle.
+        PAGE_KINDS.has(toFileKind(category)) && 'object-top',
         // Hairline separator so a light photo on a light card (or the reverse)
         // still reads as a distinct surface. Pure black/white only — a tinted
         // neutral picks up the card ground and looks like dirt on the edge.

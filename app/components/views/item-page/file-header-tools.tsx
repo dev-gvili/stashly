@@ -1,3 +1,5 @@
+import { MoveToFolderDialog } from '@/components/core-components/move-to-folder-dialog'
+import { CollectionMenuItems } from '@/components/core-components/page-toolbar/add-to-collection-menu'
 import { RenameDialog } from '@/components/core-components/rename-dialog'
 import { ShareDialog } from '@/components/core-components/share-dialog'
 import {
@@ -19,11 +21,13 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
   Tooltip,
   useSidebar,
 } from '@/components/ui'
 import { useClipboard } from '@/hooks'
+import { useCollectionOptions, type CollectionOption } from '@/hooks/useCollectionOptions'
 import { useFavorite } from '@/hooks/useFavorite'
 import { usePinItem } from '@/hooks/usePinItem'
 import type { StashItemPanel, StashPin } from '@/types/stash.types'
@@ -36,6 +40,8 @@ import { href, useFetcher, useNavigate, useParams, useRouteLoaderData } from 're
 type FileToolbarItem = Pick<StashItemPanel, 'id' | 'name' | 'favorites' | 'owner'> & {
   /** The file's folder (an `Item` column the loader returns): Tripwire's findings link into the file with it. */
   parentId?: string | null
+  parent?: { name: string } | null
+  driveId: string
   status?: string
   pins?: Pick<StashPin, 'pinnedById'>[]
 }
@@ -166,6 +172,45 @@ function useTrashFile(item: FileToolbarItem) {
   }
 }
 
+/**
+ * Adds the file to a collection and says so for a few seconds: nothing else on
+ * the page shows it. Adding it twice is harmless, so the note says where the
+ * file is, not that it is new there.
+ */
+function useAddToCollection(itemId: string) {
+  const fetcher = useFetcher<{ ok?: boolean; success?: boolean; error?: string }>()
+  const [target, setTarget] = React.useState<CollectionOption | null>(null)
+  const pending = fetcher.state === 'submitting'
+  const refused = fetcher.data?.success === false
+  // `ConnectionNotice` speaks for a request that got no reply.
+  const lost = refused && fetcher.data?.error === LOST_REPLY_MESSAGE
+
+  React.useEffect(() => {
+    if (!target || fetcher.state !== 'idle' || !fetcher.data) return
+    const timer = setTimeout(() => setTarget(null), 4000)
+    return () => clearTimeout(timer)
+  }, [target, fetcher.state, fetcher.data])
+
+  const note = (): { text: string; error?: boolean } | null => {
+    if (!target) return null
+    if (pending) return { text: `Adding to ${target.name}…` }
+    if (lost || !fetcher.data) return null
+    if (refused) return { text: fetcher.data.error ?? 'Could not add it', error: true }
+    return { text: `In ${target.name}` }
+  }
+
+  return {
+    note: note(),
+    add: (collection: CollectionOption) => {
+      setTarget(collection)
+      fetcher.submit(
+        { intent: 'add_items_to_collection', collectionId: collection.id, itemIds: itemId },
+        { method: 'POST', action: href('/api/collections') }
+      )
+    },
+  }
+}
+
 function FileActions({
   item,
   url,
@@ -184,6 +229,24 @@ function FileActions({
   const alreadyPinned = item.pins?.some((p) => p.pinnedById === me) ?? false
   const { pinned, toggle: togglePin, isPending: pinPending } = usePinItem(item.id, alreadyPinned)
   const [shareOpen, setShareOpen] = React.useState(false)
+  const [moveOpen, setMoveOpen] = React.useState(false)
+  const [moveError, setMoveError] = React.useState<string | null>(null)
+  const [collectionsOpen, setCollectionsOpen] = React.useState(false)
+  const collections = useCollectionOptions(collectionsOpen)
+  // The list replaces the menu's rows (a phone has no room for a submenu
+  // beside them), and the row that had the focus goes with them.
+  const menuRef = React.useRef<HTMLDivElement>(null)
+  React.useEffect(() => {
+    if (collectionsOpen) menuRef.current?.focus()
+  }, [collectionsOpen])
+  const { add: addToCollection, note: collectionNote } = useAddToCollection(item.id)
+  const note = trashing
+    ? { text: 'Moving to Trash…' }
+    : trashError
+      ? { text: trashError, error: true }
+      : moveError
+        ? { text: moveError, error: true }
+        : collectionNote
   const { copy: copyLink, copied: linkCopied } = useClipboard()
 
   const [isDownloading, setIsDownloading] = React.useState(false)
@@ -249,6 +312,18 @@ function FileActions({
         itemType="file"
         parentId={item.parentId}
       />
+      {/* The move answers with the file's new address, so the page follows it. */}
+      <MoveToFolderDialog
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
+        itemId={item.id}
+        itemName={item.name}
+        itemType="file"
+        sourceParentId={item.parentId ?? null}
+        sourceParentName={item.parent?.name}
+        driveId={item.driveId}
+        onError={(message) => message !== LOST_REPLY_MESSAGE && setMoveError(message)}
+      />
       <ToolButton
         label="Download"
         onClick={handleDownload}
@@ -264,14 +339,14 @@ function FileActions({
       >
         <LinkIcon className="size-5" />
       </ToolButton>
-      <DropdownMenu modal={false}>
+      <DropdownMenu modal={false} onOpenChange={(open) => open && setCollectionsOpen(false)}>
         {/* Closing the menu focuses the button, whose tooltip would then cover
             the note below. */}
         <Tooltip
           content="More"
           side="bottom"
           align="center"
-          className={trashing || trashError ? 'hidden' : undefined}
+          className={note ? 'hidden' : undefined}
           asChild
         >
           <DropdownMenuTrigger asChild>
@@ -291,73 +366,102 @@ function FileActions({
           </DropdownMenuTrigger>
         </Tooltip>
         <DropdownMenuContent
+          ref={menuRef}
           align="end"
           sideOffset={8}
-          className="flex-col flex rounded-md shadow-stashly overflow-hidden font-stashly border border-input p-2 bg-sidebar max-w-max"
-        >
-          {/* The other stages carry a panel button of their own. */}
-          {isVideo && (
-            <DropdownMenuItem
-              className={menuItem}
-              onSelect={() => (panel.isMobile ? panel.setOpenMobile(true) : panel.toggleSidebar())}
-            >
-              <DetailsFillIcon className="size-5 text-current" /> Details
-            </DropdownMenuItem>
+          className={cn(
+            'flex-col flex rounded-md shadow-stashly overflow-hidden font-stashly border border-input p-2 bg-sidebar max-w-max',
+            collectionsOpen && 'max-h-80 w-56 overflow-y-auto'
           )}
-          <DropdownMenuItem className={menuItem} onSelect={() => setShareOpen(true)}>
-            <ShareItemFillIcon className="size-5 text-current" /> Share
-          </DropdownMenuItem>
-          {/* The two inline actions a phone hides, offered here instead. */}
-          <DropdownMenuItem
-            className={cn(menuItem, 'md:hidden')}
-            disabled={isDownloading}
-            onSelect={handleDownload}
-          >
-            <DownloadFillIcon className="size-5 text-current" /> Download
-          </DropdownMenuItem>
-          <DropdownMenuItem className={cn(menuItem, 'md:hidden')} onSelect={() => copyLink(url)}>
-            <LinkIcon className="size-5 text-current" /> {linkCopied ? 'Copied!' : 'Copy link'}
-          </DropdownMenuItem>
-          <DropdownMenuItem className={menuItem}>
-            <CollectionFillIcon className="size-5 text-current" /> Add to collection
-          </DropdownMenuItem>
-          <RenameDialog
-            defaultName={item.name}
-            intent="rename_item"
-            extraData={{ itemId: item.id }}
-            action="/api/items"
-            title="Rename item"
-          >
-            <DropdownMenuItem
-              className={menuItem}
-              onSelect={(e) => e.preventDefault()}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <RenameFillIcon className="text-current size-5!" /> Rename
-            </DropdownMenuItem>
-          </RenameDialog>
-          <DropdownMenuItem className={menuItem}>
-            <MoveFillIcon className="text-current size-5" /> Move
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            className={menuItem}
-            disabled={trashing}
-            onSelect={trash}
-          >
-            <TrashFillIcon className="size-5 text-current" /> Trash
-          </DropdownMenuItem>
+        >
+          {collectionsOpen ? (
+            <>
+              <DropdownMenuLabel className="text-xs text-muted-foreground">
+                Add to collection
+              </DropdownMenuLabel>
+              <CollectionMenuItems {...collections} onSelect={addToCollection} />
+            </>
+          ) : (
+            <>
+              {/* The other stages carry a panel button of their own. */}
+              {isVideo && (
+                <DropdownMenuItem
+                  className={menuItem}
+                  onSelect={() => (panel.isMobile ? panel.setOpenMobile(true) : panel.toggleSidebar())}
+                >
+                  <DetailsFillIcon className="size-5 text-current" /> Details
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem className={menuItem} onSelect={() => setShareOpen(true)}>
+                <ShareItemFillIcon className="size-5 text-current" /> Share
+              </DropdownMenuItem>
+              {/* The two inline actions a phone hides, offered here instead. */}
+              <DropdownMenuItem
+                className={cn(menuItem, 'md:hidden')}
+                disabled={isDownloading}
+                onSelect={handleDownload}
+              >
+                <DownloadFillIcon className="size-5 text-current" /> Download
+              </DropdownMenuItem>
+              <DropdownMenuItem className={cn(menuItem, 'md:hidden')} onSelect={() => copyLink(url)}>
+                <LinkIcon className="size-5 text-current" /> {linkCopied ? 'Copied!' : 'Copy link'}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className={menuItem}
+                onSelect={(e) => {
+                  e.preventDefault()
+                  setCollectionsOpen(true)
+                }}
+              >
+                <CollectionFillIcon className="size-5 text-current" /> Add to collection
+              </DropdownMenuItem>
+              <RenameDialog
+                defaultName={item.name}
+                intent="rename_item"
+                extraData={{ itemId: item.id }}
+                action="/api/items"
+                title="Rename item"
+              >
+                <DropdownMenuItem
+                  className={menuItem}
+                  onSelect={(e) => e.preventDefault()}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <RenameFillIcon className="text-current size-5!" /> Rename
+                </DropdownMenuItem>
+              </RenameDialog>
+              <DropdownMenuItem
+                className={menuItem}
+                onSelect={() => {
+                  setMoveError(null)
+                  setMoveOpen(true)
+                }}
+              >
+                <MoveFillIcon className="text-current size-5" /> Move
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                className={menuItem}
+                disabled={trashing}
+                onSelect={trash}
+              >
+                <TrashFillIcon className="size-5 text-current" /> Trash
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {(trashing || trashError) && (
+      {note && (
         <p
-          role={trashError ? 'alert' : 'status'}
+          role={note.error ? 'alert' : 'status'}
           className={cn(
-            'absolute top-full right-0 z-50 mt-2 w-max max-w-64 rounded-md border border-input bg-popover px-3 py-2 font-stashly text-sm shadow-stashly',
-            trashError ? 'text-destructive' : 'text-popover-foreground'
+            // Beside the toolbar from md up: the details panel, drawn over the
+            // header, covers what hangs below it.
+            'absolute top-full right-0 z-50 mt-2 md:top-0 md:right-full md:mt-0 md:mr-2 w-max max-w-64 rounded-md border border-input bg-popover px-3 py-2 font-stashly text-sm shadow-stashly',
+            note.error ? 'text-destructive' : 'text-popover-foreground'
           )}
         >
-          {trashError ?? 'Moving to Trash…'}
+          {note.text}
         </p>
       )}
     </div>

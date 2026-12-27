@@ -2,7 +2,7 @@
 
 This document covers the two mechanisms by which users can grant others access to their items: **Share Links** (URL-based, anonymous or scoped) and **Invitations** (addressed to an email, direct access grants).
 
-> **Status.** Share links can be created, changed and revoked, but **no route serves a link's URL**: nothing calls `findShareLinkByUrl` / `findActiveShareLink`, and `app/routes.ts` has no `/s/:linkId` route. The link flows below describe what a link records, not access anyone can use yet. A link password is stored as given in `ShareLink.password`. Invitations work end to end inside the app; **no email is sent**, so the recipient finds the invitation in their notifications or at `/:me/stash/invitations` (nothing imports `app/.server/email.ts`).
+> **Status.** Share links open at `/s/:linkId` since 26 Dec 2026 ([Opening a Link](#opening-a-link)). `view` and `edit` links open a file or folder to look at and download; `embed` and `upload` links, and links to a collection, answer "can't be opened yet". Invitations work end to end inside the app; **no email is sent**, so the recipient finds the invitation in their notifications or at `/:me/stash/invitations` (nothing imports `app/.server/email.ts`).
 
 ---
 
@@ -15,6 +15,7 @@ This document covers the two mechanisms by which users can grant others access t
    - [Creating Links](#creating-links)
    - [Managing Links](#managing-links)
    - [Revoking Links](#revoking-links)
+   - [Opening a Link](#opening-a-link)
    - [Share Link Flows](#share-link-flows)
 3. [Invitations](#3-invitations)
    - [Multi-Recipient Model](#multi-recipient-model)
@@ -96,7 +97,8 @@ type ShareLinkOptions = {
 | `expire_link`              | `expireShareLink(actorId, linkId, expiresAt)`           | Sets a future expiry                                                                                    |
 | `remove_link_expiry`       | `updateShareLinkSettings(actorId, linkId, { expiresAt: null })` | Removes the expiry                                                                                      |
 | `update_link_downloadable` | `updateShareLinkSettings(...)`                          | Toggles download permission                                                                             |
-| `update_link_password`     | `updateShareLinkSettings(...)`                          | Sets or changes the link password. Nothing clears it: an omitted `password` leaves it as it is           |
+| `update_link_password`     | `updateShareLinkSettings(...)`                          | Sets or changes the link password. An omitted `password` leaves it as it is |
+| `update_link_settings`     | `updateShareLinkSettings(...)`                          | What the share window's Apply sends: any of end date, download and password in one request. `expiresAt: null` and `removePassword` take one off |
 
 ### Revoking Links
 
@@ -106,6 +108,26 @@ type ShareLinkOptions = {
 | `revoke_all_links` | `revokeAllShareLinksForItem(actorId, itemId)` | Finds all links for the item, bulk-deletes permissions + links atomically |
 
 ---
+
+### Opening a Link
+
+`/s/:linkId` is outside the app layout, because it also opens for people with no account. Every function in `app/.server/share-visit-actions.ts` runs the whole gate itself (`checkShareLink`), in this order; the first check that fails is the answer, and no answer but `open` names the item:
+
+| Check | Refused with |
+| --- | --- |
+| The link exists, is not revoked (its `Permission` is live) or past `expiresAt` | `unavailable` |
+| Its item is not in Trash | `unavailable` |
+| `organization`: a member, now, of the **item's** workspace; a private item only opens for its owner. `users`: the owner, or a live grant on the item (plus membership for a workspace item) | `sign-in` when signed out, else `unavailable` |
+| The password was given in this browser | `password` |
+| It is a `view` or `edit` link to a file or folder | `unsupported` |
+
+- **`unavailable` is one answer for "no such link" and "not for you"**, with the same text and a 404.
+- **A folder link opens what is inside the folder, at any depth**, never above or beside it (`findInside` walks up the parents). Each item is `/s/:linkId/items/:itemId`; its `/download` redirects to a 5-minute signed address, only when `downloadable` isn't `false`. With downloads off the file still reaches the browser to be shown, so a determined visitor can keep it. A signed address works until it ends (viewing: 1 hour), even if the link is revoked meanwhile.
+- **Passwords** are stored as `scrypt$salt$hash` (`share-password.ts`) and never returned by `/api/shares`. One saved as plain text before 26 Dec 2026 still opens and is hashed the first time it does. An empty one is refused (400). The right one leaves a signed 12-hour cookie made from the stored hash, so changing the password shuts everyone out. Five tries per address and 100 per link in 15 minutes, counted before checking; the count is in the server's memory, so a restart clears it and each machine counts alone.
+- **The id is the key to the link**, so it is kept out of analytics, error reports (`withoutShareIds`, `app/utils/share-paths.ts`) and the request log, and someone who can only read an item sees that it has a link, not which (`listItemPermissionsForUser`).
+- Sign-in comes back to the link through `?next=`, which accepts only share pages (`safeNextPath`).
+
+Tests: `share-visit.test.ts` (every check), `share-paths.test.ts`, `tests/e2e/share-link.spec.ts`.
 
 ### Share Link Flows
 
@@ -575,6 +597,7 @@ Returns all share links for an item with their permission details.
 | `remove_link_expiry`       | `linkId`                 |                                         |
 | `update_link_downloadable` | `linkId`, `downloadable` |                                         |
 | `update_link_password`     | `linkId`                 | `password` (omitted: no change)         |
+| `update_link_settings`     | `linkId`                 | `expiresAt`, `downloadable`, `password`, `removePassword` |
 | `revoke_link`              | `linkId`                 |                                         |
 | `revoke_all_links`         | `itemId`                 |                                         |
 

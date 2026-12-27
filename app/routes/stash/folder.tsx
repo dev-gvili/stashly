@@ -3,6 +3,7 @@ import { isSearchIndexSubmission } from '@/utils/revalidation'
 import { FileCardDetail } from '@/components/core-components/file-card-variants'
 import { FolderCardTab } from '@/components/views/folder-card-components/folder-card-tab'
 import { GridLayout } from '@/components/views/grid-view'
+import { ListLayout } from '@/components/views/list-view'
 import { FilesEmptyState } from '@/components/states/files-empty-state'
 import { usePagination } from '@/hooks/usePagination'
 import { useCreatedItems } from '@/hooks/useUpload'
@@ -172,15 +173,18 @@ export default ({ loaderData, params }: Route.ComponentProps) => {
             className="h-auto py-16"
           />
         ) : (
-          <GridLayout>
-            {items.map((item) =>
-              item.type === 'folder' ? (
-                <FolderCardTab key={item.id} {...item} />
-              ) : (
-                <FileCardDetail key={item.id} item={item} showActions />
-              )
-            )}
-          </GridLayout>
+          <>
+            <ListLayout items={items} />
+            <GridLayout>
+              {items.map((item) =>
+                item.type === 'folder' ? (
+                  <FolderCardTab key={item.id} {...item} />
+                ) : (
+                  <FileCardDetail key={item.id} item={item} showActions />
+                )
+              )}
+            </GridLayout>
+          </>
         )}
       </SelectionProvider>
       <div className="col-span-full flex justify-center mt-2">

@@ -14,8 +14,7 @@ app.disable('x-powered-by')
 
 // Share one HTTP server for both the app and Vite's HMR WebSocket. Serving HMR
 // over the same port the page is served from means the HMR client connects to
-// the page's own host/port (works through tunnels like ngrok on 443 and plain
-// localhost alike) instead of a separate port a tunnel can't forward.
+// the page's own host/port instead of a separate one.
 const httpServer = createServer(app)
 
 if (DEVELOPMENT) {
@@ -57,6 +56,8 @@ if (DEVELOPMENT) {
     '/assets',
     express.static('build/client/assets', { immutable: true, maxAge: '1y' })
   )
+  // A share link's id opens the link, so it stays out of the log.
+  morgan.token('url', (req) => String('originalUrl' in req ? req.originalUrl : req.url).replace(/sl_[\w-]{8,}/g, 'sl_…'))
   app.use(morgan('tiny'))
   app.use(express.static('build/client', { maxAge: '1h' }))
   app.use(await import(BUILD_PATH).then((mod) => mod.app))

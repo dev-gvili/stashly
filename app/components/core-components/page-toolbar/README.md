@@ -60,8 +60,9 @@ selection.
 
 Path-rail always shows it; the removed variants swapped their
 `<h1>` for it once `useBreadcrumbs()` reports more than one crumb. (Path-rail
-inverts the test: with **no** crumbs it falls back to a plain label derived from
-`location.state?.name` or the last URL segment, and hides its Back button.) Your
+inverts the test: with **no** crumbs it shows an `<h1>` with `location.state?.name`
+or the last URL segment, and hides its Back button. A `title` prop replaces the
+path with that `<h1>` and keeps the Back button.) Your
 route loader must return `crumbs` for any of this to appear:
 
 ```tsx

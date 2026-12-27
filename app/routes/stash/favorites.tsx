@@ -3,6 +3,7 @@ import { LoadMoreItems } from '@/components/core-components/buttons'
 import { isSearchIndexSubmission } from '@/utils/revalidation'
 import { FolderCardTab } from '@/components/views/folder-card-components/folder-card-tab'
 import { GridLayout } from '@/components/views/grid-view'
+import { ListLayout } from '@/components/views/list-view'
 import { itemVariants } from '@/components/views/variants'
 import { usePagination } from '@/hooks/usePagination'
 import { getFavoritedItems } from '@/services/item-actions'
@@ -63,9 +64,13 @@ export default function Favorites() {
 
   return (
     <div className="w-full relative space-y-4">
+      {items.length > 0 && (
+        <h1 className="font-stashly text-3xl font-semibold tracking-tighter">Favorites</h1>
+      )}
       <SelectionProvider items={items.map((i) => i.id)}>
         {/* No empty grid: it appears after hydration (`?layout=` is written
             then) and would move the empty state. */}
+        {items.length > 0 && <ListLayout items={items} />}
         {items.length > 0 && (
           <GridLayout>
             {items.map((item) => (

@@ -17,7 +17,7 @@ One report of what stands between the working tree and `main`. **It changes noth
    git status --porcelain
    git ls-files --others --exclude-standard
    ```
-   Flag: `.env*` (except `.env.example`), `options/` directories and `option-*.css` (design experiments, never commit), `*.tmp.*` scratch scripts, `ckpt/` leftovers, files you can't explain.
+   Flag: `.env*` (`.env.example` too, unless the owner approved that change), `options/` directories and `option-*.css` (design experiments, never commit), `*.tmp.*` scratch scripts, `ckpt/` leftovers, files you can't explain.
 2. **Types**: `node .claude/hooks/check-staged-types.mjs --all` (the CI gate; the baseline is `.claude/tsc-baseline.json`). Only at the end of a task, never mid-edit; skip for className/copy-only changes. Report new errors by file, and baseline slack ("an error you fixed is still allowed"); run `--update-baseline` only if asked.
 3. **Targeted tests**: map changed files to their `__tests__/` neighbours and run just those (`pnpm test <path>`). Report counts. One full `pnpm test` only if the change is broad, once, no flake loops (a flake is reproduced in its own file). Files needing a database are listed in CLAUDE.md.
 4. **Build-only hazards** (dev never shows them): a route exporting something that reaches a `.server` module; a removed use of a `@/services/*` import whose import line remains; a new server dependency that can't be bundled. If any applies, say `pnpm build` is the only check and offer it.

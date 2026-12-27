@@ -55,7 +55,8 @@ async function call(
     if (result instanceof Response) return { status: result.status, body: await result.json() }
     const wrapped = result as { type?: string; data?: Answer['body']; init?: { status?: number } }
     if (wrapped.type !== 'DataWithResponseInit') return { status: 200, body: result as Answer['body'] }
-    return { status: wrapped.init?.status ?? 200, body: wrapped.data ?? {} }
+    // A resource route's `data()` goes out as JSON, which throws on a BigInt.
+    return { status: wrapped.init?.status ?? 200, body: await Response.json(wrapped.data ?? {}).json() }
   } catch (thrown) {
     const { status, message } = toErrorInfo(thrown)
     return { status: status ?? 500, body: { error: message } }
@@ -257,6 +258,29 @@ describe('/api/comments and /api/versions', () => {
     }
     expect((await prisma.item.findUniqueOrThrow({ where: { id: itemId } })).updatedAt).toEqual(before.updatedAt)
     expect((await call(versions.action, writer, { params, form: create })).status).toBe(201)
+  })
+
+  it('restores a version, answering with sizes as numbers', async () => {
+    const form = { intent: 'restore_version', versionId }
+    expect(await call(versions.action, writer, { params: { itemId }, form })).toMatchObject({
+      status: 200,
+      body: {
+        success: true,
+        result: { restored: { id: itemId, size: 0, inclusiveSize: 0 }, version: { id: versionId, size: null } },
+      },
+    })
+  })
+
+  it('makes, lists and reads a version, with its size as a number', async () => {
+    const params = { itemId }
+    const form = { intent: 'create_version', label: 'sized', size: '1500' }
+    const made = await call(versions.action, writer, { params, form })
+    expect(made).toMatchObject({ status: 201, body: { version: { label: 'sized', size: 1500 } } })
+    const id = made.body.version.id as string
+
+    const { versions: listed } = (await call(versions.loader, reader, { params })).body
+    expect(listed.find((v: { id: string }) => v.id === id).size).toBe(1500)
+    expect((await call(versions.loader, reader, { params: { itemId, versionId: id } })).body.version.size).toBe(1500)
   })
 })
 

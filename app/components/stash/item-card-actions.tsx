@@ -197,7 +197,7 @@ function Favorite(props: ItemProps) {
       {...props}
       disabled={isPending}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
         toggle()
         props.onClick?.(e)
@@ -222,7 +222,7 @@ function Pin(props: ItemProps) {
       {...props}
       disabled={isPending}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
         toggle()
         props.onClick?.(e)
@@ -246,7 +246,7 @@ function Lock(props: ItemProps) {
       {...props}
       disabled={isPending}
       onClick={(e) => {
-        e.preventDefault()
+        // No preventDefault: it is what kept the menu open after the click.
         e.stopPropagation()
         toggle()
         props.onClick?.(e)
@@ -486,6 +486,18 @@ function RemoveFromCollection({
 
 // -- Root --------------------------------------------------------------------
 
+/**
+ * Keeps the last Favorite, Pin and Lock answers after the menu closes and its
+ * rows unmount. A list doesn't take in reloaded rows (`usePagination`), so
+ * without this the next opening offered the action just done.
+ */
+function ToggleMemory({ itemId }: { itemId: string }) {
+  useFavorite(itemId)
+  usePinItem(itemId)
+  useLockItem(itemId)
+  return null
+}
+
 interface ActionsRootProps extends React.ComponentPropsWithoutRef<
   typeof Button
 > {
@@ -496,6 +508,7 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   const fetcher = useFetcher()
   const { id, name, status, searchParams } = useItemCard()
   const hasChildren = React.Children.count(children) > 0
+  const [wasOpened, setWasOpened] = React.useState(false)
 
   // Selection lives in the page URL, but every card mounts its own Actions, so
   // a `window` listener per card fires once per rendered card on a single
@@ -533,7 +546,9 @@ function ActionsRoot({ children, ...triggerProps }: ActionsRootProps) {
   }, [ownsDeleteShortcut, selectedKey, fetcher])
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} onOpenChange={(open) => open && setWasOpened(true)}>
+      {/* Only once opened: a long list mounts nothing extra. */}
+      {wasOpened && <ToggleMemory itemId={id} />}
       <DropdownMenuTrigger
         onClick={(e) => e.stopPropagation()}
         asChild

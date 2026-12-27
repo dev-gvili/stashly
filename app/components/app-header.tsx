@@ -66,7 +66,7 @@ export function AppHeader() {
       className={cn(
         // A size container on every page, so its controls fit the header's
         // own width (which the sidebar changes) and can never widen the page.
-        'bg-background z-40 flex items-center h-14 justify-between pl-0 pr-2 py-2 sticky top-0 shrink-0 gap-2 @container/header'
+        'bg-background z-40 flex items-center h-14 justify-between pl-0 max-md:pl-2 pr-2 py-2 sticky top-0 shrink-0 gap-2 @container/header'
       )}
     >
       {/* Below md the sidebar is a sheet, and its own trigger sits inside it;

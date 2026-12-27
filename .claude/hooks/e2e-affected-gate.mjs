@@ -38,6 +38,7 @@ const RULES = [
   [/^app\/.*settings/i, ['settings']],
   [/^app\/.*caption/i, ['image-caption']],
   [/^app\/.*(tripwire|sensitiv|gliner|share-dialog)/i, ['tripwire']],
+  [/^app\/.*(\/share\/|share-(visit|password|paths|actions))|^app\/\.server\/permission-actions/i, ['share-link']],
   [/^app\/.*(bucket|\/s3\.)/i, ['bucket-repair']],
   [/^app\/.*(earmark|audio-demux|audio-moment|sound-search|sound-evidence)/i, ['earmark']],
   [/^app\/.*(header|filters)/i, ['header-responsive']],

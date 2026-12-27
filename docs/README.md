@@ -23,7 +23,7 @@ last checked against `main` on 2026-12-25.
 | [ai-pipeline.md](ai-pipeline.md) | Every model that runs in the browser and where it is used, the WebGPU queue, OCR engines, embedding backfill |
 | [notebooks/webgpu-ai-check.ipynb](notebooks/webgpu-ai-check.ipynb) | Colab notebook that runs the app's embeddings, OCR and captions in headless Chrome on a free NVIDIA T4. Not yet run on a real GPU (25 Dec 2026) |
 | [notifications-sse.md](notifications-sse.md) | Live notifications: Postgres `NOTIFY` → `LISTEN` bridge → SSE → client reducer; metrics and pooling |
-| [sharing-and-invitations.md](sharing-and-invitations.md) | Share links (no route serves them yet) and invitations |
+| [sharing-and-invitations.md](sharing-and-invitations.md) | Share links, the page they open, and invitations |
 | [video-metadata-and-thumbnails.md](video-metadata-and-thumbnails.md) | How a video's size, length and preview frame are read in the browser (`app/utils/video.ts`), with measurements of 16 Nov 2026 |
 | [code-viewer.md](code-viewer.md) | The Monaco code viewer: language services, hover, outline, Go to Definition, Format Document, embedded SQL |
 | [markdown-reader.md](markdown-reader.md) | The Markdown stage: streaming, sanitising, links, Monaco-coloured code blocks, Mermaid |

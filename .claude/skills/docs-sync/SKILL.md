@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Docs sync
 
-CLAUDE.md says the file and the auto-memory (`C:\Users\PoshI\.claude\projects\X--stashly\memory\`) must agree, and that dated facts appear in several places where the newest date wins.
+CLAUDE.md says the file and the auto-memory (`~/.claude/projects/X--stashly/memory/`) must agree, and that dated facts appear in several places where the newest date wins.
 
 **Core principle: change the places together, and only what actually changed.** If an instruction in CLAUDE.md looks wrong or conflicts, tell the owner and wait; don't edit it yourself, and don't edit CLAUDE.md unasked (a significant change authorizes updating it per Development Workflow step 2, but not rewriting rules).
 

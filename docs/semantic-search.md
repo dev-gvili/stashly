@@ -55,7 +55,9 @@ once its row exists, whether or not its card is on screen. The steps:
 3. **OCR**, when a PDF's text comes back empty. It runs as a feature of the
    registry (`app/ai/registry.ts`, through `feature.machine.ts`); the older
    `ocr.machine.ts` runs only behind the `stashly:ai-registry` dev switch.
-4. **Image captions** (`caption.machine.ts`), when their switch is on.
+4. **Image captions**, when their switch is on. They run as a registry feature
+   too (`app/ai/features/caption/`); the older `caption.machine.ts` runs only
+   behind the same dev switch.
 
 Vectors, OCR and captions wait in a deferred lane while any upload is moving bytes
 (tech-debt item 53). The server owns chunk text: the client only sends vectors

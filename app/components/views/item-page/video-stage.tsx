@@ -102,9 +102,10 @@ const TOUCH_FRAME =
 const TOUCH_PANEL =
   'pointer-coarse:absolute pointer-coarse:inset-x-2 pointer-coarse:bottom-2 pointer-coarse:z-20 pointer-coarse:mx-auto pointer-coarse:flex pointer-coarse:max-w-xl pointer-coarse:flex-col-reverse pointer-coarse:rounded-xl pointer-coarse:border pointer-coarse:border-border pointer-coarse:bg-popover/80 pointer-coarse:px-2 pointer-coarse:py-1 pointer-coarse:text-popover-foreground pointer-coarse:shadow-md pointer-coarse:backdrop-blur-md pointer-coarse:transition-opacity pointer-coarse:duration-300'
 
-/** Upright: below the picture, as wide as the page, and never hidden. */
+/** Upright: below the picture, as wide as the page, and never hidden. `px-1`
+ * keeps its seven buttons 44px wide on a 375px screen. */
 const TOUCH_PANEL_BELOW =
-  'pointer-coarse:portrait:inset-x-auto pointer-coarse:portrait:top-full pointer-coarse:portrait:bottom-auto pointer-coarse:portrait:left-1/2 pointer-coarse:portrait:mt-3 pointer-coarse:portrait:w-[100cqw] pointer-coarse:portrait:-translate-x-1/2 pointer-coarse:portrait:border-input pointer-coarse:portrait:bg-card pointer-coarse:portrait:shadow-none'
+  'pointer-coarse:portrait:inset-x-auto pointer-coarse:portrait:top-full pointer-coarse:portrait:bottom-auto pointer-coarse:portrait:left-1/2 pointer-coarse:portrait:mt-3 pointer-coarse:portrait:w-[100cqw] pointer-coarse:portrait:-translate-x-1/2 pointer-coarse:portrait:border-input pointer-coarse:portrait:bg-card pointer-coarse:portrait:px-1 pointer-coarse:portrait:shadow-none'
 
 /** One of the seven equal buttons. */
 const TOUCH_BUTTON = 'pointer-coarse:h-11 pointer-coarse:w-full'

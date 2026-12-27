@@ -59,7 +59,7 @@ export function MatchGroup({
         className={
           layout === 'list'
             ? 'flex flex-col gap-2.5'
-            : 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] grid-rows-[repeat(auto-fill,minmax(10rem,1fr))]'
+            : 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] sm:grid-rows-[repeat(auto-fill,minmax(10rem,1fr))]'
         }
       >
         {children}

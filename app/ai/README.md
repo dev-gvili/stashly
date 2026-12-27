@@ -13,7 +13,7 @@ naming it.
 
 | Feature    | Switch (`gate`) | After an upload, by default                           | Also runs from                                                         |
 | ---------- | --------------- | ----------------------------------------------------- | ---------------------------------------------------------------------- |
-| `caption`  | `caption`       | the **legacy** `caption.machine`, not this feature    | the item panel button, backfill                                        |
+| `caption`  | `caption`       | this feature (registry)                               | the item panel button, backfill                                        |
 | `ocr`      | `index`         | this feature (registry)                               | backfill                                                               |
 | `tripwire` | `shareScan`     | nothing: it scans at share time only                  | the share dialog (`useTripwireScan` calls `runTripwire`), backfill     |
 | `parallax` | none            | nothing                                               | the "Depth map" button only (`manualOnly`)                             |

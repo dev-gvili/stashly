@@ -6,6 +6,8 @@ import { parseFormData, parseSearchParams } from '@/utils/parsers'
 import {
   versionsLoaderInput,
   versionsApiRouteInput,
+  versionOutput,
+  restoreVersionOutput,
 } from '@/schemas/api.schemas'
 import { parseOrRespond, rethrowAsResponse, toErrorInfo } from '@/utils/api.errors'
 import {
@@ -34,7 +36,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   if (versionId) {
     try {
       const version = await getVersion(session.user.id, versionId)
-      return data({ version })
+      return data({ version: versionOutput.parse(version) })
     } catch (e) {
       const err = toErrorInfo(e)
       return data(
@@ -50,7 +52,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
 
   try {
     const versions = await listVersions(session.user.id, itemId)
-    return data({ versions })
+    return data({ versions: versions.map((v) => versionOutput.parse(v)) })
   } catch (e) {
     const err = toErrorInfo(e)
     return data(
@@ -82,7 +84,7 @@ export async function action({ request, params, unstable_url, context, unstable_
         version: formData.version ?? null,
         size: formData.size ?? null,
       })
-      return data({ version }, { status: 201 })
+      return data({ version: versionOutput.parse(version) }, { status: 201 })
     }
 
     if (formData.intent === 'restore_version') {
@@ -91,7 +93,7 @@ export async function action({ request, params, unstable_url, context, unstable_
         itemId,
         userId: session.user.id,
       })
-      return data({ success: true, result })
+      return data({ success: true, result: restoreVersionOutput.parse(result) })
     }
 
     if (formData.intent === 'delete_version') {

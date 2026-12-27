@@ -55,9 +55,9 @@ export function OverviewDetailCard({
         </ItemCard.Thumbnail>
 
         {/* Checkbox + actions fade in on hover and stay while the menu is open
-            or the item is checked, so the dropdown can't disappear under the
+            or the item is checked (always on touch, which has no hover), so the dropdown can't disappear under the
             pointer. `group/card` is the named group ItemCard's root declares. */}
-        <ItemCard.Header className="absolute inset-x-0 top-0 z-20 hidden p-2! group-hover/card:flex! has-[[data-slot=dropdown-menu-trigger][data-state=open]]:flex! has-[[data-slot=item-checkbox][data-state=checked]]:flex!">
+        <ItemCard.Header className="absolute inset-x-0 top-0 z-20 hidden p-2! group-hover/card:flex! pointer-coarse:flex! has-[[data-slot=dropdown-menu-trigger][data-state=open]]:flex! has-[[data-slot=item-checkbox][data-state=checked]]:flex!">
           <ItemCard.Checkbox
             name="selectedItems"
             value={item.id}

@@ -87,9 +87,9 @@ test.describe('thumbnail machine — scheduler boots', () => {
   test('starts exactly one manager, with the memory lane open and downloads active', async ({
     page,
   }) => {
-    const uploadPage = new UploadPage(page)
-    await uploadPage.goto(TEST_USER_ID)
-    await expectManagerReady(page)
+    // Not Home: a file another spec left there may still be waiting for its
+    // thumbnail, and its job is then in the queue.
+    await openEmptyFolder(page)
 
     const state = await readManager(page)
 

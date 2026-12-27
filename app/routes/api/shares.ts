@@ -151,6 +151,17 @@ export async function action({ request, context }: Route.ActionArgs) {
         return data({ success: true, link })
       }
 
+      case 'update_link_settings': {
+        const { expiresAt, downloadable, password, removePassword } = parsedData
+        const link = await updateShareLinkSettings(actorId, parsedData.linkId, {
+          ...(expiresAt !== undefined && { expiresAt }),
+          ...(downloadable !== undefined && { downloadable }),
+          ...(password !== undefined && { password }),
+          ...(removePassword && { password: null }),
+        })
+        return data({ success: true, link, settingsSaved: true })
+      }
+
       case 'revoke_link': {
         await revokeShareLink(actorId, parsedData.linkId)
         return data({ success: true })

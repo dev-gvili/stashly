@@ -68,6 +68,7 @@ export const ACTION_INTENTS: ReadonlySet<string> = new Set([
   'remove_link_expiry',
   'update_link_downloadable',
   'update_link_password',
+  'update_link_settings',
   'revoke_link',
   'revoke_all_links',
   'grant_permission',

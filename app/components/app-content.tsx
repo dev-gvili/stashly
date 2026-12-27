@@ -9,7 +9,9 @@ const AppContent = ({ children }: { children: React.ReactNode }) => {
     <div className="relative h-screen w-full bg-background">
       <AppHeader />
       <SidebarInset id={id} className="bg-transparent">
-        <main className="relative h-screen w-full overflow-hidden pb-16 pr-2">
+        {/* From md up the sidebar's own gutter is the left margin; on a phone
+            the sidebar is a sheet, so the page brings one. */}
+        <main className="relative h-screen w-full overflow-hidden pb-16 pr-2 max-md:pl-2">
           {/* One dot field behind every route's top edge (was repeated per page).
               bg-fixed anchors the dots to the viewport so the sticky page
               toolbar, which repaints them over its own background, lines up. */}

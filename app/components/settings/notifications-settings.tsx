@@ -13,7 +13,11 @@ const ROWS: { key: NotificationKey; label: string; description: string }[] = [
   { key: 'weekly', label: 'Weekly storage summary', description: 'Every Monday, by email' },
 ]
 
-/** Notifications: four switches, saved one at a time as they change. */
+/**
+ * Notifications: four switches, all marked "Not built yet", because nothing
+ * reads a preference when a notification is made and no email is sent. Take
+ * `unavailable` off a row once its preference is read.
+ */
 export function NotificationsSettings({ prefs }: { prefs: Record<NotificationKey, boolean> }) {
   const [failed, onError] = useSaveError()
   return (
@@ -26,6 +30,7 @@ export function NotificationsSettings({ prefs }: { prefs: Record<NotificationKey
             prefKey={row.key}
             label={row.label}
             description={row.description}
+            unavailable="Not built yet"
             checked={prefs[row.key]}
             onError={onError}
           />

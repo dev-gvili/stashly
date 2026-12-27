@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { href, useFetcher, useParams } from 'react-router'
+import { useState } from 'react'
 import { CollectionFillIcon } from '@/components/icons'
+import { useCollectionOptions, type CollectionOption } from '@/hooks/useCollectionOptions'
 import { Button } from '@/ui/button'
 import { Tooltip } from '@/ui/tooltip'
 import {
@@ -11,12 +11,36 @@ import {
   DropdownMenuTrigger,
 } from '@/ui/dropdown-menu'
 
-export type CollectionRef = { id: string; name: string }
+export type CollectionRef = CollectionOption
+
+/**
+ * The rows of an "Add to collection" menu: one per collection, or why there
+ * are none. Shared by the selection toolbar and the file page's menu.
+ */
+export function CollectionMenuItems({
+  collections,
+  loading,
+  onSelect,
+}: ReturnType<typeof useCollectionOptions> & {
+  onSelect: (collection: CollectionRef) => void
+}) {
+  if (loading) return <DropdownMenuItem disabled>Loading…</DropdownMenuItem>
+  if (collections.length === 0)
+    return <DropdownMenuItem disabled>No collections yet</DropdownMenuItem>
+  return collections.map((col) => (
+    <DropdownMenuItem
+      key={col.id}
+      onSelect={() => onSelect({ id: col.id, name: col.name })}
+    >
+      <CollectionFillIcon className="size-4" />
+      <span className="truncate">{col.name}</span>
+    </DropdownMenuItem>
+  ))
+}
 
 /**
  * The selection toolbar's "Add to collection": a rail button that opens a list
- * of the user's collections. The list is the collections page's own loader
- * data, fetched when the menu first opens, so no new route exists for it.
+ * of the user's collections. The list comes from `useCollectionOptions`.
  *
  * @example
  * <AddToCollectionMenu onSelect={(col) => addItems(col, selectedIds)} />
@@ -26,18 +50,8 @@ export function AddToCollectionMenu({
 }: {
   onSelect: (collection: CollectionRef) => void
 }) {
-  const { me } = useParams()
-  const fetcher = useFetcher<{ collections: CollectionRef[] }>()
   const [open, setOpen] = useState(false)
-
-  useEffect(() => {
-    if (open && me && fetcher.state === 'idle' && !fetcher.data) {
-      fetcher.load(href('/:me/stash/collections', { me }))
-    }
-  }, [open, me, fetcher])
-
-  const collections = fetcher.data?.collections ?? []
-  const loading = !fetcher.data
+  const options = useCollectionOptions(open)
 
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
@@ -56,21 +70,7 @@ export function AddToCollectionMenu({
         <DropdownMenuLabel className="text-xs text-muted-foreground">
           Add to collection
         </DropdownMenuLabel>
-        {loading ? (
-          <DropdownMenuItem disabled>Loading…</DropdownMenuItem>
-        ) : collections.length === 0 ? (
-          <DropdownMenuItem disabled>No collections yet</DropdownMenuItem>
-        ) : (
-          collections.map((col) => (
-            <DropdownMenuItem
-              key={col.id}
-              onSelect={() => onSelect({ id: col.id, name: col.name })}
-            >
-              <CollectionFillIcon className="size-4" />
-              <span className="truncate">{col.name}</span>
-            </DropdownMenuItem>
-          ))
-        )}
+        <CollectionMenuItems {...options} onSelect={onSelect} />
       </DropdownMenuContent>
     </DropdownMenu>
   )

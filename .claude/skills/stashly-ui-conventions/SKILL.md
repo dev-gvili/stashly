@@ -82,6 +82,10 @@ Available sub-components: `Group`, `Item`, `Preview`, `Download`, `Copy`, `Move`
 
 **`Card` component pattern**: Always override Card defaults — never use a bare `<Card>` without explicit classes. Full pattern: `<Card className="border border-input rounded-md surface-glass bg-card p-0 overflow-hidden">`. `CardHeader`: `flex items-baseline px-4 py-4`. `CardTitle`: `text-sm uppercase font-stashly`. `CardDescription`: `text-sm text-muted-foreground`. `CardContent`: `p-4`. **Tile cards are a second, deliberate pattern** (collection, home and file cards, the overview panels in `overview-components/`): `rounded-2xl border border-border/50 bg-card` with `overflow-hidden`, and a `border-b border-border/50` between cover and body. Use it for browsable tiles, the panel pattern for page sections. Don't mix them in one grid.
 
+**Touch has no hover**: Tailwind's `hover:` / `group-hover:` rules don't apply on a touch screen, so a control revealed by hover also needs its `pointer-coarse:` twin (`pointer-coarse:flex!`, `:visible` or `:opacity-100`). The item cards, `DataTable` rows and the Gallery tile do this.
+
+**Page margins on a phone**: `app-content.tsx` and the header bring 8px on both sides (`max-md:pl-2`, `pr-2`); from `md` up the sidebar's gutter is the left one. A page adds its own padding evenly, not to one side.
+
 ## Typography, icons & inputs
 
 **Inline icons in tables/lists**: Use `size-5` — matches the standard icon scale used in `DataTable` cells and list rows. Don't override icon color unless intentional (they inherit `text-current`).
