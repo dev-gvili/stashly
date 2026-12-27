@@ -239,6 +239,15 @@ function MarkdownPre({
   return <MermaidBlock code={fence.code} fallback={block} />
 }
 
+/** A table scrolls sideways in a box of its own, as a code block does. */
+function MarkdownTable({ node: _node, ...props }: ComponentProps<'table'> & { node?: unknown }) {
+  return (
+    <div className="overflow-x-auto">
+      <table {...props} />
+    </div>
+  )
+}
+
 const REMARK_PLUGINS = [remarkGfm]
 
 /** Blocks a landing can sit on: the smallest units a source line opens. */
@@ -370,7 +379,13 @@ function MarkdownReader({ text, headings, itemId }: MarkdownDoc & { itemId: stri
         // line off the top, left and bottom edges. Matches the text/code stage.
         className="relative h-[calc(100vh-4rem)] min-h-0 min-w-0 flex-1 overflow-hidden rounded-md border-2 border-input bg-card! p-0 shadow-stashly"
       >
-        <ScrollArea key="markdown" type="hover" className="h-full">
+        {/* block, not Radix's table: a table grows to its widest code word, table
+            or fence, and the end of every line was cut off on a phone. */}
+        <ScrollArea
+          key="markdown"
+          type="hover"
+          className="h-full [&_[data-slot=scroll-area-viewport]>div]:block!"
+        >
           {/* pb-24: the floating toolbar overlays the bottom — extra padding so
               the last block can scroll fully above it. */}
           <article className="markdown-stage mx-auto w-full px-4 pb-8 group-has-[[data-echo-card]]/echo:pb-80 font-stashly">
@@ -390,6 +405,7 @@ function MarkdownReader({ text, headings, itemId }: MarkdownDoc & { itemId: stri
                 // re-renders the identical <pre> for every other language, so
                 // the stylesheet still owns the block's look.
                 pre: MarkdownPre,
+                table: MarkdownTable,
               }}
             >
               {text}

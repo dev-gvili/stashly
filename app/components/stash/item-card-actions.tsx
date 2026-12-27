@@ -1,10 +1,12 @@
 // app/components/stash/item-card-actions.tsx
 import React from 'react'
-import { useFetcher, href } from 'react-router'
+import { useFetcher, useNavigate, href } from 'react-router'
 import { useItemCard } from '@/hooks/useItemCard'
 import { usePinItem } from '@/hooks/usePinItem'
 import { useFavorite } from '@/hooks/useFavorite'
 import { useLockItem } from '@/hooks/useLockItem'
+import { useDownloadItems } from '@/hooks/useDownloadItems'
+import { useItemUrl } from '@/hooks/useItemUrl'
 import useConfirm from '@/hooks/useConfirm'
 import { toFavorite } from '@/utils/converters'
 import { cn } from '@/utils/styles'
@@ -84,20 +86,43 @@ const Item = React.forwardRef<
 >
 Item.displayName = 'Actions.Item'
 
-// -- Stateless sub-components ------------------------------------------------
+// -- Sub-components ----------------------------------------------------------
 
+/** Opens the item's page, as a click on its card does. */
 function Preview(props: ItemProps) {
+  const { id, type, parentId, user, searchParams } = useItemCard()
+  const navigate = useNavigate()
+  const itemUrl = useItemUrl()
   return (
-    <Item {...props}>
+    <Item
+      {...props}
+      onClick={(e) => {
+        e.stopPropagation()
+        const to = itemUrl({ type, id, parentId: parentId || '', ownerId: user.id })
+        navigate(`${to}?layout=${searchParams.get('layout') ?? 'grid'}`)
+        props.onClick?.(e)
+      }}
+    >
       <PreviewIcon className="text-current" />
       Preview
     </Item>
   )
 }
 
+/** Saves the file, as the selection toolbar does. A folder can't be downloaded yet. */
 function Download(props: ItemProps) {
+  const { id, type } = useItemCard()
+  const { download, isDownloading } = useDownloadItems()
   return (
-    <Item {...props}>
+    <Item
+      {...props}
+      disabled={type !== 'file' || isDownloading}
+      onClick={(e) => {
+        e.stopPropagation()
+        void download([id])
+        props.onClick?.(e)
+      }}
+    >
       <DownloadFillIcon className="text-current" />
       Download
     </Item>

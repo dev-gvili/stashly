@@ -1165,6 +1165,8 @@
   color: var(--foreground);
   font-size: var(--font-size, 0.9375rem);
   line-height: 1.7;
+  /* A long word, like a path in code, breaks instead of widening the page. */
+  overflow-wrap: anywhere;
 }
 .markdown-stage h1,
 .markdown-stage h2,
@@ -1374,6 +1376,8 @@
   width: 100%;
   border-collapse: collapse;
   margin: var(--spacing) 0;
+  /* Whole words in cells: a wide table scrolls in its own box (MarkdownTable). */
+  overflow-wrap: normal;
 }
 
 .markdown-stage th,
