@@ -18,6 +18,8 @@ metadata:
 
 Every model in Stashly runs **client-side**, most on WebGPU and some on the CPU through WASM. Most use `@huggingface/transformers`; PaddleOCR and the depth model use `onnxruntime-web` directly, and Tesseract has its own library. There is no server-side inference. Consumers: text embedding, PDF OCR, captions, Tripwire, Echo, Earmark, Parallax. Image saliency (thumbnail stage 3) goes through the queue but runs no model.
 
+**What runs where.** **AI features**: all inference runs **in the browser, on WebGPU** where the model needs it (Hugging Face transformers, ONNX Runtime; Earmark and Tripwire fall back to the CPU) — query/chunk embeddings, PDF OCR (PaddleOCR PP-OCRv6 on `onnxruntime-web` in a worker, Tesseract.js Hebrew+English on the CPU for low-confidence pages), image captions (Florence-2 `<MORE_DETAILED_CAPTION>` in `caption.worker.ts`, saved to `Item.description` only when empty), spoken narration (Echo), depth maps (Parallax), sound search (Earmark), the sensitive-data check before sharing (Tripwire), and Whisper on the demo page only. Captions, OCR and those four are features in `app/ai/registry.ts` (`app/ai/README.md`). Thumbnail crops run no model: the browser's face detector, else the centre. Everything on the GPU funnels through the priority queue in `app/workers/ai-queue.ts`; a cached model must drop itself on `isDeviceLostError` (a Windows GPU reset otherwise fails every later job in the tab)
+
 ## The shared queue — `app/workers/ai-queue.ts`
 
 One WebGPU context. Concurrent inference crashes with device-lost / context-busy errors, so **every consumer funnels through `enqueue(fn, priority)`** and exactly one job touches the GPU at a time. Never call a model directly.

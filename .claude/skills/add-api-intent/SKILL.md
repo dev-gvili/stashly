@@ -5,7 +5,7 @@ description: Use to add one new `intent` to an existing Stashly API action route
 
 # Add an API intent
 
-Load `stashly-prisma-data` (queries, Zod). For a whole new feature (new route), use CLAUDE.md → New Feature Checklist instead.
+Load `stashly-prisma-data` (queries, Zod) and `stashly-routes`. For a whole new feature (new route), use the New feature checklist in `stashly-routes` instead.
 
 **Core principle: extend, don't duplicate.** Find the existing route and its actions file; a "reuse" plan must not add files.
 

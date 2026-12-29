@@ -132,7 +132,7 @@ Quota is charged to the **folder's** drive, so a collaborator's upload is paid
 for by the folder's owner; `Item.ownerId` stays the uploader. Under load the
 folder sizes, child count and quota charge go through a delta log applied by
 `app/.server/size-rollup.ts`. See [quota-and-machines.md](quota-and-machines.md)
-and CLAUDE.md → Development.
+and the `stashly-prisma-data` skill.
 
 ### Folders for a folder upload
 

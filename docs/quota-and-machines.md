@@ -17,7 +17,7 @@ the `stashly-item-lifecycle` skill.
 
 A drive pays for what is on it: an upload charges the **folder's** drive, so a
 collaborator's upload is paid for by the folder's owner. Refunds follow
-`Item.driveId`, never the acting user. CLAUDE.md → Development has the details.
+`Item.driveId`, never the acting user. The `stashly-prisma-data` skill has the details.
 
 ## Status
 
