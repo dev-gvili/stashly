@@ -1616,7 +1616,7 @@ async function rankByVector(
 
 /**
  * The same ranker over One Space's vectors (`SpaceVector`), for a drive its
- * model has read in full. It compares every passage of the drive, so there is
+ * model has read (`isSpaceTextReady`). It compares every passage of the drive, so there is
  * no index depth to run out of, and shows only files that stand out from the
  * rest (`spaceMinScore`), because this model scores every pair high.
  */

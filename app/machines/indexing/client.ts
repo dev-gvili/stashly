@@ -139,3 +139,26 @@ export function isIndexingIdle(): boolean {
     snapshot.matches({ deferred: 'running' })
   )
 }
+
+/**
+ * Calls `onDone` each time the queue runs out of work after indexing uploaded
+ * files, OCR included: their text is all saved then. Runs of a button or the
+ * backfill don't count.
+ *
+ * @returns Stops the calls.
+ *
+ * @example
+ * const stop = onUploadsIndexed(() => wakeBackfill())
+ */
+export function onUploadsIndexed(onDone: () => void): () => void {
+  let hadUploads = false
+  const subscription = indexingQueue.subscribe(({ context: { queue, running } }) => {
+    // Only uploads pass through these two.
+    if (queue.length + running.size > 0) hadUploads = true
+    else if (hadUploads && isIndexingIdle()) {
+      hadUploads = false
+      onDone()
+    }
+  })
+  return () => subscription.unsubscribe()
+}

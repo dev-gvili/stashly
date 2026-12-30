@@ -8,7 +8,8 @@
  * tab over a `BroadcastChannel` (`wakeBackfill`).
  *
  * With the One Space switch on, each pass ends by reading the drive's text
- * with its model (`app/ai/space-backfill.ts`).
+ * with its model (`app/ai/space-backfill.ts`), and a finished upload starts one,
+ * so new text waits for an idle moment and not for the next pass.
  */
 import { useEffect } from 'react'
 import {
@@ -20,6 +21,7 @@ import {
   fetchBackfillCandidate,
   isBackfillIdle,
   isBackfillReady,
+  wakeBackfill,
   type BackfillDeps,
   type BackfillMessage,
 } from '@/ai/backfill'
@@ -27,7 +29,7 @@ import { detectAiDevice } from '@/ai/capabilities'
 import { aiFeatures } from '@/ai/registry'
 import { drainSpaceText, fetchPendingSpaceText, saveSpaceText } from '@/ai/space-backfill'
 import { getAiGates, setAiGates } from '@/machines/indexing/ai-gates'
-import { isIndexingIdle, runFeatureNow } from '@/machines/indexing/client'
+import { isIndexingIdle, onUploadsIndexed, runFeatureNow } from '@/machines/indexing/client'
 import { isOneSpaceOn } from '@/utils/space'
 import { isConnectionTooSlow } from '@/utils/thumbnail-backfill'
 import { aiQueueDepth } from '@/workers/ai-queue'
@@ -163,6 +165,11 @@ export function useAiBackfill(): void {
       alarm.ring()
     }
 
+    // Through the channel, because the working tab may be another one.
+    const stopWatchingUploads = onUploadsIndexed(() => {
+      if (isOneSpaceOn()) wakeBackfill()
+    })
+
     const deps: BackfillDeps = {
       features: aiFeatures,
       gates: getAiGates,
@@ -197,6 +204,7 @@ export function useAiBackfill(): void {
       })
     return () => {
       controller.abort()
+      stopWatchingUploads()
       channel.close()
     }
   }, [])

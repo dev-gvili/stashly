@@ -92,8 +92,8 @@ interface QueryVector {
 
 /**
  * Embeds a query with the model this drive's text was read with. One Space's
- * model answers only where its switch is on and it has read the whole drive;
- * until then the old model does.
+ * model answers only where its switch is on and it has read the whole drive once;
+ * until then the old model does. New files don't send it back (`isSpaceTextReady`).
  */
 async function embedQuery(q: string, signal: AbortSignal): Promise<QueryVector> {
   if (isOneSpaceOn()) {

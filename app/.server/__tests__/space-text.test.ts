@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { drainSpaceText } from '@/ai/space-backfill'
 import { prisma } from '@/services/db'
-import { searchItemsHybrid, upsertSearchChunks } from '@/services/search-actions'
+import { searchItemsHybrid, upsertSearchChunks, upsertSearchContent } from '@/services/search-actions'
 import { findPendingSpaceText, isSpaceTextReady, saveSpaceVectors } from '@/services/space-actions'
 import { getPrefixForModel, toObjectId } from '@/utils/converters'
 import { SPACE_TEXT_MODEL_ID } from '@/utils/space'
@@ -35,6 +35,7 @@ const vectorOf = new Map([...fixture.he, ...fixture.en].map(({ text, vector }) =
 let ownerId: string
 let driveId: string
 let strangerId: string
+const others: string[] = []
 const ids: Record<Language, string[]> = { he: [], en: [] }
 
 async function makeUser() {
@@ -78,6 +79,13 @@ const read = () =>
     new AbortController().signal
   )
 
+/** One round of it: the next file, as a tab closed right after leaves it. */
+async function readOne(userId = ownerId) {
+  const { itemId, chunks } = (await findPendingSpaceText(userId, SPACE_TEXT_MODEL_ID))!
+  const vectors = chunks.map(({ id, content }) => ({ chunkId: id, vector: vectorOf.get(content)! }))
+  await saveSpaceVectors(userId, { itemId, model: SPACE_TEXT_MODEL_ID, kind: 'text', vectors })
+}
+
 const search = (vector: string, extra: { scope?: { kind: 'folder'; id: string } } = {}) =>
   // Words no passage has, so only the vectors can find anything.
   searchItemsHybrid({
@@ -97,7 +105,7 @@ beforeAll(async () => {
     for (const { text } of fixture[language]) ids[language].push(await makeDocument(text))
 }, 60_000)
 
-afterAll(() => wipeTestUsers([ownerId, strangerId]))
+afterAll(() => wipeTestUsers([ownerId, strangerId, ...others]))
 
 describe("a drive's text in One Space", () => {
   it('is ready only once every passage has been read, and never for a drive without text', async () => {
@@ -106,7 +114,11 @@ describe("a drive's text in One Space", () => {
     expect(await isSpaceTextReady(strangerId, SPACE_TEXT_MODEL_ID)).toBe(false)
     expect(await findPendingSpaceText(strangerId, SPACE_TEXT_MODEL_ID)).toBeNull()
 
-    expect(await read()).toBe(fixture.he.length + fixture.en.length)
+    // One file short of the whole drive is not enough the first time.
+    const all = fixture.he.length + fixture.en.length
+    for (let i = 1; i < all; i++) await readOne()
+    expect(await isSpaceTextReady(ownerId, SPACE_TEXT_MODEL_ID)).toBe(false)
+    expect(await read()).toBe(1)
     expect(await findPendingSpaceText(ownerId, SPACE_TEXT_MODEL_ID)).toBeNull()
     expect(await isSpaceTextReady(ownerId, SPACE_TEXT_MODEL_ID)).toBe(true)
     // Another model's vectors don't count.
@@ -178,10 +190,52 @@ describe("a drive's text in One Space", () => {
     expect(await isSpaceTextReady(ownerId, SPACE_TEXT_MODEL_ID)).toBe(true)
   })
 
-  it('asks for a file again when its text was written again', async () => {
+  it('keeps answering while a new file waits to be read, and finds that file by its words', async () => {
+    const { finds, vector } = fixture.queries[0]!
+    const { text } = fixture[finds[0]][finds[1]]!
+    const uploaded = await makeDocument(`zqvortex ${text}`)
+    expect((await findPendingSpaceText(ownerId, SPACE_TEXT_MODEL_ID))!.itemId).toBe(uploaded)
+    expect(await isSpaceTextReady(ownerId, SPACE_TEXT_MODEL_ID)).toBe(true)
+
+    // The files it has read are still found by meaning.
+    const byMeaning = (await search(vector)).items.map((item) => item.id)
+    expect(byMeaning).toContain(ids[finds[0]][finds[1]])
+    expect(byMeaning).not.toContain(uploaded)
+    // The new one has no vector yet, but its words are there.
+    await upsertSearchContent(uploaded, `zqvortex ${text}`)
+    const byWords = await searchItemsHybrid({
+      ownerId,
+      query: 'zqvortex',
+      vector: decode(vector),
+      spaceModel: SPACE_TEXT_MODEL_ID,
+    })
+    expect(byWords.items.find((item) => item.id === uploaded)?.matchKind).toBe('content')
+    await prisma.item.delete({ where: { id: uploaded } })
+  })
+
+  it('leaves a drive to the old model while most of its files wait to be read', async () => {
+    const id = await makeUser()
+    others.push(id)
+    const place = { ownerId: id, driveId: uid('Drive') }
+    await prisma.drive.create({ data: { id: place.driveId, ownerId: id } })
+    const add = (i: number) => makeDocument(fixture.he[i]!.text, undefined, place)
+    const ready = () => isSpaceTextReady(id, SPACE_TEXT_MODEL_ID)
+
+    await add(0)
+    await readOne(id)
+    expect(await ready()).toBe(true)
+    await add(1)
+    expect(await ready()).toBe(true)
+    await add(2)
+    expect(await ready()).toBe(false)
+    await readOne(id)
+    expect(await ready()).toBe(true)
+  })
+
+  it('asks for a file again when its text was written again, and answers meanwhile', async () => {
     const itemId = ids.he[0]!
     await addPassages(itemId, [fixture.he[1]!.text, fixture.he[2]!.text])
-    expect(await isSpaceTextReady(ownerId, SPACE_TEXT_MODEL_ID)).toBe(false)
+    expect(await isSpaceTextReady(ownerId, SPACE_TEXT_MODEL_ID)).toBe(true)
     const next = await findPendingSpaceText(ownerId, SPACE_TEXT_MODEL_ID)
     expect(next).toMatchObject({
       itemId,
