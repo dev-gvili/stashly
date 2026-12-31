@@ -122,9 +122,10 @@ Store the word timings in the narration's sidecar (`NarrationMeta`, with its
 
 Home's "Searchable" list shows the audio and video files that search can't see
 yet, but `/api/ai/transcribe` answers 501, so its button reads "Unavailable".
-Build the route, or run Whisper in the browser, then pass `onProcess` to
-`SearchablePill` (`home-status-pills.tsx`). A plan for Whisper is in draft
-[#65](https://github.com/dev-gvili/stashly/pull/65).
+It becomes text in the browser with TinyASR (owner, 31 Dec 2026), which is built
+behind a developer switch and saves nothing yet. Next: the database change in
+[speech-plan.md](speech-plan.md), on the owner's yes, then pass `onProcess` to
+`SearchablePill` (`home-status-pills.tsx`).
 
 ### F3. Comments and shares in Home's "Needs you"
 
