@@ -25,7 +25,7 @@ jobs:
     needs: data
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { s: ['base,beam1', beam1-ride, both-ride, both] } }
+    strategy: { fail-fast: false, matrix: { s: [both2-ride] } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -33,32 +33,3 @@ jobs:
       - uses: actions/cache/restore@v4
         with: { path: /tmp/speech-data, key: "speech-data-${{ hashFiles('bench/speech/data.py') }}", fail-on-cache-miss: true }
       - run: SHOW=1 node bench/speech/tune.mjs tiny /tmp/speech-data 'he-even-test,he-phone-test,he-interview,he-phone-interview,he-talk-test,en-even-test,en-talk-test' ${{ matrix.s }}
-  whisper:
-    needs: data
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { s: ['cut-ride-retry openai', 'cut-ride-retry ivrit', 'base openai'], part: [0/3, 1/3, 2/3] } }
-    env: { PART: "${{ matrix.part }}", SHOW: "1" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/cache/restore@v4
-        with: { path: /tmp/speech-data, key: "speech-data-${{ hashFiles('bench/speech/data.py') }}", fail-on-cache-miss: true }
-      - run: cp -r bench/speech /tmp/b && cd /tmp/b && echo '{}' > package.json && npm install --silent @huggingface/transformers@4.3.2
-      - run: |
-          cd /tmp/b; set -- ${{ matrix.s }}; SETS='he-even-test,he-phone-test,he-interview,he-phone-interview,he-talk-test,en-even-test,en-talk-test'; if [ $1 = base ]; then SETS=he-even-test,he-phone-test,en-even-test; fi
-          MODEL=$2 node tune.mjs whisper /tmp/speech-data $SETS $1
-  extra:
-    needs: data
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { s: [zip] } }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/cache/restore@v4
-        with: { path: /tmp/speech-data, key: "speech-data-${{ hashFiles('bench/speech/data.py') }}", fail-on-cache-miss: true }
-      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip -q install numpy sherpa-onnx faster-whisper
-      - run: cd /tmp && /tmp/v/bin/python $GITHUB_WORKSPACE/bench/speech/extra.py /tmp/speech-data 'he-even-test,he-phone-test,he-interview,he-phone-interview,he-talk-test' ${{ matrix.s }} && node $GITHUB_WORKSPACE/bench/speech/score.mjs texts.json
