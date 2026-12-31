@@ -1,7 +1,7 @@
 import type { Config, MediaFile } from '@/types/machine.types'
 import { toMediaFile } from '@/utils/converters'
 import { createDebouncer } from '@/utils/debounce'
-import { inTurns } from '@/utils/in-turns'
+import { inTurns, nextTurn } from '@/utils/in-turns'
 import { normalizeFile } from '@/utils/sniff'
 import { shallowEqual, useSelector } from '@xstate/react'
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
@@ -33,6 +33,13 @@ export function withEntryPath(file: File, fullPath: string): File {
 }
 
 /**
+ * How many dropped entries to ask for their files at once: what `readEntries`
+ * answers per call. Chrome delivers all the answers it has in one go, so asking
+ * for 10,000 together held the page for 2 s.
+ */
+const ENTRIES_AT_ONCE = 100
+
+/**
  * Flattens a dropped entry into a list of `File`s, recursing through
  * directories. Each file keeps its folder path as `webkitRelativePath`
  * (`withEntryPath`), which `addBatch` turns into folders.
@@ -58,18 +65,16 @@ async function collectFiles(entry: FileSystemEntry): Promise<File[]> {
   }
   if (entry.isDirectory) {
     const reader = (entry as FileSystemDirectoryEntry).createReader()
-    // `readEntries` answers at most 100 children at a time, so it is asked until
-    // it answers none. Each answer's children are read as it comes: asking for
-    // a whole 10,000-file folder's files at once held the page.
-    const files: Promise<File[]>[] = []
+    const files: File[] = []
     for (;;) {
       const batch = await new Promise<FileSystemEntry[]>((res, rej) =>
         reader.readEntries(res, rej)
       )
-      if (batch.length === 0) break
-      for (const child of batch) files.push(collectFiles(child))
+      // At most `ENTRIES_AT_ONCE` children per call, until it answers none.
+      if (batch.length === 0) return files
+      for (const child of await Promise.all(batch.map(collectFiles)))
+        for (const file of child) files.push(file)
     }
-    return (await Promise.all(files)).flat()
   }
   return []
 }
@@ -172,6 +177,12 @@ let shownRows = { ids: new Set<string>(), missed: false }
  * folder held the page for 204 of the upload's 228 seconds.
  */
 const SHOW_ROWS_EVERY_MS = 300
+
+/**
+ * How often a long drop adds files to the upload panel. For every group the
+ * panel draws its newest rows, which costs a phone more than listing the files.
+ */
+const LIST_EVERY_MS = 250
 
 /** Shows the rows the mounted page is still collecting. */
 let showCollected = () => {}
@@ -505,7 +516,8 @@ export function useUpload() {
   /**
    * Lists files in the upload queue, in groups, the page getting a turn between
    * them. Only listing happens here: each file is prepared by the manager when
-   * its turn to upload comes.
+   * its turn to upload comes. The first group goes out at once, so the upload
+   * starts while the rest is still being listed.
    */
   const queueFiles = useCallback(
     async (
@@ -514,6 +526,13 @@ export function useUpload() {
       { skipQuotaCheck, folders = {} }: { skipQuotaCheck?: boolean; folders?: Record<string, string> } = {}
     ) => {
       let group: MediaFile[] = []
+      let listedAt = 0
+      const list = () => {
+        if (group.length === 0) return
+        upload.send({ type: 'upload.add.batch', mediaFiles: group, skipQuotaCheck })
+        group = []
+        listedAt = performance.now()
+      }
       await inTurns(
         files,
         async (file) => {
@@ -523,12 +542,14 @@ export function useUpload() {
           const parentId = folders[toFolderPath(mediaFile.uploadPath)]
           group.push(parentId ? { ...mediaFile, parentId } : mediaFile)
         },
-        () => {
-          if (group.length === 0) return
-          upload.send({ type: 'upload.add.batch', mediaFiles: group, skipQuotaCheck })
-          group = []
+        async () => {
+          if (performance.now() - listedAt < LIST_EVERY_MS) return
+          // The panel draws again for every group, so that gets a turn of its own.
+          await nextTurn()
+          list()
         }
       )
+      list()
     },
     [upload]
   )
@@ -625,17 +646,16 @@ export function useUpload() {
         items.push({ entry, file: entry ? null : item.getAsFile() })
       }
 
-      let hasFolderDrop = false
-      const resolved = await Promise.all(
-        items.map(({ entry, file }) => {
-          if (entry) {
-            if (entry.isDirectory) hasFolderDrop = true
-            return collectFiles(entry)
-          }
-          return Promise.resolve(file ? [file] : [])
-        })
-      )
-      const allFiles = resolved.flat()
+      const hasFolderDrop = items.some(({ entry }) => entry?.isDirectory)
+      const allFiles: File[] = []
+      for (let i = 0; i < items.length; i += ENTRIES_AT_ONCE) {
+        const read = await Promise.all(
+          items
+            .slice(i, i + ENTRIES_AT_ONCE)
+            .map(({ entry, file }) => (entry ? collectFiles(entry) : file ? [file] : []))
+        )
+        for (const files of read) for (const file of files) allFiles.push(file)
+      }
       if (allFiles.length === 0) return
 
       if (hasFolderDrop && allFiles.length > 1) {

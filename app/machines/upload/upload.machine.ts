@@ -5,6 +5,7 @@ import {
   enqueueActions,
   sendTo,
   emit,
+  raise,
 } from 'xstate'
 // The per-file actor lives in `reviset/`, not in this folder — the
 // `upload/file.machine.ts` sibling was an unused draft and has been deleted.
@@ -26,6 +27,12 @@ import { startFileHash } from '@/utils/file-hash'
  * preparing all 100 at once is itself a stall on a slow computer.
  */
 const STARTS_PER_TURN = 10
+
+/** Starts more after the page has drawn. One timer, however many ask for it. */
+const startNextTurn = [
+  { type: 'upload.queues.pending.start' },
+  { id: 'startWaitingFiles', delay: 0 },
+] as const
 
 type UploadCounts = UploadManagerData['counts']
 const noFiles = Object.fromEntries(
@@ -145,6 +152,7 @@ const uploadMachine = setup({
      * Lists files and puts them in the waiting line. Nothing is prepared for a
      * file here: its machine, its hash and its requests come with its slot
      * (`startWaitingFiles`), so adding 10,000 files costs 10,000 records.
+     * They come from `toMediaFile`, so they are not parsed again.
      */
     addFiles: assign(({ context, event }) => {
       assertEvent(event, ['upload.add', 'upload.add.batch'])
@@ -152,16 +160,10 @@ const uploadMachine = setup({
       const ids: string[] = []
       const counts = { ...context.counts }
       const listedCounts = { ...context.listed.counts }
-      let error = context.error
       for (const file of added) {
-        const parsed = mediafile.safeParse({ ...file, ownerId: context.config?.user?.id })
-        if (!parsed.success) {
-          error = parsed.error.message
-          continue
-        }
-        const { id, status } = parsed.data
+        const { id, status } = file
         if (context.mediaFiles.has(id)) continue
-        context.mediaFiles.set(id, parsed.data)
+        context.mediaFiles.set(id, { ...file, ownerId: context.config?.user?.id })
         context.queues.pending.set(id, { skipQuotaCheck: event.skipQuotaCheck })
         for (const count of [counts, listedCounts]) {
           count[status]++
@@ -170,7 +172,6 @@ const uploadMachine = setup({
         ids.push(id)
       }
       return {
-        error,
         counts,
         listed: {
           ids: ids.reverse().concat(context.listed.ids),
@@ -225,9 +226,10 @@ const uploadMachine = setup({
         enqueue.sendTo(id, { type: 'start' })
       }
       if (free > starting.length && pending.size > starting.length) {
-        enqueue.raise({ type: 'upload.queues.pending.start' }, { id: 'startWaitingFiles', delay: 0 })
+        enqueue.raise(...startNextTurn)
       }
     }),
+    startNextTurn: raise(...startNextTurn),
     updateProgress: assign(({ context, event }) => {
       assertEvent(event, 'progress.change')
       let mediafileId = event.mediaFileId
@@ -513,10 +515,10 @@ const uploadMachine = setup({
                 guard: 'inActiveQueue',
                 actions: 'addToSkippedQueue',
               },
-              { actions: ['addFiles', 'startWaitingFiles'] },
+              { actions: ['addFiles', 'startNextTurn'] },
             ],
             'upload.add.batch': {
-              actions: ['addFiles', 'startWaitingFiles'],
+              actions: ['addFiles', 'startNextTurn'],
             },
             'upload.aborted': {
               actions: [

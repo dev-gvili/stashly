@@ -24,30 +24,26 @@ export function nextTurn(): Promise<void> {
  * milliseconds, so a list of any length never holds it. Slices are cut by time,
  * not by count, because the same work costs a phone far more.
  *
- * @param afterSlice - Runs after each slice, the last one included: hand over
- *   what the slice made here, all at once.
+ * @param afterSlice - Runs after each slice but the last, before the page's
+ *   turn: hand over here what is ready, and the rest when this resolves.
  *
  * @example
- * // 10,000 files, handed over in groups
- * let group: MediaFile[] = []
- * await inTurns(files, (file) => void group.push(toMediaFile(file, rootId)), () => {
- *   send(group)
- *   group = []
- * })
+ * // The total size of 10,000 files, each one read from the disk
+ * let total = 0
+ * await inTurns(files, (file) => void (total += file.size))
  */
 export async function inTurns<T>(
   items: Iterable<T>,
   work: (item: T) => void | Promise<void>,
-  afterSlice?: () => void
+  afterSlice?: () => void | Promise<void>
 ): Promise<void> {
   let start = performance.now()
   for (const item of items) {
     const pending = work(item)
     if (pending) await pending
     if (performance.now() - start < SLICE_MS) continue
-    afterSlice?.()
+    await afterSlice?.()
     await nextTurn()
     start = performance.now()
   }
-  afterSlice?.()
 }
