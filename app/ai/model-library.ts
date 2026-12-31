@@ -69,9 +69,9 @@ const tesseract: LibraryModel = {
   remove: async () => (await import('@/workers/tesseract-ocr.ai')).deleteTesseractData(),
 }
 
-/** Every model the app may download, each once. */
+/** Every model the app may download, each once. A preview feature's aren't listed. */
 export const libraryModels: readonly LibraryModel[] = [
-  ...new Map([...aiFeatures.flatMap(({ models }) => models ?? []), EMBEDDING_MODEL].map((model) => [model.id, model])).values(),
+  ...new Map([...aiFeatures.flatMap(({ models, preview }) => (preview ? [] : (models ?? []))), EMBEDDING_MODEL].map((model) => [model.id, model])).values(),
 ]
   .map(libraryModel)
   .concat(tesseract)
