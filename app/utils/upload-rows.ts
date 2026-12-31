@@ -20,6 +20,16 @@ export function uploadRowWindow(
   scrollTop: number,
   viewport: number
 ) {
+  // No failed row, so every row is as tall: nothing to add up. The list draws
+  // again for every group of a 10,000-file drop.
+  if (failed.size === 0) {
+    const from = Math.min(ids.length, Math.floor(scrollTop / ROW_PITCH))
+    const to = Math.min(ids.length, Math.ceil((scrollTop + viewport) / ROW_PITCH))
+    const first = Math.max(0, from - OVERSCAN)
+    const last = Math.min(ids.length, to + OVERSCAN)
+    return { first, last, above: first * ROW_PITCH, below: (ids.length - last) * ROW_PITCH }
+  }
+
   const pitch = (id: string) => (failed.has(id) ? FAILED_ROW_PITCH : ROW_PITCH)
   // The first row that reaches into view, and the first one below it.
   let top = 0

@@ -7,7 +7,7 @@ import {
   NotificationEmptyFillIcon,
   NotificationFullFillIcon,
 } from '@/components/icons'
-import { useUploadCounts, useUploadFileIds } from '@/hooks/useUpload'
+import { useUploadCounts } from '@/hooks/useUpload'
 import { cn } from '@/utils'
 import { useState } from 'react'
 import {
@@ -223,8 +223,8 @@ function StashlyUpload({
   folderId: string | undefined
   onNewFolder: () => void
 }) {
-  const hasUploads = useUploadFileIds().length > 0
   const counts = useUploadCounts()
+  const hasUploads = counts.total > 0
   const { uploading } = counts
   const stats = uploadStats(counts)
   const location = useLocation()
