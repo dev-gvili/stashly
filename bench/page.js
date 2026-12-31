@@ -1,9 +1,14 @@
 // Runs before the app's own code: every stall, and what the page shows meanwhile.
 ;(() => {
-  const M = (window.__M = { t0: 0, long: [], frames: [], calls: {}, bad: 0, rowsMax: 0, cardsMax: 0, listedAt: null, loads: 0 })
+  const M = (window.__M = { t0: 0, long: [], blame: [], frames: [], calls: {}, bad: 0, rowsMax: 0, cardsMax: 0, listedAt: null, loads: 0 })
   new PerformanceObserver((l) => {
     for (const e of l.getEntries()) M.long.push([Math.round(e.startTime), Math.round(e.duration)])
   }).observe({ type: 'longtask', buffered: true })
+  new PerformanceObserver((l) => {
+    for (const e of l.getEntries())
+      M.blame.push([Math.round(e.startTime), Math.round(e.duration), Math.round(e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0),
+        e.scripts.map((x) => [x.invoker, x.sourceURL, x.sourceCharPosition, Math.round(x.duration), Math.round(x.forcedStyleAndLayoutDuration), x.sourceFunctionName])])
+  }).observe({ type: 'long-animation-frame', buffered: true })
   let last = performance.now()
   const frame = (now) => {
     if (now - last > 50) M.frames.push([Math.round(now), Math.round(now - last)])

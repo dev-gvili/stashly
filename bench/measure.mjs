@@ -30,12 +30,44 @@ function memoryMB(root) {
   return Math.round(kb / 1000)
 }
 
-/** Where the page's time went, by the app's own source lines. */
-async function top(profile) {
+async function tracer() {
   const pnpm = 'node_modules/.pnpm'
   const pkg = readdirSync(pnpm).find((d) => d.startsWith('@jridgewell+trace-mapping'))
   const { TraceMap, originalPositionFor } = await import(path.resolve(pnpm, pkg, 'node_modules/@jridgewell/trace-mapping/dist/trace-mapping.mjs'))
   const maps = new Map()
+  /** The app's own line for a place in a built file. */
+  return (url, line, column) => {
+    const file = `build/client/assets/${url.split('/').pop()}`
+    let at = {}
+    if (url && existsSync(`${file}.map`)) {
+      if (!maps.has(file)) maps.set(file, new TraceMap(readFileSync(`${file}.map`, 'utf8')))
+      at = originalPositionFor(maps.get(file), { line: +line + 1, column: +column })
+    }
+    return { name: at.name, where: `${(at.source ?? url).split('/').slice(-3).join('/')}:${at.line ?? ''}` }
+  }
+}
+
+/** The slowest frames, and the scripts that ran in them. */
+async function blamed(frames) {
+  const trace = await tracer()
+  const texts = new Map()
+  const place = (url, position) => {
+    const file = `build/client/assets/${url.split('/').pop()}`
+    if (!existsSync(file)) return url.slice(-60)
+    if (!texts.has(file)) texts.set(file, readFileSync(file, 'utf8'))
+    const before = texts.get(file).slice(0, position)
+    const line = before.split('\n').length - 1
+    const { name, where } = trace(url, line, position - (before.lastIndexOf('\n') + 1))
+    return `${name ?? ''} ${where}`
+  }
+  return [...frames].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([at, ms, layout, scripts]) =>
+    `${ms} ms at ${(at / 1000).toFixed(1)} s, layout ${layout}: ` +
+    scripts.map(([invoker, url, position, took, forced, fn]) => `${took} (forced layout ${forced}) ${String(invoker).slice(0, 60)} ${fn} ${place(url ?? '', position)}`).join(' + '))
+}
+
+/** Where the page's time went, by the app's own source lines. */
+async function top(profile) {
+  const trace = await tracer()
   const nodes = new Map(profile.nodes.map((n) => [n.id, n]))
   const self = new Map()
   profile.samples.forEach((id, i) => {
@@ -45,13 +77,8 @@ async function top(profile) {
   })
   return [...self].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([key, ms]) => {
     const [fn, url, line, column] = key.split('|')
-    const file = `build/client/assets/${url.split('/').pop()}`
-    let at = {}
-    if (url && existsSync(`${file}.map`)) {
-      if (!maps.has(file)) maps.set(file, new TraceMap(readFileSync(`${file}.map`, 'utf8')))
-      at = originalPositionFor(maps.get(file), { line: +line + 1, column: +column })
-    }
-    return `${Math.round(ms)} ms ${at.name ?? fn} ${(at.source ?? url).split('/').slice(-3).join('/')}:${at.line ?? ''}`
+    const { name, where } = trace(url, line, column)
+    return `${Math.round(ms)} ms ${name ?? fn} ${where}`
   })
 }
 
@@ -108,9 +135,8 @@ async function run(s, n) {
     }
     const { t0, w0 } = await page.evaluate((want) => {
       const M = window.__M
-      Object.assign(M, { long: [], frames: [], calls: {}, bad: 0, loads: 0, rowsMax: 0, cardsMax: 0, listedAt: null, want })
-      M.long.length = 0
-      M.t0 = performance.now()
+      Object.assign(M, { long: [], blame: [], frames: [], calls: {}, bad: 0, loads: 0, rowsMax: 0, cardsMax: 0, listedAt: null, want })
+            M.t0 = performance.now()
       return { t0: M.t0, w0: Date.now() }
     }, want)
     const picking = (async () => {
@@ -151,9 +177,9 @@ async function run(s, n) {
     await Promise.race([picking, sleep(1000)])
     if (profiling) seen.profile = await top((await cdp.send('Profiler.stop')).profile)
     const M = await page.evaluate(() => {
-      const { long, frames, calls, bad, rowsMax, cardsMax, listedAt, loads } = window.__M
+      const { long, blame, frames, calls, bad, rowsMax, cardsMax, listedAt, loads } = window.__M
       const bar = document.querySelector('[role=progressbar][aria-label="Files uploaded"]')
-      return { long, frames, calls, bad, rowsMax, cardsMax, listedAt, loads, now: performance.now(), done: bar?.getAttribute('aria-valuenow'), total: bar?.getAttribute('aria-valuemax') }
+      return { long, blame, frames, calls, bad, rowsMax, cardsMax, listedAt, loads, now: performance.now(), done: bar?.getAttribute('aria-valuenow'), total: bar?.getAttribute('aria-valuemax') }
     })
     const st = await storage()
     const listed = M.listedAt ?? Infinity
@@ -184,6 +210,7 @@ async function run(s, n) {
           trace: trace.filter((_, i) => i % Math.max(5, Math.ceil(trace.length / 12)) === 4),
         })
     )
+    console.log(`BLAME ${SIDE} ${s.set} ${s.how} ${s.page}\n  ` + (await blamed(M.blame)).join('\n  '))
     if (seen.profile) console.log(`PROFILE ${SIDE} ${s.set}\n  ` + seen.profile.join('\n  '))
     if (n === 0) await page.screenshot({ path: `${BENCH}/shot-${SIDE}-${s.set}.png` }).catch(() => {})
   } catch (e) {

@@ -19,32 +19,20 @@ jobs:
         include:
           - name: sizes
             scenarios: >-
-              [{"set":"small-100","how":"folder","page":"stash","secs":60},
-               {"set":"small-1000","how":"folder","page":"stash","secs":200},
-               {"set":"small-1000","how":"folder","page":"stash","secs":200,"cpu":4}]
-          - name: drop-10000
-            scenarios: >-
-              [{"set":"small-10000","how":"folder","page":"stash","secs":100,"profile":true,"profileFor":60},
-               {"set":"large-10000","how":"folder","page":"stash","secs":120,"line":100}]
-          - name: whole-10000
-            scenarios: >-
-              [{"set":"small-10000","how":"folder","page":"stash","secs":900}]
+              [{"set":"small-100","how":"folder","page":"stash","secs":40},
+               {"set":"small-1000","how":"folder","page":"stash","secs":100},
+               {"set":"small-10000","how":"folder","page":"stash","secs":60}]
           - name: phone
             scenarios: >-
-              [{"set":"small-10000","how":"folder","page":"stash","secs":240,"cpu":4}]
-          - name: code
-            scenarios: >-
-              [{"set":"code","how":"folder","page":"stash","secs":240},
-               {"set":"code","how":"folder","page":"stash","secs":240}]
+              [{"set":"small-1000","how":"folder","page":"stash","secs":100,"cpu":4},
+               {"set":"small-10000","how":"folder","page":"stash","secs":90,"cpu":4}]
           - name: open-folder
             scenarios: >-
-              [{"set":"small-1000","how":"files","page":"folder","secs":240},
-               {"set":"small-1000","how":"loose","page":"stash","secs":240},
-               {"set":"small-10000","how":"drop","page":"stash","secs":60}]
-          - name: loose-10000
+              [{"set":"small-1000","how":"files","page":"folder","secs":120,"profile":true,"profileAt":25,"profileFor":20}]
+          - name: loose
             scenarios: >-
-              [{"set":"small-10000","how":"files","page":"stash","secs":60},
-               {"set":"small-10000","how":"loose","page":"stash","secs":60}]
+              [{"set":"small-10000","how":"loose","page":"stash","secs":30,"profile":true,"profileFor":10},
+               {"set":"small-10000","how":"drop","page":"stash","secs":30}]
     services:
       postgres:
         image: pgvector/pgvector:pg17
