@@ -43,7 +43,7 @@ function tasksFrom(mark: string, trace: Buffer) {
     .map((task) => {
       const clock = task.ts + task.dur! - Math.max(task.ts, ts)
       const timed = task.tts !== undefined && task.tdur !== undefined
-      const worked = timed ? task.tts! + task.tdur! - Math.max(task.tts!, tts) : clock
+      const worked = timed ? Math.min(clock, task.tts! + task.tdur! - Math.max(task.tts!, tts)) : clock
       return { clock: Math.round(clock / 1000), worked: Math.round(worked / 1000), timed }
     })
 }
