@@ -19,20 +19,29 @@ jobs:
         include:
           - name: sizes
             scenarios: >-
-              [{"set":"small-100","how":"folder","page":"stash","secs":40},
-               {"set":"small-1000","how":"folder","page":"stash","secs":100},
-               {"set":"small-10000","how":"folder","page":"stash","secs":60}]
+              [{"set":"small-100","how":"folder","page":"stash","secs":30},
+               {"set":"small-1000","how":"folder","page":"stash","secs":60,"control":true},
+               {"set":"small-10000","how":"folder","page":"stash","secs":45,"control":true}]
           - name: phone
             scenarios: >-
-              [{"set":"small-1000","how":"folder","page":"stash","secs":100,"cpu":4},
-               {"set":"small-10000","how":"folder","page":"stash","secs":90,"cpu":4}]
-          - name: open-folder
-            scenarios: >-
-              [{"set":"small-1000","how":"files","page":"folder","secs":120,"profile":true,"profileAt":25,"profileFor":20}]
+              [{"set":"small-1000","how":"folder","page":"stash","secs":60,"cpu":4},
+               {"set":"small-10000","how":"folder","page":"stash","secs":60,"cpu":4,"control":true}]
           - name: loose
             scenarios: >-
               [{"set":"small-10000","how":"loose","page":"stash","secs":30,"profile":true,"profileFor":10},
                {"set":"small-10000","how":"drop","page":"stash","secs":30}]
+          - name: open-folder
+            scenarios: >-
+              [{"set":"small-1000","how":"files","page":"folder","secs":70,"profile":true,"profileAt":25,"profileFor":15},
+               {"set":"small-10000","how":"files","page":"folder","secs":70}]
+          - name: ab-code
+            ab: true
+            scenarios: >-
+              [{"set":"code","how":"folder","page":"stash","secs":100}]
+          - name: ab-1000
+            ab: true
+            scenarios: >-
+              [{"set":"small-1000","how":"folder","page":"stash","secs":100}]
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -66,9 +75,22 @@ jobs:
       - run: node bench/files.mjs
       - run: echo "nproc=$(nproc)"; grep -m1 "model name" /proc/cpuinfo; free -m | head -2
       - name: After
+        if: ${{ !matrix.ab }}
         run: |
           pnpm build > /dev/null
           SIDE=after node bench/measure.mjs '${{ matrix.scenarios }}'
+      # The same runner and database, the two apps in turn.
+      - name: Before and after in turn
+        if: matrix.ab
+        run: |
+          git fetch -q origin main && git worktree add -q ../before origin/main
+          export BENCH=$PWD/bench
+          (cd ../before && pnpm install --frozen-lockfile > /dev/null && pnpm build > /dev/null)
+          pnpm build > /dev/null
+          for i in 1 2 3; do
+            (cd ../before && SIDE=before node $BENCH/measure.mjs '${{ matrix.scenarios }}')
+            SIDE=after node bench/measure.mjs '${{ matrix.scenarios }}'
+          done
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'shots-${{ matrix.name }}', path: 'bench/shot-*.png', if-no-files-found: ignore }

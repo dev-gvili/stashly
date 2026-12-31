@@ -212,6 +212,22 @@ async function run(s, n) {
     )
     console.log(`BLAME ${SIDE} ${s.set} ${s.how} ${s.page}\n  ` + (await blamed(M.blame)).join('\n  '))
     if (seen.profile) console.log(`PROFILE ${SIDE} ${s.set}\n  ` + seen.profile.join('\n  '))
+    if (s.control) {
+      // The same pick on a page with nothing on it: what the browser itself takes.
+      const empty = await ctx.newPage()
+      const cdp2 = await ctx.newCDPSession(empty)
+      await empty.setContent('<input type="file" multiple webkitdirectory>')
+      if (s.cpu) await cdp2.send('Emulation.setCPUThrottlingRate', { rate: s.cpu })
+      await empty.evaluate(() => {
+        window.long = []
+        new PerformanceObserver((l) => window.long.push(...l.getEntries().map((e) => Math.round(e.duration)))).observe({ type: 'longtask' })
+        document.querySelector('input').onchange = () => (window.changed = true)
+      })
+      await empty.locator('input').setInputFiles(dir, { timeout: 120_000 })
+      await empty.waitForFunction(() => window.changed)
+      await sleep(1000)
+      console.log(`CONTROL ${want} files on an empty page, cpu ${s.cpu ?? 1}: long tasks ${JSON.stringify(await empty.evaluate(() => window.long))}`)
+    }
     if (n === 0) await page.screenshot({ path: `${BENCH}/shot-${SIDE}-${s.set}.png` }).catch(() => {})
   } catch (e) {
     console.log('MEASURE-FAILED', SIDE, JSON.stringify(s), String(e).slice(0, 900), JSON.stringify(said))
