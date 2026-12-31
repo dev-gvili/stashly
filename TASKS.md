@@ -26,6 +26,7 @@
 - [ ] **Workspace addresses that don't exist** · [UI Debt 40](docs/ui-debt.md#40-workspace-addresses-that-dont-exist)
 - [ ] **Overlapping UI primitives** — 5 files still import `@radix-ui/*` · [Tech Debt 16](docs/tech-debt.md#16-overlapping-ui-primitives)
 - [ ] **Fully rounded corners are still in 32 files** · [UI Debt 31](docs/ui-debt.md#31-fully-rounded-corners-are-still-in-32-files)
+- [ ] **A quick second change in the share window may be undone** — not proven yet; reproduce it first · [Tech Debt 124](docs/tech-debt.md#124-a-change-made-while-the-share-window-saves-may-be-undone)
 - [ ] **Echo highlights each word as it is read** — must be done sometime · [Roadmap F1](docs/roadmap.md#f1-echo-highlights-each-word-as-it-is-read)
 - [ ] **Transcribe audio and video from Home** · [Roadmap F2](docs/roadmap.md#f2-transcribe-audio-and-video-from-home)
 

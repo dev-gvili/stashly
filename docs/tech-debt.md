@@ -273,6 +273,7 @@
 | 121 | ~~A server that just started can lose its first database connection~~ | 15 | Resolved 2026-12-28 (`1553122`): only a second loss in a row is reported; 11 preview deploys with the fix, 0 reports (30 of 86 before) | — |
 | 122 | ~~Dropping thousands of files froze the page~~ | 40 | Resolved 2026-12-31 (`db03517`): 10,000 picked files held Chrome for 41 s, 171 s at a quarter speed → only Chrome's own listing of them, 0.6–1.2 s and 2.4–3.3 s; first byte 44 → 1.7–2.9 s | — |
 | 123 | An upload draws a card for every file in the open folder | 24 | Rows past the first 200 stay behind Load More; built and measured, not on `main` | The owner's yes: it changes what a person sees |
+| 124 | **new** A change made while the share window saves may be undone | 16 | Reproduce it with the save's answer held back; then don't let the reload write over switches changed since | — |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -403,6 +404,7 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 121 | ~~A server that just started can lose its first database connection~~ | Infrastructure | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 28 Dec |
 | 122 | ~~Dropping thousands of files froze the page~~ | Performance | 5 | 3 | 1 | **40** (High) | 1 day | Resolved 31 Dec |
 | 123 | An upload draws a card for every file in the open folder | Performance | 3 | 3 | 2 | **24** (Medium) | half a day | New 31 Dec |
+| 124 | A change made while the share window saves may be undone | Code | 2 | 2 | 2 | **16** (Medium) | 2 h | New 31 Dec |
 
 ## Details
 
@@ -2029,6 +2031,15 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Evidence:** the folder page inserts a card per new row and keeps every one mounted. 1,000 files dropped loose into an open folder took 228 s, and long tasks held the page for 204 s of it, 515 ms at the worst; the same files into a closed folder took 51 s. Item 122's change shows the rows together every 300 ms, in a transition, beside cards that don't draw again: 41–43 s, about 13 s of it in long tasks, 318 ms at the worst. It still grows with the folder.
 - **Fix:** let an upload grow the page to at most 200 rows and leave the rest to the Load More button, as when the folder is opened. The page knows the first row it left out and starts the next page there, so no row is lost and nothing reloads. Measured the same way: 1,000 files 41 s with 2 tasks over 50 ms (77 ms), 10,000 files with none during the upload.
 - **Status 2026-12-31: open, waiting for the owner.** It changes what a person sees: today every new card appears as it lands.
+
+### 124. A change made while the share window saves may be undone
+
+*Code debt · Impact 2 · Risk 2 · Effort 2 → **16** · est. 2 h · source: a red CI run, 31 Dec*
+
+- **Evidence:** `share-link.spec.ts`, "can take the password off", failed once in CI on a commit that doesn't touch sharing (run 53042973178, 31 Dec): 5 s after the last Apply the link still had its password. The same commit passed on the re-run, and again on `main` after its merge (`bc465b7`).
+- **Not proven, the reading of the code:** after a save the window loads the link again, and when what is saved changed (`savedKey` in `share-dialog.tsx`), it sets every switch to it. The test turns "Password protect" off right after the save before it. If that reload lands after the click, the switch goes back on and Apply saves the password again. A person who changes a second setting quickly would lose it the same way, without a word.
+- **Fix:** first reproduce it with the reload held back. Then a reload must not write over switches changed since the save.
+- **Status 2026-12-31: open.** The test is right as it stands: don't loosen it.
 
 ## Changes since the audit
 
