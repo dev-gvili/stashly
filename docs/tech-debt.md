@@ -273,7 +273,7 @@
 | 121 | ~~A server that just started can lose its first database connection~~ | 15 | Resolved 2026-12-28 (`1553122`): only a second loss in a row is reported; 11 preview deploys with the fix, 0 reports (30 of 86 before) | — |
 | 122 | ~~Dropping thousands of files froze the page~~ | 40 | Resolved 2026-12-31 (`54a46b2`): 10,000 picked files held Chrome for 41 s, 171 s at a quarter speed → only Chrome's own listing of them, 0.6–1.2 s and 2.4–3.3 s; first byte 44 → 1.7–2.9 s | — |
 | 123 | An upload draws a card for every file in the open folder | 24 | Rows past the first 200 stay behind Load More; built and measured, not on `main` | The owner's yes: it changes what a person sees |
-| 124 | ~~An uploaded file's text stayed in memory until the tab closed~~ | 30 | Resolved 2027-01-01 (#94): 10,000 small files, the page's peak 989–1,045 → 504–625 MB; each further 1,000 files left 12 MB behind, now 2 | — |
+| 124 | ~~An uploaded file's text stayed in memory until the tab closed~~ | 30 | Resolved 2027-01-01 (#95): 10,000 small files, the page's peak 989–1,045 → 504–625 MB; each further 1,000 files left 12 MB behind, now 2 | — |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -2053,7 +2053,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Also measured, nothing changed:** fewer files at once on a weak device. At phone size and a quarter speed, two rounds of 1,000 small files: 100 at once peaked at 388 and 399 MB in 41 and 38 s, 50 at 373 and 363 in 39 and 42, 25 at 349 and 352 in 39 and 44, 10 at 348 and 362 in 44 and 56. With large files on a 50 Mbit line the limit made no difference beyond the noise (333–375 MB). The page with nothing uploading takes about 240 MB.
 - **Not covered:** a real phone. The vectors themselves: the models can't be downloaded there, so each job ended after loading its passages. What is still kept per file, about 2 KB, is its line in the upload panel and the file handle its thumbnail may need.
 - **Tests:** the queue and the thumbnail manager keep no finished child (red on the old code); `embed.machine.test.ts` for loading the passages; `search-index-access.test.ts` for who may read them.
-- **Status 2027-01-01: resolved** (#94).
+- **Status 2027-01-01: resolved** (#95).
 
 ## Changes since the audit
 
@@ -2209,7 +2209,7 @@ These commits touched a register item, oldest first. Commits that don't touch an
 | 2026-12-03 | `19589ff` | 103 | Closed after measuring: Paddle, then Tesseract below 0.89 with Paddle's confident lines merged in, kept. |
 | 2026-12-27 | `1553122` | 121 | The size rollup reports a lost database connection only when its retry loses it too. 5 new tests; 11 preview deploys with 0 reports, against 30 of 86. |
 | 2026-12-31 | `54a46b2` | 122 | A file is prepared when it gets an upload slot, not when it is added. 10,000 files: longest task 41 s → 0.6–1.2 s, Chrome's own; first byte 44 → 1.7–2.9 s; all 10,000 content hashes kept, 6,775 before. |
-| 2027-01-01 | #94 | 124 | A file's text leaves memory once it is read. 10,000 files: the page's peak 989–1,045 → 504–625 MB; each further 1,000 files leave 2 MB behind, 12 before. |
+| 2027-01-01 | #95 | 124 | A file's text leaves memory once it is read. 10,000 files: the page's peak 989–1,045 → 504–625 MB; each further 1,000 files leave 2 MB behind, 12 before. |
 
 ## Phased remediation plan
 
