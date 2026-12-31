@@ -20,6 +20,10 @@ def join(parts, gap=.6):
     for p in parts: o += [p, z]
     return np.concatenate(o)
 
+def even(x):  # one volume per speaker, by the loud half of the recording
+    b = np.sqrt(np.mean(x[:len(x) // 1600 * 1600].reshape(-1, 1600) ** 2, 1)); s = np.sort(b)[len(b) // 2:].mean()
+    return x * min(.1 / (s + 1e-9), .97 / (np.abs(x).max() + 1e-9))
+
 def fleurs(lang, split, n, keep=None):
     rows, seen = [], set()
     for l in open(get(f'google/fleurs/resolve/main/data/{lang}/{split}.tsv', f'{lang}-{split}.tsv'), encoding='utf8'):
@@ -33,7 +37,9 @@ def fleurs(lang, split, n, keep=None):
             if b in want: got[b] = pcm(t.extractfile(m).read())
     s, k = 'test' if split == 'test' else 'dev', 0
     for i in range(0, len(rows), 6):  # six sentences by different people make one recording of about a minute
-        g = rows[i:i + 6]; save(f'{lang[:2]}-read-{s}', f'{k:02d}', lang[:2], join([got[a] for a, _ in g]), ' '.join(x for _, x in g)); k += 1
+        g = rows[i:i + 6]; txt = ' '.join(x for _, x in g)
+        save(f'{lang[:2]}-even-{s}', f'{k:02d}', lang[:2], join([even(got[a]) for a, _ in g]), txt)  # the same, every speaker equally loud
+        save(f'{lang[:2]}-read-{s}', f'{k:02d}', lang[:2], join([got[a] for a, _ in g]), ' '.join(x for _, x in g)); k += 1
 
 keep = {l.split('\t')[1].split('/')[-1] for l in open(os.path.join(HERE, 'fleurs-he-reviewed.tsv'))}
 fleurs('he_il', 'dev', 48); fleurs('he_il', 'test', 60, keep); fleurs('en_us', 'dev', 30); fleurs('en_us', 'test', 48)
@@ -95,8 +101,8 @@ def phone(x, k):
     b = io.BytesIO(); w = wave.open(b, 'wb'); w.setparams((1, 2, SR, 0, 'NONE', '')); w.writeframes((y * 32000).astype(np.int16).tobytes()); w.close()
     a = subprocess.run(['ffmpeg', '-v', 'error', '-i', 'pipe:0', '-af', 'highpass=300,lowpass=3400', '-ar', '8000', '-c:a', 'pcm_mulaw', '-f', 'wav', 'pipe:1'], input=b.getvalue(), stdout=subprocess.PIPE, check=True).stdout
     return pcm(a)
-for i, e in enumerate([e for e in index if e['set'] in ('he-read-dev', 'he-read-test', 'he-interview')]):
-    if e['set'] == 'he-read-dev' and int(e['name']) > 3 or e['set'] == 'he-read-test' and int(e['name']) > 5: continue
-    save(e['set'].replace('read', 'phone') if 'read' in e['set'] else 'he-phone-interview', e['name'], 'he', phone(np.fromfile(f"{OUT}/{e['set']}-{e['name']}.f32", np.float32), i), e['text'])
+for i, e in enumerate([e for e in index if e['set'] in ('he-even-dev', 'he-even-test', 'he-interview')]):
+    if e['set'] == 'he-even-dev' and int(e['name']) > 4: continue
+    save(e['set'].replace('even', 'phone') if 'even' in e['set'] else 'he-phone-interview', e['name'], 'he', phone(np.fromfile(f"{OUT}/{e['set']}-{e['name']}.f32", np.float32), i), e['text'])
 json.dump(index, open(f'{OUT}/index.json', 'w'), ensure_ascii=False)
 for e in index: print('SET', e['set'], e['name'], e['s'], 's', e['words'], 'words', e['text'][:60])

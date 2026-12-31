@@ -41,7 +41,7 @@ if (engine === 'tiny') {
   const str = (p) => { if (!p) return null; const m = mem(); let e = p; while (m[e]) e++; return new TextDecoder().decode(m.slice(p, e)) }
   const err = x.tinyasr_alloc(512), M = {}
   const model = (f) => (M[f] ??= (() => { const a = gunzipSync(readFileSync(path.join(F, 'tiny', f))), v = gunzipSync(readFileSync(path.join(F, 'tiny/silero_vad.onnx.gz'))); return x.tinyasr_load(put(a), a.length, put(v), v.length, err, 512) })())
-  run = (pcm, lang, o, title) => {
+  const once = (pcm, lang, o, title) => {
     if (o.level) pcm = level(pcm); if (o.ride) pcm = ride(pcm)
     if (o.slow) pcm = stretch(pcm, o.slow)
     const f = x.tinyasr_file_new(model(lang === 'he' ? 'he.tzf.gz' : 'en-ru-uk.tzf.gz'), cs(lang), o.beam ?? 0, err, 512), w = []
@@ -50,6 +50,16 @@ if (engine === 'tiny') {
     const drain = () => { for (let r; (r = x.tinyasr_file_next(f)); ) w.push(...JSON.parse(str(r))) }
     for (let i = 0; i < pcm.length; i += 80000) { const c = pcm.subarray(i, i + 80000), p = x.tinyasr_alloc(c.length * 4); new Float32Array(x.memory.buffer, p, c.length).set(c); x.tinyasr_file_push(f, p, c.length); x.tinyasr_dealloc(p, c.length * 4); drain() }
     x.tinyasr_file_finish(f); drain(); x.tinyasr_file_free(f)
+    return w
+  }
+  // Wide search sometimes skips words it is unsure of. `both` hears the audio twice and puts back what only the quick pass wrote.
+  run = (pcm, lang, o, title) => {
+    let w = once(pcm, lang, o, title)
+    if (o.both) {
+      const g = once(pcm, lang, { ...o, beam: 1 }, title), free = (q) => !w.some((v) => v.start < q.end + .1 && v.end > q.start - .1), add = []
+      for (let i = 0; i < g.length; ) { let j = i; while (j < g.length && free(g[j])) j++; if (j - i >= o.both) add.push(...g.slice(i, j)); i = j + 1 }
+      w = [...w, ...add].sort((a, b) => a.start - b.start)
+    }
     return w.map((q) => (q.join ? '' : ' ') + q.text).join('').trim()
   }
 } else {
@@ -77,7 +87,7 @@ if (engine === 'tiny') {
 }
 const PROMPT = { he: 'שלום, זאת הקלטה בעברית, עם פיסוק מלא ועם מילים כמו WhatsApp ו-YouTube.', en: 'Hello, this is a recording in English, with full punctuation.' }
 const S = {
-  tiny: { base: {}, beam1: { beam: 1 }, beam8: { beam: 8 }, beam16: { beam: 16 }, beam32: { beam: 32 }, level: { level: 1 }, ride: { ride: 1 }, 'beam16-ride': { beam: 16, ride: 1 }, 'beam1-ride': { beam: 1, ride: 1 }, 'beam8-ride': { beam: 8, ride: 1 }, 'beam8-level': { beam: 8, level: 1 }, slow5: { slow: 1.05 }, slow10: { slow: 1.1 }, fast5: { slow: .95 }, title: { title: true }, 'title-strong': { title: 3 }, 'beam16-title': { beam: 16, title: true } },
+  tiny: { base: {}, beam1: { beam: 1 }, beam8: { beam: 8 }, beam16: { beam: 16 }, beam32: { beam: 32 }, level: { level: 1 }, ride: { ride: 1 }, 'beam16-ride': { beam: 16, ride: 1 }, both: { both: 1 }, 'both-ride': { both: 1, ride: 1 }, both2: { both: 2 }, 'both2-ride': { both: 2, ride: 1 }, 'beam1-ride': { beam: 1, ride: 1 }, 'beam8-ride': { beam: 8, ride: 1 }, 'beam8-level': { beam: 8, level: 1 }, slow5: { slow: 1.05 }, slow10: { slow: 1.1 }, fast5: { slow: .95 }, title: { title: true }, 'title-strong': { title: 3 }, 'beam16-title': { beam: 16, title: true } },
   whisper: { base: {}, cut: { cut: [15, 29] }, 'cut-short': { cut: [8, 16] }, 'cut-ride': { cut: [15, 29], ride: 1 }, 'cut-ride-prompt': { cut: [15, 29], ride: 1, prompt: PROMPT }, 'cut-ride-last': { cut: [15, 29], ride: 1, prompt: 'last' }, 'cut-ride-retry': { cut: [15, 29], ride: 1, retry: 1 }, 'cut-short-ride': { cut: [8, 16], ride: 1 }, 'cut-level': { cut: [15, 29], level: 1 }, 'cut-prompt': { cut: [15, 29], prompt: PROMPT }, 'cut-last': { cut: [15, 29], prompt: 'last' }, 'cut-title': { cut: [15, 29], prompt: 'title' }, 'cut-retry': { cut: [15, 29], retry: 1 }, 'cut-rep': { cut: [15, 29], rep: 1.1 }, ts: { ts: 1 } },
 }[engine]
 const all = []

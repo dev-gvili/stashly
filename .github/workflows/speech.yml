@@ -21,50 +21,15 @@ jobs:
           which ffmpeg || (sudo apt-get update -q && sudo apt-get install -yq ffmpeg) >/dev/null
           python3 -m venv /tmp/v && /tmp/v/bin/pip -q install numpy pyarrow
           /tmp/v/bin/python bench/speech/data.py /tmp/speech-data
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - run: node bench/speech/weak-speech-test.mjs --keep-awake --idle=3 --max-hours=0.3
   tiny:
     needs: data
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy: { fail-fast: false, matrix: { s: [ride, beam8-ride, 'beam1-ride,title,title-strong'] } }
+    strategy: { fail-fast: false, matrix: { s: [both, both-ride, both2-ride, beam1-ride, 'base,beam1'] } }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
       - uses: actions/cache/restore@v4
         with: { path: /tmp/speech-data, key: "speech-data-${{ hashFiles('bench/speech/data.py') }}", fail-on-cache-miss: true }
-      - run: SHOW=1 node bench/speech/tune.mjs tiny /tmp/speech-data 'he-read-dev,he-phone-dev,he-talk-dev,en-read-dev,en-talk-dev,he-interview' ${{ matrix.s }}
-  whisper:
-    needs: data
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { s: [cut-ride, cut-ride-prompt, cut, cut-short-ride], model: [ivrit, openai], part: [0/2, 1/2] } }
-    env: { MODEL: "${{ matrix.model }}", PART: "${{ matrix.part }}", SHOW: "1" }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/cache/restore@v4
-        with: { path: /tmp/speech-data, key: "speech-data-${{ hashFiles('bench/speech/data.py') }}", fail-on-cache-miss: true }
-      - run: cp -r bench/speech /tmp/b && cd /tmp/b && echo '{}' > package.json && npm install --silent @huggingface/transformers@4.3.2
-      - run: cd /tmp/b && node tune.mjs whisper /tmp/speech-data 'he-read-dev,he-phone-dev,he-talk-dev,en-read-dev,en-talk-dev,he-interview' ${{ matrix.s }}
-  extra:
-    needs: data
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { s: [zip, 'fw:ivrit:5:1', 'fw:ivrit:1:1', 'fw:openai:5:1', 'fw:openai:1:1'] } }
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/cache/restore@v4
-        with: { path: /tmp/speech-data, key: "speech-data-${{ hashFiles('bench/speech/data.py') }}", fail-on-cache-miss: true }
-      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip -q install numpy sherpa-onnx faster-whisper
-      - run: cd /tmp && /tmp/v/bin/python $GITHUB_WORKSPACE/bench/speech/extra.py /tmp/speech-data 'he-read-dev,he-phone-dev,he-talk-dev,en-read-dev,en-talk-dev,he-interview' ${{ matrix.s }} && node $GITHUB_WORKSPACE/bench/speech/score.mjs texts.json
+      - run: SHOW=1 node bench/speech/tune.mjs tiny /tmp/speech-data 'he-even-dev,he-phone-dev,he-talk-dev,en-even-dev,en-talk-dev,he-interview,he-phone-interview' ${{ matrix.s }}
