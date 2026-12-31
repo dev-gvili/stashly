@@ -41,7 +41,7 @@ at 399 s, and the markdown and image files all have their facets.
 | `indexing.types.ts` | Jobs, contexts, events, emitted events, outcomes for all four machines |
 | `indexing.actors.ts` | One `fromPromise` actor per step: read metadata, save metadata, embed, save vectors, OCR, caption, save caption |
 | `indexing-item.machine.ts` | One file's metadata: read, save, retry |
-| `embed.machine.ts` | One set of chunks' vectors: embed, save, retry |
+| `embed.machine.ts` | One file's vectors: load its passages without one, embed, save, retry |
 | `ocr.machine.ts` | One scanned PDF, page by page; hands each page's chunks out |
 | `caption.machine.ts` | Legacy, only behind the `stashly:ai-registry` dev switch: captions one image. Uploads use the registry's `caption` feature (`app/ai/features/caption/`) |
 | `indexing-queue.machine.ts` | Two lanes, 2 at a time each; collects metadata saves for the page reload |
@@ -55,10 +55,10 @@ indexingQueue (module scope, parallel)
 │    └── spawn(indexingItemMachine, { itemId, file })
 │         readingMetadata ── nothing to save (a zip) ──→ indexed
 │         readingMetadata → savingMetadata ⇄ retry ──→ indexed | failed
-│         output: chunks, needsOcr ─┐
+│         output: needsVectors, needsOcr ─┐
 ├── deferred lane (running | paused, FIFO, 2 at a time)  ◄─┘
-│    ├── spawn(embedMachine, { itemId, chunks })
-│    │     embeddingChunks → savingVectors ⇄ retry ──→ embedded | withoutVectors
+│    ├── spawn(embedMachine, { itemId })
+│    │     loadingChunks → embeddingChunks → savingVectors ⇄ retry ──→ embedded | withoutVectors
 │    ├── spawn(ocrMachine, { itemId, file })
 │    └── spawn(featureMachine, { feature, itemId, file })   captions: images, Caption switch on
 │          transcribing ──→ transcribed | failed
@@ -77,8 +77,17 @@ pauses thumbnail downloads. A pause starts nothing new; a running job finishes.
 - **Missing vectors don't fail the file.** Its chunks are already saved and
   keyword-searchable, and `useEmbeddingBackfill` adds vectors to chunks that
   have none. That ending is `withoutVectors`, in `embed.machine`.
+- **A waiting job holds no text.** The deferred lane waits for the whole upload
+  to end, so a job that carried its file's passages kept the text of 10,000 files
+  in memory. An embed job names the file; the machine loads the passages when its
+  turn comes. One waiting job per file takes every page saved by then, and it
+  never runs beside another for the same file, which would embed them twice.
+- **A finished machine is stopped.** XState keeps a finished child in the
+  parent's snapshot, with its whole context, until `stopChild`. The queue stops
+  each one when it reports its end; without that every uploaded file's text
+  stayed until the tab was closed.
 - **OCR makes no vectors.** `ocr.machine` saves each page (`save_ocr_page`) and
-  emits its chunks; the queue turns each page into an `embed.machine` job. A
+  emits its chunks; the queue then queues an `embed.machine` job for the file. A
   scanned PDF still waiting for OCR when the tab reloads gets no OCR text: OCR
   has no backfill.
 - **Captions never overwrite a description.** The registry's `caption` feature runs Florence-2
