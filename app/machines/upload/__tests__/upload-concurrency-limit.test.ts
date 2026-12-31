@@ -57,12 +57,9 @@ describe('the upload concurrency limit', () => {
 /**
  * A freed slot goes to a file that is waiting, never to one that already holds
  * a slot. A file stays `pending` until its multipart create returns, so the
- * refill picked those first (they were added earlier), `upload.start` refused
- * them as already active, and the slot went unused: on a large folder drop the
+ * refill picked those first (they were added earlier), the start was refused
+ * because they were already active, and the slot went unused: on a large folder drop the
  * active count fell well under the limit with every completion.
- *
- * Kept in a file whose other tests add no files: the manager's initial context
- * is one module-level object its actions mutate, so another test's files linger.
  */
 describe('a freed slot', () => {
   function mediaFile(id: string) {
