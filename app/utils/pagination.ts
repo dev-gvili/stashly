@@ -737,29 +737,18 @@ export function canInsertUnder(searchParams: URLSearchParams): boolean {
   return true
 }
 
-/** The created rows a page leaves for its next page, instead of drawing them all. */
-export type CreatedRest<T> = {
-  /** The most rows an upload may grow the list to. */
-  limit: number
-  /** The first row left out, when it is known: the next page starts at it. */
-  first: T | null
-}
-
 /**
  * Inserts rows into a loaded list at the place the loader would have put them.
  * A row the list already has is skipped. A row that sorts after the last loaded
  * one is appended only when the whole folder is loaded; otherwise it belongs to
  * a later page, which `loadMore` brings (the id check there skips duplicates).
- * With `rest`, the list also stays within its limit: rows past it leave the
- * page and `rest.first` names the first of them, where the next page starts.
  *
  * @param list - The rows on the page, in loader order.
  * @param rows - The new rows.
  * @param options.compare - The page's order (`cardOrderFor`).
  * @param options.hasMore - Whether more pages remain.
  * @param placed - Collects the ids of rows now on the page (inserted, or
- *   already there) or known to be on the next one; a skipped row is left out.
- * @param rest - What the page leaves to `loadMore`; changed in place.
+ *   already there); a skipped row is left out.
  * @returns A new list, or `list` itself when nothing was inserted.
  *
  * @example
@@ -769,10 +758,8 @@ export function insertCardItems<T extends { id: string }>(
   list: T[],
   rows: T[],
   { compare, hasMore }: { compare: CardCompare; hasMore: boolean },
-  placed?: Set<string>,
-  rest?: CreatedRest<T>
+  placed?: Set<string>
 ): T[] {
-  const before = (a: T, b: T) => compare(a as unknown as CardRow, b as unknown as CardRow) < 0
   let next = list
   const have = new Set(list.map((item) => item.id))
   for (const row of rows) {
@@ -780,21 +767,12 @@ export function insertCardItems<T extends { id: string }>(
       placed?.add(row.id)
       continue
     }
-    const at = next.findIndex((item) => before(row, item))
-    if (at === -1 && rest?.first) {
-      if (before(row, rest.first)) rest.first = row
-      placed?.add(row.id)
-      continue
-    }
+    const at = next.findIndex((item) => compare(row as unknown as CardRow, item as unknown as CardRow) < 0)
     if (at === -1 && hasMore) continue
     next = next === list ? [...list] : next
     next.splice(at === -1 ? next.length : at, 0, row)
     have.add(row.id)
     placed?.add(row.id)
-  }
-  if (rest && next.length > rest.limit) {
-    rest.first = next[rest.limit]
-    next = next.slice(0, rest.limit)
   }
   return next
 }
@@ -955,7 +933,6 @@ export function growFolderCards<T extends { id: string }>(
  * @param options.hasMore - Whether more pages remain.
  * @param options.parentId - The folder the page lists.
  * @param options.sortsBySize - Whether the page sorts by size.
- * @param rest - What the page leaves to `loadMore`, as in `insertCardItems`.
  * @returns The new list and the ids shown for certain.
  *
  * @example
@@ -964,8 +941,7 @@ export function growFolderCards<T extends { id: string }>(
 export function showCreatedRows<T extends { id: string }>(
   list: T[],
   rows: (T & CreatedRow)[],
-  options: { compare: CardCompare | null; hasMore: boolean; parentId: string; sortsBySize: boolean },
-  rest?: CreatedRest<T>
+  options: { compare: CardCompare | null; hasMore: boolean; parentId: string; sortsBySize: boolean }
 ): { list: T[]; shown: Set<string> } {
   const { compare, hasMore, parentId, sortsBySize } = options
   const shown = new Set<string>()
@@ -973,7 +949,7 @@ export function showCreatedRows<T extends { id: string }>(
   let next = list
   if (compare) {
     const children = rows.filter((row) => row.parentId === parentId)
-    next = insertCardItems(next, children, { compare, hasMore }, shown, rest as CreatedRest<T & CreatedRow>)
+    next = insertCardItems(next, children, { compare, hasMore }, shown)
   }
   // After the inserts, so a folder upload’s files grow its new card.
   next = growFolderCards(next, rows, parentId, grew)
