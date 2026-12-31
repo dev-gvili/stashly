@@ -96,7 +96,10 @@ function longest(trace) {
       const was = by.get(key) ?? [0, 0]
       by.set(key, [was[0] + e.dur, was[1] + 1])
     }
-    return `${Math.round(t.dur / 1000)} ms ${t.args?.src_file ?? ''} ${t.args?.src_func ?? ''} ${JSON.stringify(t.args).slice(0, 160)}: ` +
+    const marks = events.filter((e) => e.pid === t.pid && /^(ResourceFinish|ResourceReceiveResponse|ResourceReceivedData|ResourceSendRequest|V8\.|v8\.|MinorGC|MajorGC|BlinkGC)/.test(e.name) && e.ts >= t.ts - 20_000 && e.ts <= t.ts + t.dur + 20_000)
+    const requests = new Map(events.filter((e) => e.name === 'ResourceSendRequest').map((e) => [e.args.data.requestId, e.args.data.url]))
+    const near = [...new Set(marks.map((e) => `${e.name} ${String(e.args?.data?.url ?? requests.get(e.args?.data?.requestId) ?? e.args?.fileName ?? '').slice(-70)} ${e.args?.data?.encodedDataLength ?? e.args?.data?.decodedBodyLength ?? ''}`))].slice(0, 14)
+    return `${Math.round(t.dur / 1000)} ms (its own processor time ${Math.round((t.tdur ?? 0) / 1000)}) at ${((t.ts - Math.min(...spans.slice(0, 1).map((x) => x.ts))) / 1e6).toFixed(1)} s, near: ${near.join('; ')} ## ${t.args?.src_file ?? ''} ${t.args?.src_func ?? ''} ${JSON.stringify(t.args).slice(0, 160)}: ` +
       [...by].sort((a, b) => b[1][0] - a[1][0]).slice(0, 8).map(([k, [d, c]]) => `${k} ${Math.round(d / 1000)} ms ×${c}`).join(' | ')
   })
 }
@@ -152,7 +155,7 @@ async function run(s, n) {
       await cdp.send('Profiler.setSamplingInterval', { interval: 2000 })
       if (!s.profileAt) await cdp.send('Profiler.start')
     }
-    if (s.trace) await browser.startTracing(page, { categories: ['toplevel', 'toplevel.flow', 'devtools.timeline', 'blink', 'blink.user_timing', 'mojom', 'v8', 'FileSystem', 'disabled-by-default-devtools.timeline'] })
+    if (s.trace) await browser.startTracing(page, { categories: ['toplevel', 'devtools.timeline', 'loading', 'v8', 'blink', 'v8.wasm'] })
     const { t0, w0 } = await page.evaluate((want) => {
       const M = window.__M
       Object.assign(M, { long: [], blame: [], frames: [], calls: {}, bad: 0, loads: 0, rowsMax: 0, cardsMax: 0, listedAt: null, want })

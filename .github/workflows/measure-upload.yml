@@ -17,25 +17,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: sizes
+          - name: quiet-stall
             scenarios: >-
-              [{"set":"small-100","how":"folder","page":"stash","secs":30},
-               {"set":"small-1000","how":"folder","page":"stash","secs":60,"control":true},
-               {"set":"small-10000","how":"folder","page":"stash","secs":60,"control":true},
-               {"set":"large-10000","how":"folder","page":"stash","secs":60,"line":100}]
-          - name: phone
-            scenarios: >-
-              [{"set":"small-100","how":"folder","page":"stash","secs":30,"cpu":4},
-               {"set":"small-1000","how":"folder","page":"stash","secs":60,"cpu":4,"control":true},
-               {"set":"small-10000","how":"folder","page":"stash","secs":60,"cpu":4,"control":true}]
-          - name: whole-10000
-            scenarios: >-
-              [{"set":"small-10000","how":"folder","page":"stash","secs":900}]
-          - name: dragged
-            scenarios: >-
-              [{"set":"small-10000","how":"drop","page":"stash","secs":25},
-               {"set":"small-10000","how":"loose","page":"stash","secs":25},
-               {"set":"small-1000","how":"files","page":"folder","secs":80}]
+              [{"set":"small-100","how":"folder","page":"stash","secs":12,"tail":6,"trace":true},
+               {"set":"small-1000","how":"drop","page":"stash","secs":20,"trace":true},
+               {"set":"small-1000","how":"folder","page":"stash","secs":20,"trace":true}]
     services:
       postgres:
         image: pgvector/pgvector:pg17
