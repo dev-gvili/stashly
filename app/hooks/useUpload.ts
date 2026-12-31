@@ -33,50 +33,55 @@ export function withEntryPath(file: File, fullPath: string): File {
 }
 
 /**
- * How many dropped entries to ask for their files at once: what `readEntries`
- * answers per call. Chrome delivers all the answers it has in one go, so asking
- * for 10,000 together held the page for 2 s.
- */
-const ENTRIES_AT_ONCE = 100
-
-/**
- * Flattens a dropped entry into a list of `File`s, recursing through
- * directories. Each file keeps its folder path as `webkitRelativePath`
- * (`withEntryPath`), which `addBatch` turns into folders.
+ * Every file under a dropped entry, folders walked through to the bottom, in
+ * order. Lists them only: `readFiles` opens them.
  *
  * @param entry - A `FileSystemEntry` from `DataTransferItem.webkitGetAsEntry()`.
- *
- * @example
- * // Flatten everything the user dropped, files and folders alike
- * const files = (await Promise.all(entries.map(collectFiles))).flat()
- *
- * @example
- * // A single file entry resolves to a one-element array
- * await collectFiles(fileEntry) // → [File]
  */
-async function collectFiles(entry: FileSystemEntry): Promise<File[]> {
-  if (entry.isFile) {
-    return new Promise<File[]>((res, rej) =>
-      (entry as FileSystemFileEntry).file(
-        (f) => res([withEntryPath(f, entry.fullPath)]),
-        rej
+async function listFileEntries(entry: FileSystemEntry): Promise<FileSystemFileEntry[]> {
+  if (entry.isFile) return [entry as FileSystemFileEntry]
+  if (!entry.isDirectory) return []
+  const reader = (entry as FileSystemDirectoryEntry).createReader()
+  const children: Promise<FileSystemFileEntry[]>[] = []
+  for (;;) {
+    // One call may leave some out: it is asked until it answers none.
+    const batch = await new Promise<FileSystemEntry[]>((res, rej) =>
+      reader.readEntries(res, rej)
+    )
+    if (batch.length === 0) return (await Promise.all(children)).flat()
+    for (const child of batch) children.push(listFileEntries(child))
+  }
+}
+
+/**
+ * How many dropped files to open at once. Chrome delivers all the answers it
+ * has in one task, about 0.3 ms each: 10,000 together held the page for 2.9 s.
+ */
+const FILES_AT_ONCE = 50
+
+/**
+ * Opens dropped files, a few at a time. Each keeps its folder path as
+ * `webkitRelativePath` (`withEntryPath`), which `addBatch` turns into folders.
+ *
+ * @example
+ * // Everything the user dropped, files and folders alike
+ * const entries = (await Promise.all(dropped.map(listFileEntries))).flat()
+ * const files = await readFiles(entries)
+ */
+async function readFiles(entries: FileSystemFileEntry[]): Promise<File[]> {
+  const files: File[] = []
+  for (let i = 0; i < entries.length; i += FILES_AT_ONCE) {
+    const opened = await Promise.all(
+      entries.slice(i, i + FILES_AT_ONCE).map(
+        (entry) =>
+          new Promise<File>((res, rej) =>
+            entry.file((file) => res(withEntryPath(file, entry.fullPath)), rej)
+          )
       )
     )
+    files.push(...opened)
   }
-  if (entry.isDirectory) {
-    const reader = (entry as FileSystemDirectoryEntry).createReader()
-    const files: File[] = []
-    for (;;) {
-      const batch = await new Promise<FileSystemEntry[]>((res, rej) =>
-        reader.readEntries(res, rej)
-      )
-      // At most `ENTRIES_AT_ONCE` children per call, until it answers none.
-      if (batch.length === 0) return files
-      for (const child of await Promise.all(batch.map(collectFiles)))
-        for (const file of child) files.push(file)
-    }
-  }
-  return []
+  return files
 }
 
 /**
@@ -639,23 +644,18 @@ export function useUpload() {
       if (!targetId) return
 
       // Snapshot synchronously — browser clears DataTransferItemList after first await
-      type SnapshotItem = { entry: FileSystemEntry | null; file: File | null }
-      const items: SnapshotItem[] = []
+      const entries: FileSystemEntry[] = []
+      const loose: File[] = []
       for (const item of e.dataTransfer.items) {
         const entry = item.webkitGetAsEntry()
-        items.push({ entry, file: entry ? null : item.getAsFile() })
+        const file = entry ? null : item.getAsFile()
+        if (entry) entries.push(entry)
+        else if (file) loose.push(file)
       }
 
-      const hasFolderDrop = items.some(({ entry }) => entry?.isDirectory)
-      const allFiles: File[] = []
-      for (let i = 0; i < items.length; i += ENTRIES_AT_ONCE) {
-        const read = await Promise.all(
-          items
-            .slice(i, i + ENTRIES_AT_ONCE)
-            .map(({ entry, file }) => (entry ? collectFiles(entry) : file ? [file] : []))
-        )
-        for (const files of read) for (const file of files) allFiles.push(file)
-      }
+      const hasFolderDrop = entries.some((entry) => entry.isDirectory)
+      const listed = (await Promise.all(entries.map(listFileEntries))).flat()
+      const allFiles = [...(await readFiles(listed)), ...loose]
       if (allFiles.length === 0) return
 
       if (hasFolderDrop && allFiles.length > 1) {

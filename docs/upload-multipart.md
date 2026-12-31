@@ -99,7 +99,7 @@ part's URL from `createPartUrls`, PUTs the `Blob` to S3 and stores
 
 Folder drops keep their structure through `webkitRelativePath`. The browser
 fills it only for `<input webkitdirectory>`; for a drag-and-drop,
-`collectFiles` in `useUpload.ts` copies the entry's `fullPath` onto the file
+`readFiles` in `useUpload.ts` copies the entry's `fullPath` onto the file
 (`withEntryPath`).
 
 ## Item creation
