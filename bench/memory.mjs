@@ -2,8 +2,11 @@
 //   { set, page, cpu, line, times, snapshot: 'uploaded'|'settled', dump, secs }
 // Prints one MEMORY line per scenario, all in MB. Nothing asks the page for anything but a counter
 // while it uploads: the numbers come from the system (/proc). `rss` is memory of the process's own.
+// Chrome is driven directly, not through Playwright, whose network tracking alone keeps up to 200 MB
+// of the page's requests in the page's process.
 import { execFileSync, spawn } from 'node:child_process'
-import { createWriteStream, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { createWriteStream, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { explain } from './snapshot.mjs'
@@ -36,17 +39,52 @@ function memory(list, field, file = 'status') {
   return { all: Math.round(all), page: Math.round(by.renderer ?? 0), rest: Math.round(all - (by.renderer ?? 0)) }
 }
 
+/** A line to Chrome: `send(method, params, sessionId)`. */
+async function connect(port) {
+  let info
+  for (let i = 0; i < 100 && !info; i++) {
+    info = await fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json(), () => null)
+    if (!info) await sleep(100)
+  }
+  const ws = new WebSocket(info.webSocketDebuggerUrl)
+  await new Promise((r, no) => ((ws.onopen = r), (ws.onerror = no)))
+  let next = 1
+  const waiting = new Map()
+  const listeners = new Set()
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data)
+    if (m.id) {
+      const [ok, no] = waiting.get(m.id)
+      waiting.delete(m.id)
+      if (m.error) no(new Error(m.error.message))
+      else ok(m.result)
+    } else for (const l of listeners) l(m.method, m.params)
+  }
+  return {
+    send: (method, params = {}, sessionId) => new Promise((ok, no) => {
+      const id = next++
+      waiting.set(id, [ok, no])
+      ws.send(JSON.stringify({ id, method, params, sessionId }))
+    }),
+    on: (l) => (listeners.add(l), () => listeners.delete(l)),
+    close: () => ws.close(),
+  }
+}
+
 /** What each part of Chrome says it holds, for the page's process. */
-async function dump(browser) {
-  const cdp = await browser.newBrowserCDPSession()
+async function dump(chrome) {
   const events = []
-  cdp.on('Tracing.dataCollected', ({ value }) => events.push(...value))
-  await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['disabled-by-default-memory-infra'], memoryDumpConfig: {} } })
-  await cdp.send('Tracing.requestMemoryDump', { levelOfDetail: 'detailed' })
-  const done = new Promise((r) => cdp.once('Tracing.tracingComplete', r))
-  await cdp.send('Tracing.end')
+  let end
+  const done = new Promise((r) => (end = r))
+  const off = chrome.on((method, p) => {
+    if (method === 'Tracing.dataCollected') events.push(...p.value)
+    if (method === 'Tracing.tracingComplete') end()
+  })
+  await chrome.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: ['disabled-by-default-memory-infra'], memoryDumpConfig: {} } })
+  await chrome.send('Tracing.requestMemoryDump', { levelOfDetail: 'detailed' })
+  await chrome.send('Tracing.end')
   await done
-  await cdp.detach()
+  off()
   const best = events.filter((e) => e.ph === 'v' && e.args?.dumps?.allocators)
   const size = (a, k) => parseInt(a[k]?.attrs?.size?.value ?? '0', 16) / 1e6
   const parts = best.map(({ pid, args }) => {
@@ -57,13 +95,12 @@ async function dump(browser) {
   return parts.sort((x, y) => y.parts.length - x.parts.length)[0]?.parts
 }
 
-async function snapshot(cdp, name) {
+async function snapshot(chrome, session, name) {
   const file = path.join(BENCH, `${name}.heapsnapshot`)
   const out = createWriteStream(file)
-  const add = ({ chunk }) => out.write(chunk)
-  cdp.on('HeapProfiler.addHeapSnapshotChunk', add)
-  await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false })
-  cdp.off('HeapProfiler.addHeapSnapshotChunk', add)
+  const off = chrome.on((method, p) => method === 'HeapProfiler.addHeapSnapshotChunk' && out.write(p.chunk))
+  await chrome.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }, session)
+  off()
   await new Promise((r) => out.end(r))
   try {
     const { total, tree, kinds } = explain(file)
@@ -83,14 +120,36 @@ async function run(s, n) {
     if (await fetch('http://localhost:8080/api/health').then((r) => r.ok, () => false)) break
     await sleep(300)
   }
-  const browser = await chromium.launch({ args: ['--disable-features=BackForwardCache'] })
-  const root = read(`/proc/${process.pid}/task/${process.pid}/children`).trim().split(/\s+/).map(Number).find((k) => /chrom|headless/.test(read(`/proc/${k}/cmdline`)))
+  const profile = mkdtempSync(path.join(tmpdir(), 'chrome-'))
+  const child = spawn(chromium.executablePath(), ['--headless=new', '--no-sandbox', '--no-first-run', '--remote-debugging-port=9333', `--user-data-dir=${profile}`, '--disable-features=BackForwardCache', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1', `--window-size=${s.phone ? '390,800' : '1280,900'}`, 'about:blank'], { stdio: 'ignore' })
+  const root = child.pid
   let sampler
+  let chrome
   try {
-    const ctx = await browser.newContext({ baseURL: 'http://localhost:8080', viewport: s.phone ? { width: 390, height: 800 } : { width: 1280, height: 800 } })
-    await ctx.addCookies(['', '__Secure-'].map((p) => ({ name: `${p}better-auth.session_token`, value: user.cookie, domain: 'localhost', path: '/', httpOnly: true, secure: p !== '', sameSite: 'Lax' })))
-    await ctx.route((u) => !['localhost', '127.0.0.1'].includes(u.hostname) && u.protocol.startsWith('http'), (r) => r.abort())
-    await ctx.addInitScript(() => {
+    chrome = await connect(9333)
+    await chrome.send('Storage.setCookies', { cookies: ['', '__Secure-'].map((p) => ({ name: `${p}better-auth.session_token`, value: user.cookie, domain: 'localhost', path: '/', httpOnly: true, secure: p !== '', sameSite: 'Lax' })) })
+    const { targetId } = await chrome.send('Target.createTarget', { url: `http://localhost:8080/${user.id}/stash${s.page === 'folder' ? `/folders/${user.folderId}` : ''}?layout=grid&take=100` })
+    const { sessionId: tab } = await chrome.send('Target.attachToTarget', { targetId, flatten: true })
+    const js = async (expression, byValue = true) => {
+      const r = await chrome.send('Runtime.evaluate', { expression, returnByValue: byValue, awaitPromise: true }, tab)
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text)
+      return byValue ? r.result.value : r.result.objectId
+    }
+    const when = async (expression, secs = 60) => {
+      for (let i = 0; i < secs * 5; i++) {
+        if (await js(expression).catch(() => false)) return
+        await sleep(200)
+      }
+      throw new Error(`never: ${expression}`)
+    }
+    const input = `document.querySelector('[data-testid="upload-drop-area"] input[webkitdirectory]')`
+    await when(`Boolean(document.querySelector('[data-sidebar="sidebar"]'))`)
+    for (let i = 0; i < 8 && !(await js(`Boolean(${input})`)); i++) {
+      await js(`[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent).trim() === 'New and upload')?.click()`)
+      await when(`Boolean(${input})`, 3).catch(() => {})
+    }
+    await when(`Boolean(${input})`, 1)
+    await js(`{
       const count = (window.__count = { rows: 0, read: 0 })
       const real = window.fetch.bind(window)
       window.fetch = async (u, i) => {
@@ -100,30 +159,20 @@ async function run(s, n) {
         if (kind === 'save_media_metadata') count.read++
         return res
       }
-    })
-    const page = await ctx.newPage()
-    await page.goto(s.page === 'folder' ? `/${user.id}/stash/folders/${user.folderId}?layout=grid&take=100` : `/${user.id}/stash?layout=grid&take=100`, { timeout: 60_000 })
-    await page.locator('[data-sidebar="sidebar"]').first().waitFor({ state: 'visible', timeout: 60_000 })
-    const button = page.getByRole('button', { name: 'New and upload', exact: true })
-    const area = page.locator('[data-testid="upload-drop-area"]')
-    for (let i = 0; i < 8 && !(await area.isVisible()); i++) {
-      await button.click()
-      await area.waitFor({ state: 'visible', timeout: 3000 }).catch(() => {})
-    }
+      0
+    }`)
     await sleep(4000)
-    const cdp = await ctx.newCDPSession(page)
-    if (s.cpu) await cdp.send('Emulation.setCPUThrottlingRate', { rate: s.cpu })
-    await cdp.send('Performance.enable')
+    if (s.cpu) await chrome.send('Emulation.setCPUThrottlingRate', { rate: s.cpu }, tab)
     let list = processes(root)
 
     /** After the browser has thrown away what nothing uses. */
     const checkpoint = async (at) => {
-      await cdp.send('HeapProfiler.collectGarbage')
-      const { metrics } = await cdp.send('Performance.getMetrics')
+      await chrome.send('HeapProfiler.collectGarbage', {}, tab)
+      const { usedSize } = await chrome.send('Runtime.getHeapUsage', {}, tab)
       list = processes(root)
-      const m = { at, heap: +(metrics.find((x) => x.name === 'JSHeapUsedSize').value / 1e6).toFixed(1), rss: memory(list, 'RssAnon'), pss: memory(list, 'Pss', 'smaps_rollup') }
-      if (s.dump) m.parts = await dump(browser).catch((e) => String(e).slice(0, 200))
-      if (s.snapshot?.includes(at.replace(/\d+$/, ''))) await snapshot(cdp, `${s.set}-${at}`)
+      const m = { at, heap: +(usedSize / 1e6).toFixed(1), rss: memory(list, 'RssAnon'), pss: memory(list, 'Pss', 'smaps_rollup') }
+      if (s.dump) m.parts = await dump(chrome).catch((e) => String(e).slice(0, 200))
+      if (s.snapshot?.includes(at.replace(/\d+$/, ''))) await snapshot(chrome, tab, `${s.set}-${at}`)
       return m
     }
     const files = readdirSync(path.join(BENCH, 'files', s.set, 'drop')).length
@@ -138,16 +187,21 @@ async function run(s, n) {
       peak = { all: Math.max(peak.all, m.all), page: Math.max(peak.page, m.page), rest: Math.max(peak.rest, m.rest) }
       if (ticks % 40 === 0) curve.push([Math.round((Date.now() - t0) / 1000), m.page, m.all])
     }, 500)
-    const count = () => page.evaluate(() => window.__count)
+    const count = () => js('window.__count')
     const took = []
     const peaks = []
     for (let k = 1; k <= (s.times ?? 1); k++) {
       const from = Date.now()
-      await area.locator('input[webkitdirectory]').first().setInputFiles(path.join(BENCH, 'files', s.set, 'drop'), { timeout: 300_000 })
+      await chrome.send('DOM.setFileInputFiles', { files: [path.join(BENCH, 'files', s.set, 'drop')], objectId: await js(input, false) }, tab)
       const until = async (field, secs) => {
         const end = Date.now() + secs * 1000
+        let last = -1
+        let since = Date.now()
         while (Date.now() < end) {
-          if ((await count())[field] >= files * k) return true
+          const n = (await count())[field]
+          if (n >= files * k) return true
+          if (n !== last) ((last = n), (since = Date.now()))
+          else if (field === 'read' && Date.now() - since > 8000) return false
           await sleep(300)
         }
         return false
@@ -168,7 +222,10 @@ async function run(s, n) {
     console.log('MEMORY-FAILED', SIDE, JSON.stringify(s), String(e).slice(0, 900))
   } finally {
     clearInterval(sampler)
-    await Promise.race([browser.close(), sleep(8000)])
+    chrome?.close()
+    child.kill('SIGKILL')
+    await sleep(500)
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
     store.kill('SIGKILL')
     app.kill('SIGKILL')
     await sleep(800)

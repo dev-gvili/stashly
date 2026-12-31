@@ -17,30 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: speed-sizes
-            script: measure
-            scenarios: >-
-              [{"set":"small-100","how":"folder","page":"stash","secs":30},
-               {"set":"small-1000","how":"folder","page":"stash","secs":60,"control":true},
-               {"set":"small-10000","how":"folder","page":"stash","secs":60,"control":true},
-               {"set":"large-10000","how":"folder","page":"stash","secs":60,"line":100}]
-          - name: speed-quarter
-            script: measure
-            scenarios: >-
-              [{"set":"small-1000","how":"folder","page":"stash","secs":60,"cpu":4,"control":true},
-               {"set":"small-10000","how":"folder","page":"stash","secs":60,"cpu":4,"control":true}]
-          - name: speed-dragged
-            script: measure
-            scenarios: >-
-              [{"set":"small-10000","how":"drop","page":"stash","secs":25},
-               {"set":"small-1000","how":"files","page":"folder","secs":80}]
-          - { name: memory-small, script: memory, sides: before after, scenarios: '[{"set":"small-100","runs":4},{"set":"small-1000","runs":4}]' }
-          - { name: memory-10000-a, script: memory, sides: before after, scenarios: '[{"set":"small-10000"}]' }
-          - { name: memory-10000-b, script: memory, sides: after before, scenarios: '[{"set":"small-10000"}]' }
-          - { name: memory-10000-c, script: memory, sides: before after, scenarios: '[{"set":"small-10000"}]' }
-          - { name: memory-again, script: memory, sides: before after, scenarios: '[{"set":"small-1000","times":4}]' }
-          - { name: memory-holds-before, script: memory, sides: before, scenarios: '[{"set":"small-10000","snapshot":["uploaded","settled"],"dump":true}]' }
-          - { name: memory-holds-after, script: memory, sides: after, scenarios: '[{"set":"small-10000","snapshot":["uploaded","settled"],"dump":true}]' }
+          - { name: small, sides: before main fixed, scenarios: '[{"set":"small-100","runs":3},{"set":"small-1000","runs":3}]' }
+          - { name: 10000-a, sides: before main fixed, scenarios: '[{"set":"small-10000"}]' }
+          - { name: 10000-b, sides: fixed before main, scenarios: '[{"set":"small-10000"}]' }
+          - { name: 10000-c, sides: main fixed before, scenarios: '[{"set":"small-10000"}]' }
+          - { name: again, sides: main fixed, scenarios: '[{"set":"small-1000","times":4}]' }
+          - { name: holds-main, sides: main, scenarios: '[{"set":"small-10000","snapshot":["uploaded","settled"],"dump":true}]' }
+          - { name: holds-fixed, sides: fixed, scenarios: '[{"set":"small-10000","snapshot":["uploaded","settled"],"dump":true}]' }
+          - { name: limit-a, sides: fixed-100 fixed-50 fixed-25 fixed-10, scenarios: '[{"set":"small-1000","phone":true,"cpu":4},{"set":"large-1000","phone":true,"cpu":4,"line":50,"secs":75}]' }
+          - { name: limit-b, sides: fixed-10 fixed-25 fixed-50 fixed-100, scenarios: '[{"set":"small-1000","phone":true,"cpu":4},{"set":"large-1000","phone":true,"cpu":4,"line":50,"secs":75}]' }
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -73,16 +58,17 @@ jobs:
           'free', 1000000000000000, 1, 1, ARRAY['15 GB storage'], 0)"
       - run: node bench/files.mjs
       - run: echo "nproc=$(nproc)"; grep -m1 "model name" /proc/cpuinfo; free -m | head -2
-      # The same runner and database, the two apps in turn. "Before" is main without the fix.
+      # The same runner and database, the apps in turn. "Before" is main without the freeze fix, "main"
+      # is main with it, "fixed" is this branch. A number after "fixed" is another limit of files at once.
       - run: |
           export BENCH=$PWD/bench
-          for side in ${{ matrix.sides || 'after' }}; do
-            at=$PWD
-            if [ $side = before ]; then
-              at=$PWD/../before
-              git fetch -q --depth=1 origin 98e5c3f65c0a9b23a920d6a79cc17c66ebf986d0
-              git worktree add -q $at 98e5c3f65c0a9b23a920d6a79cc17c66ebf986d0
-              (cd $at && pnpm install --frozen-lockfile > /dev/null)
-            fi
-            (cd $at && pnpm build > /dev/null && SIDE=$side node $BENCH/${{ matrix.script }}.mjs '${{ matrix.scenarios }}')
+          for side in ${{ matrix.sides }}; do
+            at=$PWD/../$side
+            case $side in before) ref=98e5c3f65c0a9b23a920d6a79cc17c66ebf986d0 ;; main) ref=54a46b297b7c66e4b697abbb88c13b708ae639e2 ;; *) ref=$GITHUB_SHA ;; esac
+            git fetch -q --depth=1 origin $ref
+            git worktree add -q $at $ref
+            limit=$(echo $side | grep -oE '[0-9]+$' || echo 100)
+            sed -i "s/maxConcurrentUploads: 100,/maxConcurrentUploads: $limit,/" $at/app/machines/upload/upload.machine.ts
+            sed -i "s/maxConcurrentUploads: z.number().default(100)/maxConcurrentUploads: z.number().default($limit)/" $at/app/schemas/machine.schemas.ts
+            (cd $at && pnpm install --frozen-lockfile > /dev/null && pnpm build > /dev/null && SIDE=$side node $BENCH/memory.mjs '${{ matrix.scenarios }}')
           done
