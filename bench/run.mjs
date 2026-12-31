@@ -14,7 +14,7 @@ const q=(a,p)=>a.length?[...a].sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a
 const top=async p=>{const {TraceMap,originalPositionFor}=await import(process.cwd()+'/node_modules/.pnpm/'+readdirSync('node_modules/.pnpm').find(d=>d.startsWith('@jridgewell+trace-mapping'))+'/node_modules/@jridgewell/trace-mapping/dist/trace-mapping.mjs');const maps=new Map(),by=new Map(p.nodes.map(n=>[n.id,n])),self=new Map();p.samples.forEach((id,i)=>{const c=by.get(id).callFrame,k=c.functionName+'|'+c.url+'|'+c.lineNumber+'|'+c.columnNumber;self.set(k,(self.get(k)??0)+p.timeDeltas[i]/1000)})
   const out=[];for(const [k,ms] of [...self].sort((a,b)=>b[1]-a[1]).slice(0,25)){const [fn,url,l,c]=k.split('|');const f='build/client/assets/'+url.split('/').pop();let o={};if(url&&existsSync(f+'.map')){if(!maps.has(f))maps.set(f,new TraceMap(readFileSync(f+'.map','utf8')));o=originalPositionFor(maps.get(f),{line:+l+1,column:+c})}out.push([Math.round(ms),fn,(o.source??url).split('/').slice(-3).join('/'),o.line,o.name])}console.log('PROFILE '+JSON.stringify(out))}
 let run=0;const t00=Date.now(),say=x=>console.log(`[${((Date.now()-t00)/1000).toFixed(1)}] ${x}`)
-async function one(name,rep){const [policy,share]=P[name],id=String(Date.now()).slice(-8);run++
+async function one(name,rep){one.done=false;const [policy,share]=P[name],id=String(Date.now()).slice(-8);run++
   execFileSync('pnpm',['exec','tsx','bench/seed.mts',id],{stdio:['ignore','ignore','inherit']});const {user,cookie}=JSON.parse(readFileSync(`user-${id}.json`,'utf8'))
   const env={...E,...C};if(!C.UP_MBIT)delete env.UP_MBIT
   const net=spawn('node',['bench/net.mjs'],{env,stdio:'ignore'}),app=spawn('node',['server.js'],{env:{...env,PORT:'8080',AWS_ENDPOINT_URL:'http://127.0.0.1:9201'},stdio:['ignore','ignore',run===1?'inherit':'ignore']})
@@ -31,12 +31,13 @@ async function one(name,rep){const [policy,share]=P[name],id=String(Date.now()).
   say('model '+per);if(C.SLOW)slow=spawn('python3',['bench/slow.py',String(pid),C.SLOW],{stdio:'inherit'})
   await sleep(1500);const base=await stats(),input=page.locator('input[type=file]:not([webkitdirectory])').first()
   const t0=await page.evaluate(()=>{window.__B.long.length=0;window.__B.gaps.length=0;return performance.now()}),w0=Date.now()
-  let cdp;if(E.PROFILE){cdp=await ctx.newCDPSession(page);await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:5000});await cdp.send('Profiler.start')}
+  let cdp;if(E.PROFILE==='1'){cdp=await ctx.newCDPSession(page);await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:5000});await cdp.send('Profiler.start')}
   const picking=input.setInputFiles(paths,{timeout:300000}).catch(e=>said['pick '+String(e).slice(0,200)]=1)
   const trace=[];let prev=base,pt=Date.now(),startAt=null,allAt=null
   while(Date.now()-w0<SECS*1000){await sleep(1000);const s=await stats(),n=Date.now(),rate=(s.storage-prev.storage)/((n-pt)/1000)/1e6;if(startAt==null&&s.storage>base.storage){startAt=(n-w0)/1000;if(cdp){const{profile}=await cdp.send('Profiler.stop');await top(profile);cdp=null}}
     const m=await Promise.race([page.evaluate(r=>{const B=window.__B;B.step(r);return [B.row.length,B.found.length,B.first.length,+B.share.toFixed(2)]},rate).catch(()=>null),sleep(5000).then(()=>null)])
-    trace.push([Math.round((n-w0)/1000),+rate.toFixed(1),...(m??['?'])]);if(trace.length%10===0)trace.at(-1).push('MB'+Math.round(pss(pid)));if(trace.length%10===0)say(JSON.stringify(trace.at(-1)));prev=s;pt=n;if(m&&m[0]>=COUNT){allAt??=(n-w0)/1000;if((n-w0)/1000>allAt+(+E.TAIL||5))break}}
+    trace.push([Math.round((n-w0)/1000),+rate.toFixed(1),...(m??['?'])]);if(trace.length%10===0)trace.at(-1).push('MB'+Math.round(pss(pid)));if(E.PROFILE==='late'){const sec=(n-w0)/1000;if(!cdp&&startAt!=null&&sec>startAt+30&&!one.done){cdp=await ctx.newCDPSession(page);await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:2000});await cdp.send('Profiler.start');one.at=sec}else if(cdp&&sec>one.at+20){one.done=true;const{profile}=await cdp.send('Profiler.stop');await top(profile);cdp=null}}
+    if(trace.length%10===0)say(JSON.stringify(trace.at(-1)));prev=s;pt=n;if(m&&m[0]>=COUNT){allAt??=(n-w0)/1000;if((n-w0)/1000>allAt+(+E.TAIL||5))break}}
   await Promise.race([picking,sleep(1000)])
   const B=await page.evaluate(()=>{const B=window.__B;B.stop=1;return{row:B.row,meta:B.meta,calls:Object.fromEntries(Object.entries(B.calls).map(([k,v])=>[k,v.map(x=>x[1])])),found:B.found,full:B.full,long:B.long,gaps:B.gaps,waits:B.waits,passages:B.passages,readMs:B.readMs,left:B.first.length,share:B.share,loss:B.loss,blocks:B.blocks,errors:B.errors.slice(0,5),refused:B.refused}})
   if(run<3)await page.screenshot({path:`bench/shot-${E.COND}-${name}.png`}).catch(()=>{})
