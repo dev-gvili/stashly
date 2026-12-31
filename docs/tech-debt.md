@@ -6,7 +6,7 @@
 
 **At the audit (24 Sep):** Stashly already had good habits: subsystem docs and skills, bugs root-caused in TASKS.md, and a type baseline. Most of the debt sat around the code rather than in it. Nothing ran automatically (no CI, lint or error tracking), the deploy path didn't build, and thumbnails of private files were publicly readable.
 
-**Now (27 Dec):** the safety net is in place, and most of what's open waits on the owner.
+**Now (28 Dec):** the safety net is in place, and most of what's open waits on the owner.
 - **CI:** every push to `main` applies the migrations to a real Postgres and runs the typecheck, ESLint, every unit test with none excluded (1479 in 120 files on 22 Nov, green on `6c79562`), and the build. A second job runs the Playwright specs (11 with 97 tests on 22 Nov, 25 spec files on 25 Dec) against the production build, a throwaway Postgres and real Tigris storage (item 20). A third job migrates and boots the production image against a Postgres of its own, and checks that it answers `/api/health` 200 with a database and 503 without one. The type baseline is down from 249 errors to 10, and CI won't let it loosen.
 - **Linter:** ESLint with `typescript-eslint` since 12 Nov, `as any` banned everywhere (item 12, resolved). `react-hooks`, `jsx-a11y` and `prettier --check` each need the owner's OK on a package.
 - **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` of the main app is still unconfirmed (item 2). Pull requests deploy to a separate preview app since 25 Dec (`fly.preview.toml`).
@@ -270,7 +270,7 @@
 | 118 | **new** The old home overview is unused code | 10 | Delete `overview-components/` (17 files) | The owner's word |
 | 119 | **new** Page loaders repeat their cursor and filter code | 8 | One way to read the cursor, one `parseItemFilters` | Low priority since 9 Oct |
 | 120 | **new** SQL that hides itself can still empty a database | 20 | A login that can't drop or empty tables, daily copies of the dev database, no migration on the preview before a yes | The owner's word |
-| 121 | **new** A server that just started can lose its first database connection | 15 | The retry is in place and reports only a second loss in a row; look at Vinktar after some preview deploys with it | — |
+| 121 | ~~A server that just started can lose its first database connection~~ | 15 | Resolved 2026-12-28 (`1553122`): only a second loss in a row is reported; 11 preview deploys with the fix, 0 reports (30 of 86 before) | — |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -398,7 +398,7 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 118 | The old home overview is unused code | Code | 1 | 1 | 1 | **10** (Low) | 0.5 h | New 27 Dec |
 | 119 | Page loaders repeat their cursor and filter code | Code | 1 | 1 | 2 | **8** (Low) | 0.5 day | New 27 Dec |
 | 120 | SQL that hides itself can still empty a database | Infrastructure | 1 | 4 | 2 | **20** (Medium) | 1 day | New 27 Dec |
-| 121 | A server that just started can lose its first database connection | Infrastructure | 2 | 1 | 1 | **15** (Low) | 1 h | New 27 Dec |
+| 121 | ~~A server that just started can lose its first database connection~~ | Infrastructure | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 28 Dec |
 
 ## Details
 
@@ -1994,6 +1994,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Not proven:** what cuts the connection. It lies between the app's machine and Postgres, on Fly's private network, whose logs weren't reachable.
 - **Fix:** the loop already retried after 5 s, so only the report was wrong. The first lost connection in a row is now logged as `info` (stdout, breadcrumbs and `stashly_size_rollup_errors_total` keep it); a second in a row, or any other failure, is still an error.
 - **Status 2026-12-27: open until seen on the preview.** Close it when Vinktar shows no new one after about ten deploys with the fix (one in three had it before).
+- **Status 2026-12-28: resolved** (`1553122`). 11 preview deploys had the fix, from 27 Dec 20:25 to 22:53 UTC, each checked in its deploy log. Vinktar has no database error from the preview since, or any other error; at the old rate about four of the eleven would have had one. The preview still had its Vinktar key at the last of them, but no visit reached Vinktar in that time, so its silence wasn't tested with a real report. What cuts the connection stays unknown.
 
 ## Changes since the audit
 
@@ -2147,6 +2148,7 @@ These commits touched a register item, oldest first. Commits that don't touch an
 | 2026-11-23 | `4aad7c4`, `b874fb9` | 105 | A statement-level delete rollup writes each folder once; deleting 20,000 files 45–57 → 10.9 s. Recount test. |
 | 2026-11-23 | `1dff641` | 106 | Trash entries written with two `INSERT … SELECT`; a first trash of 20,000 items 6.9–8.6 → 4.4–4.5 s. |
 | 2026-12-03 | `19589ff` | 103 | Closed after measuring: Paddle, then Tesseract below 0.89 with Paddle's confident lines merged in, kept. |
+| 2026-12-27 | `1553122` | 121 | The size rollup reports a lost database connection only when its retry loses it too. 5 new tests; 11 preview deploys with 0 reports, against 30 of 86. |
 
 ## Phased remediation plan
 
