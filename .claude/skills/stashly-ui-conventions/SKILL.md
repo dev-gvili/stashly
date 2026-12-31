@@ -50,6 +50,8 @@ Components use shadcn/ui (source-owned, in `app/components/ui/`) built on Radix 
 
 **Multi-select grids**: Wrap item grids with `<SelectionProvider items={items.map(i => i.id)}>` from `@/components/stash/selection` to enable shift-click range selection and `useSelection()` in child checkboxes.
 
+- **Debouncing**: use `createDebouncer` (`app/utils/debounce.ts`) or the `useDebouncedCommit` hook (`app/hooks/useDebouncedCommit.ts`) rather than a new `setTimeout`-based debounce. The hook handles two easy-to-miss details on its own: a "committed" guard so a value arriving from outside (URL, route) isn't immediately echoed back and looped, and a callback ref so an inline `commit` closure doesn't silently restart the timer every render. Current adopters: filters search, move-dialog folder search, the indexing revalidate, design-canvas viewport saves.
+
 ## ItemCard & DataTable
 
 **Header vs Toolbar**: `app-header.tsx` — sticky top bar with the primary New button, the search/filter/sort field, layout toggle, notifications and color mode. The page toolbar is `PageToolbarPathRail` (`core-components/page-toolbar/`, drawn by `StashPageToolbar`) — back, path, stats badges, and the bulk-action group when a selection exists. The old bottom bar `app-toolbar.tsx` was deleted on 15 Nov 2026.
