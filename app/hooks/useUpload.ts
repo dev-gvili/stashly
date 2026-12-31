@@ -1,9 +1,10 @@
 import type { Config, MediaFile } from '@/types/machine.types'
 import { toMediaFile } from '@/utils/converters'
+import { createDebouncer } from '@/utils/debounce'
 import { inTurns } from '@/utils/in-turns'
 import { normalizeFile } from '@/utils/sniff'
 import { shallowEqual, useSelector } from '@xstate/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigation } from 'react-router'
 import { UploadActorContext } from '@/machines/upload/upload.context'
 import { addCreatedToStats, reviveCardItem, type RawStats } from '@/utils/pagination'
@@ -166,6 +167,16 @@ async function resolveUploadFolders(
 let shownRows = { ids: new Set<string>(), missed: false }
 
 /**
+ * How long a page collects new rows before it shows them together. A row at a
+ * time drew the whole folder again for each: 1,000 files dropped into an open
+ * folder held the page for 204 of the upload's 228 seconds.
+ */
+const SHOW_ROWS_EVERY_MS = 300
+
+/** Shows the rows the mounted page is still collecting. */
+let showCollected = () => {}
+
+/**
  * Hands over what pages showed since the last call, and starts again.
  *
  * @returns The ids shown for certain, and whether a row was missed.
@@ -175,6 +186,7 @@ let shownRows = { ids: new Set<string>(), missed: false }
  * if (missed || created.some((id) => !ids.has(id))) reload()
  */
 export function takeShownRows() {
+  showCollected()
   const taken = shownRows
   shownRows = { ids: new Set(), missed: false }
   return taken
@@ -226,22 +238,39 @@ export function useCreatedItems<T extends { id: string }, S extends RawStats>({
   latest.current = { statsFolderId, insert, navigating }
 
   useEffect(() => {
-    const subscription = upload.on('items.created', ({ items }) => {
-      const rows = (items.map(reviveCardItem) as unknown as (T & { type: unknown })[]).filter(
-        (row) => !seen.current.has(row.id)
-      )
+    let collected: (T & { type: unknown })[] = []
+    const show = () => {
+      const rows = collected
       if (rows.length === 0) return
-      for (const row of rows) seen.current.add(row.id)
+      collected = []
       const { statsFolderId, insert, navigating } = latest.current
-      const shown = navigating ? new Set<string>() : insert(rows)
-      for (const id of shown) shownRows.ids.add(id)
-      if (rows.some((row) => !shown.has(row.id))) shownRows.missed = true
-      setLive((prev) => ({
-        ...prev,
-        value: addCreatedToStats(prev.value, rows, { folderId: statsFolderId }),
-      }))
+      // A transition: React draws the cards in slices, so typing, scrolling and
+      // the upload itself go on in between.
+      startTransition(() => {
+        const shown = navigating ? new Set<string>() : insert(rows)
+        for (const id of shown) shownRows.ids.add(id)
+        if (rows.some((row) => !shown.has(row.id))) shownRows.missed = true
+        setLive((prev) => ({
+          ...prev,
+          value: addCreatedToStats(prev.value, rows, { folderId: statsFolderId }),
+        }))
+      })
+    }
+    const next = createDebouncer()
+    const subscription = upload.on('items.created', ({ items }) => {
+      for (const row of items.map(reviveCardItem) as unknown as typeof collected) {
+        if (seen.current.has(row.id)) continue
+        seen.current.add(row.id)
+        collected.push(row)
+      }
+      if (!next.pending) next.call(show, SHOW_ROWS_EVERY_MS)
     })
-    return () => subscription.unsubscribe()
+    showCollected = show
+    return () => {
+      subscription.unsubscribe()
+      next.cancel()
+      if (showCollected === show) showCollected = () => {}
+    }
   }, [upload])
 
   return live.value

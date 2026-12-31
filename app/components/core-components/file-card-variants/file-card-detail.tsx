@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 import { ItemCard } from '@/components/stash/item-card'
 import { Button } from '@/ui/button'
 import { OpenWithIcon } from '@/components/icons'
@@ -49,8 +49,11 @@ export interface FileCardDetailProps extends FileCardVariantProps {
  * The `name` / `meta` / `overlay` / `children` slots exist so a caller can add
  * to the anatomy without forking it. They are all optional and the card is
  * unchanged when none are passed.
+ *
+ * Memoized: an upload adds cards to a full folder, and the ones already there
+ * must not draw again for each.
  */
-export function FileCardDetail({
+export const FileCardDetail = memo(function FileCardDetail({
   item,
   className,
   showActions = true,
@@ -141,4 +144,4 @@ export function FileCardDetail({
       {children}
     </ItemCard>
   )
-}
+})
