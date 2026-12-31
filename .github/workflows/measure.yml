@@ -16,7 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { cond: line100, count: 100, secs: 30, policies: 'first,auto', repeats: 1 }
+          - { cond: line100, count: 10000, secs: 75, policies: 'paused,open,first,auto', repeats: 2 }
+          - { cond: nocap, count: 2000, secs: 60, policies: 'paused,open,first,auto', repeats: 2 }
+          - { cond: wobble10, count: 400, secs: 75, policies: 'paused,open,first,auto', repeats: 2 }
+          - { cond: phone, count: 10000, secs: 75, policies: 'paused,open,first,auto', repeats: 2 }
+          - { cond: phone_nocap, count: 1000, secs: 60, policies: 'paused,first,auto', repeats: 2 }
+          - { cond: small, count: 10000, secs: 1100, policies: 'paused', repeats: 1 }
+          - { cond: small, count: 10000, secs: 1100, policies: 'auto', repeats: 1 }
+          - { cond: small, count: 10000, secs: 1100, policies: 'first', repeats: 1 }
     services:
       postgres:
         image: pgvector/pgvector:pg17
