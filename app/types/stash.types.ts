@@ -413,6 +413,12 @@ export type SearchPassage = {
    * anything indexed before sections were recorded.
    */
   section: string | null
+  /**
+   * Seconds into the recording to open the file at, for text that is speech.
+   * Estimated inside its passage (`spokenAt`), so it's where a link lands and
+   * never a time to show.
+   */
+  openAt?: number | null
   charStart: number
   charEnd: number
   /** Cosine similarity in `[0, 1]`. Null when the passage was located literally. */

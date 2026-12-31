@@ -25,26 +25,47 @@ setInterval(() => {
 new PerformanceObserver((list) => { if (watching) stall.longTasks += list.getEntries().length }).observe({ entryTypes: ['longtask'] })
 
 /** `window.idle` below watches the page doing nothing for a while, to compare with. */
-window.run = async (clip) => {
+window.run = async (clip, resume) => {
   const blob = await (await fetch(`/clips/${clip}`)).blob()
   Object.assign(stall, { frame: 0, timer: 0, longTasks: 0, framesOver50: 0 })
   lastFrame = lastTimer = 0
   watching = true
   const words = [], bites = []
+  let spoken = null
   const started = performance.now()
   let last = started, firstWords = null
   const result = await transcribeSpeech({ kind: 'blob', blob }, {
+    resume,
     onProgress: () => {},
-    onWords: (bite, { heardTo }) => {
+    onWords: (bite, { heardTo, language }) => {
+      spoken = language
       const now = performance.now()
       firstWords ??= now - started
-      bites.push({ heardTo: Math.round(heardTo), ms: Math.round(now - last) })
+      bites.push({ heardTo: Math.round(heardTo), ms: Math.round(now - last), words: bite })
       last = now
       for (const word of bite) words.push(word)
     },
   })
   watching = false
-  return { result, ms: performance.now() - started, firstWords, bites, stall: { ...stall }, words: words.length, text: words.map((w) => (w.join ? '' : ' ') + w.text).join('').trim(), lastWord: words.at(-1) }
+  return { result, language: spoken, ms: performance.now() - started, firstWords, bites, stall: { ...stall }, words: words.length, text: words.map((w) => (w.join ? '' : ' ') + w.text).join('').trim(), lastWord: words.at(-1) }
+}
+/**
+ * Cuts the recording off after every bite but the last, as a closed tab would,
+ * goes on from the last word kept, and gives the whole text each time.
+ */
+window.resumed = async (clip) => {
+  const join = (words) => words.map((w) => (w.join ? '' : ' ') + w.text).join('').trim()
+  const whole = await window.run(clip)
+  const cuts = []
+  for (let bite = 1; bite < whole.bites.length; bite++) {
+    const kept = whole.bites.slice(0, bite).flatMap((b) => b.words)
+    if (!kept.length) continue
+    const from = Math.max(...kept.map((w) => w.end))
+    const rest = await window.run(clip, { from, languages: [whole.language] })
+    const after = rest.bites.flatMap((b) => b.words)
+    cuts.push({ from, text: join([...kept, ...after]), around: `${join(kept.slice(-4))} | ${join(after.slice(0, 4))}`, firstAt: after[0]?.start, end: rest.result.seconds })
+  }
+  return { text: whole.text, end: whole.result.seconds, cuts }
 }
 window.idle = async (ms) => {
   Object.assign(stall, { frame: 0, timer: 0, longTasks: 0, framesOver50: 0 })

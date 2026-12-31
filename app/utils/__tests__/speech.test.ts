@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import passes from './fixtures/speech-passes-he-phone.json'
 import {
   isSpeechOn,
+  PASSAGE_SECONDS,
   SPEECH_KEY,
   SPEECH_SAMPLE_RATE,
+  speechText,
+  spokenAt,
+  toPassages,
   TwoPassMerger,
   VolumeLeveler,
   type SpeechWord,
@@ -19,6 +23,80 @@ const steps = passes.steps as {
   quick: SpeechWord[]
   heardTo: number | null
 }[]
+
+describe('toPassages', () => {
+  const words = steps.flatMap((step) => step.careful)
+  const passages = toPassages(words)
+
+  it('keeps every word once, in order', () => {
+    expect(passages.map(({ content }) => content).join(' ')).toBe(
+      speechText(words)
+    )
+  })
+
+  it('cuts passages of up to half a minute that never overlap', () => {
+    expect(passages.length).toBeGreaterThan(2)
+    for (const [index, { tStart, tEnd }] of passages.entries()) {
+      expect(tEnd - tStart).toBeLessThanOrEqual(PASSAGE_SECONDS)
+      expect(tStart).toBeGreaterThanOrEqual(passages[index - 1]?.tEnd ?? 0)
+    }
+  })
+
+  it('starts where the text saved before ends, when a word overlaps it', () => {
+    const after = words[0]!.start + 0.05
+    expect(toPassages(words, after)[0]!.tStart).toBe(after)
+  })
+
+  it('gives nothing for no words', () => {
+    expect(toPassages([])).toEqual([])
+  })
+})
+
+describe('spokenAt', () => {
+  // The joined text a run saves, to compare the estimate with.
+  const merger = new TwoPassMerger()
+  const words = steps.flatMap((step) => {
+    merger.addCareful(step.careful)
+    merger.addQuick(step.quick)
+    return merger.settle(step.heardTo ?? Infinity)
+  })
+
+  it('opens before most words of a real passage, and never before it starts', () => {
+    let ahead = 0
+    let heard = 0
+    let first = 0
+    for (const passage of toPassages(words)) {
+      const chunk = {
+        charStart: 0,
+        charEnd: passage.content.length,
+        ...passage,
+      }
+      let offset = 0
+      for (
+        ;
+        first < words.length && words[first]!.start < passage.tEnd;
+        first++
+      ) {
+        const word = words[first]!
+        if (!word.join && offset) offset++
+        const at = spokenAt(chunk, offset)!
+        expect(at).toBeGreaterThanOrEqual(passage.tStart)
+        expect(at).toBeLessThanOrEqual(passage.tEnd)
+        if (at <= word.start) ahead++
+        heard++
+        offset += word.text.length
+      }
+    }
+    expect(heard).toBeGreaterThan(100)
+    expect(ahead / heard).toBeGreaterThan(0.9)
+  })
+
+  it('says nothing about text that is not speech', () => {
+    expect(
+      spokenAt({ charStart: 0, charEnd: 9, tStart: null, tEnd: null }, 3)
+    ).toBeNull()
+  })
+})
 
 describe('TwoPassMerger', () => {
   const careful = steps.flatMap((step) => step.careful)

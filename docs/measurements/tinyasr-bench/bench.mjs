@@ -5,6 +5,7 @@
 //
 //   --chrome=<path>   a browser other than Playwright's own
 //   --models=<dir>    serve the Hugging Face files from here instead (checked by SHA-256 all the same)
+//   --resume          cut each clip after every bite and go on from there: are words lost or doubled?
 //   --slow=4          slow the page's processor this many times (the worker isn't slowed)
 //
 // The clips folder holds the recordings and a clips.json with what is said in
@@ -108,6 +109,31 @@ try {
     const file = readdirSync(folder).find(
       (name) => name !== 'clips.json' && path.parse(name).name === clip
     )
+    if ('resume' in flags) {
+      const { text, end, cuts } = await page.evaluate(
+        (name) => window.resumed(name),
+        file
+      )
+      const score = (t) => (said[clip] ? wer(said[clip].text, t) : null)
+      console.log(
+        'WHOLE',
+        JSON.stringify({ clip, end, wrongIn100: score(text) })
+      )
+      for (const cut of cuts)
+        console.log(
+          'RESUMED',
+          JSON.stringify({
+            clip,
+            from: +cut.from.toFixed(2),
+            firstAt: cut.firstAt,
+            end: cut.end,
+            wrongIn100: score(cut.text),
+            otherWordsThanWhole: wer(text, cut.text),
+            around: cut.around,
+          })
+        )
+      continue
+    }
     let peak = 0
     const watch = setInterval(() => (peak = Math.max(peak, rss())), 500)
     const run = await page.evaluate((name) => window.run(name), file)

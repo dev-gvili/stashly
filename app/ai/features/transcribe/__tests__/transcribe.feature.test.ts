@@ -77,11 +77,10 @@ describe('transcribeHint', () => {
     [
       {
         kind: 'transcribed',
-        words: Array(1_234).fill({ text: 'a', start: 0, end: 1 }),
-        language: 'en',
+        words: 1_234,
         seconds: 65,
       },
-      '1,234 words through 1:05, not saved yet',
+      '1,234 words through 1:05, saved',
     ],
     [{ kind: 'no-speech' }, 'No speech in this file'],
     [
@@ -89,6 +88,7 @@ describe('transcribeHint', () => {
       "This file's language can't be written yet",
     ],
     [{ kind: 'unsupported' }, "This browser can't read this file's sound"],
+    [{ kind: 'elsewhere' }, 'This file is being written in another tab'],
   ])('%o', (data, hint) => {
     expect(transcribeHint(data)).toBe(hint)
   })

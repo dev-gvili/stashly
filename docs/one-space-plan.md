@@ -80,7 +80,7 @@ Still to solve while building it, on real drives:
 | `EARMARK_MIN_SCORE`, `SEMANTIC_SIMILARITY_FLOOR`, query-expansion limits | The last two were set for MPNet. Phase 2 measured a new lowest score for Gemma's text; the extra highlighted words are off for Gemma until their limit is measured too |
 | The search page's groups | One mixed list after the exact matches; the type filter stays |
 
-One thing to check on the way: Earmark's search raises `hnsw.ef_search`, because by its own note the index returns at most 40 rows otherwise. `rankByVector` asks for 400 and doesn't raise it. Not measured, so not called a bug here.
+One thing to check on the way: Earmark's search raises `hnsw.ef_search`, because by its own note the index returns at most 40 rows otherwise. `rankByVector` asked for 400 and didn't raise it. Measured 31 Dec 2026: 1 file in 10 found once the index was chosen; it raises it now ([speech-plan.md](speech-plan.md#measured)).
 
 ## Database (the table was approved and built 27 Dec)
 

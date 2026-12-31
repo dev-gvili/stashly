@@ -41,6 +41,7 @@ import {
   isIndexableTextName,
 } from '@/utils/text-files'
 import { spaceMinScore } from '@/utils/space'
+import { spokenAt } from '@/utils/speech'
 import {
   RANK_DEPTH,
   SEARCH_VECTOR_DIM,
@@ -1145,8 +1146,8 @@ export async function upsertSearchChunks(
     prisma.searchChunk.createMany({ data: rows }),
     // Finding offsets point into the old chunks: drop the Tripwire scan too.
     prisma.sensitiveScan.deleteMany({ where: { itemId } }),
-    // OCR's pages were among the chunks just deleted.
-    prisma.derivedArtifact.deleteMany({ where: { itemId, featureId: { in: ['tripwire', 'ocr'] } } }),
+    // OCR's pages and a recording's speech were among the chunks just deleted.
+    prisma.derivedArtifact.deleteMany({ where: { itemId, featureId: { in: ['tripwire', 'ocr', 'transcribe'] } } }),
   ])
 
   return rows.map((r) => ({ id: r.id, ord: r.ord, content: r.content }))
@@ -1369,6 +1370,8 @@ interface LiteralHit {
   pageNum: number | null
   /** Heading the hit sits under, for formats with structure instead of pages. */
   section: string | null
+  /** Seconds into the recording to open it at (`spokenAt`); null for text that isn't speech. */
+  openAt: number | null
 }
 
 /** The passage that made an item match, for snippet rendering in the UI. */
@@ -1383,6 +1386,8 @@ export interface SearchPassageRow {
   column?: number | null
   /** Nearest preceding heading, for documents with sections rather than pages. */
   section: string | null
+  /** Seconds into the recording to open it at; null for text that isn't speech. */
+  openAt?: number | null
   charStart: number
   charEnd: number
   /** Cosine similarity in `[0, 1]`. Null when the passage was located literally. */
@@ -1535,7 +1540,10 @@ async function rankByVector(
 ): Promise<{ ids: string[]; passages: Map<string, SearchPassageRow> }> {
   const literal = toVectorLiteral(vector)
 
-  const rows = await prisma.$queryRaw<
+  const rows = await prisma.$transaction(async (tx) => {
+    // Without it an index walk hands back 40 chunks at most, whatever the LIMIT.
+    await tx.$queryRaw`SELECT set_config('hnsw.ef_search', ${String(CHUNK_SCAN_DEPTH)}, true)`
+    return tx.$queryRaw<
     {
       itemId: string
       chunkId: string
@@ -1543,6 +1551,7 @@ async function rankByVector(
       pageNum: number | null
       charStart: number
       charEnd: number
+      tStart: number | null
       lineNum: number | null
       section: string | null
       distance: number
@@ -1557,6 +1566,7 @@ async function rankByVector(
         c."section"     AS "section",
         c."charStart"   AS "charStart",
         c."charEnd"     AS "charEnd",
+        c."tStart"      AS "tStart",
         c."vector" <=> ${literal}::vector AS "distance"
       FROM "SearchChunk" c
       JOIN "Item" i ON i."id" = c."itemId"
@@ -1572,7 +1582,7 @@ async function rankByVector(
     )
     SELECT DISTINCT ON (n."itemId")
       n."itemId", n."chunkId", n."content", n."pageNum", n."section",
-      n."charStart", n."charEnd", n."distance",
+      n."charStart", n."charEnd", n."tStart", n."distance",
       -- Line the chunk opens on, when the body has line structure to count —
       -- see \`fetchMatchDetails\` for why older rows don't. Joined out here
       -- rather than inside \`nearest\`, which has to stay the bare
@@ -1586,6 +1596,7 @@ async function rankByVector(
     LEFT JOIN "Search" s ON s."itemId" = n."itemId"
     ORDER BY n."itemId", n."distance" ASC
   `;
+  })
 
   // DISTINCT ON forces an itemId-major sort, so relevance order is restored
   // here rather than in a third SQL layer. The floor is applied here rather
@@ -1606,6 +1617,7 @@ async function rankByVector(
       section: row.section,
       charStart: row.charStart,
       charEnd: row.charEnd,
+      openAt: row.tStart,
       // `<=>` is cosine *distance*; the UI wants an intuitive 0–1 score.
       similarity: 1 - row.distance,
     })
@@ -1640,7 +1652,7 @@ async function rankBySpaceText(
 
   const rows = await prisma.$queryRaw<(Omit<SearchPassageRow, 'similarity'> & { itemId: string })[]>`
     SELECT c."itemId", c."id" AS "chunkId", c."content", c."pageNum", c."section",
-      c."charStart", c."charEnd",
+      c."charStart", c."charEnd", c."tStart" AS "openAt",
       -- As in rankByVector: only a body with line breaks has a line to name.
       CASE WHEN position(E'\n' IN COALESCE(s."content", '')) > 0 THEN
         (length(left(s."content", c."charStart"))
@@ -1710,6 +1722,11 @@ async function fetchMatchDetails(
       hitColumn: number | null
       hitPage: number | null
       hitSection: string | null
+      offset: number | null
+      charStart: number | null
+      charEnd: number | null
+      tStart: number | null
+      tEnd: number | null
     }[]
   >`
     WITH hits AS (
@@ -1774,10 +1791,11 @@ async function fetchMatchDetails(
       -- more than one can contain the offset; the earliest is the one whose
       -- heading actually precedes it.
       chunk."pageNum" AS "hitPage",
-      chunk."section" AS "hitSection"
+      chunk."section" AS "hitSection",
+      h."offset"::int AS "offset", chunk."charStart", chunk."charEnd", chunk."tStart", chunk."tEnd"
     FROM hits h
     LEFT JOIN LATERAL (
-      SELECT c."pageNum", c."section"
+      SELECT c."pageNum", c."section", c."charStart", c."charEnd", c."tStart", c."tEnd"
       FROM "SearchChunk" c
       WHERE c."itemId" = h."id"
         AND c."charStart" <= h."offset"
@@ -1805,6 +1823,8 @@ async function fetchMatchDetails(
             column: row.hitColumn,
             pageNum: row.hitPage,
             section: row.hitSection,
+            // Postgres counts characters from 1.
+            openAt: spokenAt(row, row.offset! - 1),
           }
         : null,
     })
@@ -1844,6 +1864,7 @@ export async function getHitPassages({
     lineNum: number | null
     column: number | null
     section: string | null
+    openAt: number | null
   }[]
 }> {
   await assertItemAccess(userId, itemId)
@@ -1857,7 +1878,7 @@ export async function getHitPassages({
     prisma.search.findUnique({ where: { itemId }, select: { content: true } }),
     prisma.searchChunk.findMany({
       where: { itemId },
-      select: { charStart: true, charEnd: true, pageNum: true, section: true },
+      select: { charStart: true, charEnd: true, pageNum: true, section: true, tStart: true, tEnd: true },
       orderBy: { ord: 'asc' },
     }),
   ])
@@ -1878,6 +1899,7 @@ export async function getHitPassages({
       lineNum,
       column,
       section: chunk?.section ?? null,
+      openAt: chunk ? spokenAt(chunk, offset) : null,
     }
   })
 
@@ -2235,6 +2257,7 @@ export async function searchItemsHybrid(
               lineNum: hit.lineNum,
               column: hit.column,
               section: hit.section,
+              openAt: hit.openAt,
               charStart: 0,
               charEnd: hit.text.length,
               similarity: null,

@@ -3,6 +3,7 @@ import { toUserText, toZodArraySchema } from '@/utils/converters'
 import { CAPTION_MAX_CHARS } from '@/utils/caption-text'
 import { RANK_DEPTH } from '@/utils/search-query'
 import { EARMARK_MAX_MOMENTS_PER_SAVE, EARMARK_VECTOR_DIM } from '@/utils/earmark'
+import { SPEECH_PASSAGE_MAX_CHARS, SPEECH_PASSAGES_PER_SAVE } from '@/utils/speech'
 import { SPACE_MAX_VECTORS_PER_SAVE, SPACE_TEXT_MODEL_ID, SPACE_VECTOR_DIM } from '@/utils/space'
 import { ItemCategory, ItemType } from '@/prisma/browser'
 
@@ -518,6 +519,27 @@ export const  itemsApiRouteInput = z.discriminatedUnion('intent', [
     ),
     // The url-encoded parser already turns 'true' into a boolean.
     replace: z.union([z.boolean(), z.stringbool()]).default(false),
+  }),
+  z.object({
+    // The next stretch of a recording's text (`saveSpeech`). `after` is where
+    // the text saved so far ends, in seconds; left out, the recording starts.
+    // No passages and `done` says that nothing more is said.
+    intent: z.literal('save_speech'),
+    itemId: z.string().nonempty(),
+    after: z.coerce.number().nonnegative().optional(),
+    passages: jsonField(
+      z
+        .array(
+          z.object({
+            content: z.string().min(1).max(SPEECH_PASSAGE_MAX_CHARS),
+            tStart: z.number().nonnegative(),
+            tEnd: z.number().nonnegative(),
+          })
+        )
+        .max(SPEECH_PASSAGES_PER_SAVE)
+    ),
+    done: z.union([z.boolean(), z.stringbool()]).default(false),
+    madeBy: madeByField,
   }),
   z.object({
     intent: z.literal('save_search_chunk_embeddings'),
