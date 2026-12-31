@@ -21,7 +21,7 @@ async function whisper({ x, lang, device, dtype, threads, repo, rev, base }) {
   return { loadS, firstPieceS: firstS, fullS: sec(performance.now() - a), pieces, text: words.join(' ') }
 }
 
-async function tiny({ x: pcm, lang, base }) {
+async function tiny({ x: pcm, lang, base, beam = 0 }) {
   const get = async (f) => { const r = await fetch(`${base}/tiny/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r }
   const unzip = async (f) => new Uint8Array(await new Response((await get(f)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   const env = { env: { now: () => performance.now() / 1000 } }
@@ -33,7 +33,7 @@ async function tiny({ x: pcm, lang, base }) {
   let a = performance.now()
   const [m, v] = files.map(put), err = e.tinyasr_alloc(512); mem()[err] = 0
   const model = e.tinyasr_load(...m, ...v, err, 512); if (!model) throw new Error(str(err)); e.tinyasr_dealloc(...m); e.tinyasr_dealloc(...v)
-  const loadS = sec(performance.now() - a), l = put(new TextEncoder().encode(lang + '\0')), f = e.tinyasr_file_new(model, l[0], 0, err, 512)
+  const loadS = sec(performance.now() - a), l = put(new TextEncoder().encode(lang + '\0')), f = e.tinyasr_file_new(model, l[0], beam, err, 512)
   if (!f) throw new Error(str(err))
   const words = []; let firstS; a = performance.now()
   const drain = () => { for (let r; (r = e.tinyasr_file_next(f)); ) { firstS ??= sec(performance.now() - a); words.push(...JSON.parse(str(r))) } }
