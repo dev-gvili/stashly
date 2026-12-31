@@ -20,18 +20,29 @@
    setTimeout(()=>no(new Error('no model after 90 s, last step: '+B.step0)),90000);w.onmessage=({data:d})=>{if(d.step){B.step0=d.step;return}if(d.bad){if(B.errors.length<5){B.errors.push(d.bad.slice(0,200));console.error('reader '+d.bad)}for(const [k,f] of wait){f([]);wait.delete(k)}}if(d.ready){console.info('worker model ready');return ok(1)}if(d.bad)return no(new Error(d.bad));B.passages+=d.v.length;B.readMs+=d.ms;wait.get(d.id)(d.v);wait.delete(d.id)}})
  B.embed=text=>new Promise(r=>{const id=n++;wait.set(id,r);w.postMessage({id,text})})
  const save=async(c,v)=>{const b=new FormData();b.append('intent','save_search_chunk_embeddings');b.append('embeddings',JSON.stringify(c.map((x,i)=>({chunkId:x.id,vector:v[i]}))));const r=await real('/api/items',{method:'POST',body:b,priority:'low'});if(!r.ok)B.errors.push('vec '+r.status+(await r.text()).slice(0,150))}
- // The pace: every second compare the upload's own rate and the page's responsiveness with their recent best.
- // Climbs fast until the first trouble, then in small steps. On trouble it steps back, and five seconds later looks
- // again: if the upload didn't speed up, the slowdown wasn't ours, so that speed is the new normal and the old pace returns.
- const pace=()=>{let ema=0,best=0,ramp=true,bad=0,trial=null,t=0
-  return(rate,gap,share)=>{t++;ema=ema?ema*.6+rate*.4:rate;best=Math.max(best*.995,ema)
-   if(trial){if(t<trial.at+5)return share;const ours=ema>trial.rate*1.05||gap<trial.gap*.6;const was=trial.share;trial=null;if(!ours){best=ema;return was}return share}
-   bad=ema<best*.92||gap>200?bad+1:0
-   if(bad>=2){bad=0;ramp=false;trial={at:t,rate:ema,gap,share};return Math.max(.05,share*.5)}
-   return Math.min(1,ramp?share*1.4:share+.05)}}
- const next=pace();let gapAt=0
- B.step=rate=>{if(B.policy!=='auto')return;const g=B.gaps.slice(gapAt).reduce((a,x)=>Math.max(a,x[1]),0);gapAt=B.gaps.length;B.share=next(rate,g,B.share)}
- B.read=async()=>{for(;;){if(B.stop)return
+ // The pace: read in blocks, rest in blocks, compare the upload's speed in neighbours (bench/pace3.mjs is the same, with its simulation).
+ const blocks=(share,minS)=>share>=.5?{read:Math.max(minS,minS*share/(1-share)),rest:minS}:{read:minS,rest:minS*(1-share)/share}
+ function createPace({LIMIT=.03,MIN=.04,MAX=.9,start=.2}={}){
+   let loss=LIMIT/start,seen=0,share=start,prevRest=null,read=null
+   return{ // one call per finished block: kind 'read' | 'rest', its average upload rate, and the page's worst stall
+     block(kind,rate,stall=0){
+       if(kind==='read'){read=rate;if(stall>200)share=Math.max(MIN,share*.6);return share}
+       if(read!=null&&prevRest!=null){const quiet=(prevRest+rate)/2;if(quiet>0){const l=1-read/quiet;seen++;const a=Math.max(.06,1/(seen+1));loss=loss+a*(Math.max(-.5,Math.min(.9,l))-loss)}}
+       prevRest=rate;read=null
+       const want=loss<=.01?MAX:Math.min(MAX,Math.max(MIN,LIMIT/loss));share+=(want-share)*.5
+       return share},
+     get loss(){return loss}}}
+ B.step=()=>{}
+ const sent=async()=>(await(await real('http://127.0.0.1:9202')).json()).storage
+ B.paced=async bite=>{const p=createPace();B.share=.2;B.blocks=[];for(;;){if(B.stop)return
+   for(const k of['read','rest']){const len=blocks(B.share,B.minS)[k]*1000,t=performance.now(),b0=await sent(),g=B.gaps.length;let did=0
+     if(k==='read'){while(performance.now()-t<len&&!B.stop){if(!await bite()){await new Promise(r=>setTimeout(r,100));continue}did=1}}else await new Promise(r=>setTimeout(r,len))
+     const s=(performance.now()-t)/1000,rate=(await sent()-b0)/s/1e6,stall=B.gaps.slice(g).reduce((a,x)=>Math.max(a,x[1]),0)
+     if(k==='rest'||did)B.share=p.block(k,rate,stall);B.loss=p.loss;B.blocks.push([k[2],+s.toFixed(1),+rate.toFixed(1),+B.share.toFixed(2)])}}}
+ const bite=async()=>{const d=B.first.shift()??B.rest.shift();if(!d)return false
+   const c=d.c.splice(0,1);await save(c,await B.embed(c.map(x=>x.content??x.text)));const t=performance.now()
+   if(!d.s){d.s=1;B.found.push(t);B.waits.push(t-d.t)}if(d.c.length)B.rest.push(d);else B.full.push(t);return true}
+ B.read=async()=>{if(B.policy==='auto')return B.paced(bite);for(;;){if(B.stop)return
    if(B.policy==='open'){const d=B.first.shift();if(!d){await new Promise(r=>setTimeout(r,50));continue}
      for(let i=0;i<d.c.length;i+=16){const c=d.c.slice(i,i+16);await save(c,await B.embed(c.map(x=>x.content??x.text)))}const t=performance.now();B.found.push(t);B.full.push(t);B.waits.push(t-d.t);continue}
    const d=B.first.shift()??B.rest.shift();if(!d){await new Promise(r=>setTimeout(r,50));continue}
