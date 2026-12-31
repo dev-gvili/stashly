@@ -176,6 +176,7 @@ describe('the app\'s features', () => {
       parallax: ['depth-anything-3-mono'],
       echo: ['bluev3', 'renikud-plus'],
       earmark: ['clap-htsat-unfused-audio'],
+      transcribe: ['tinyasr-he', 'tinyasr-en-ru-uk'],
     })
   })
 })

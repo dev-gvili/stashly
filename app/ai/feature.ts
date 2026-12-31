@@ -124,6 +124,11 @@ export interface AiFeature {
    */
   manualOnly?: boolean
   /**
+   * Behind a developer switch, which `appliesTo` reads: its models stay out of
+   * Settings, so nobody is offered a download for a feature they can't see.
+   */
+  preview?: boolean
+  /**
    * Makes this feature run when the item is about to be shared, before the
    * link exists. Omit for a feature with nothing to say at share time. Gated
    * by `gate` like an upload run: opening a share dialog is not a request for AI.

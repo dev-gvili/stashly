@@ -223,6 +223,20 @@ Search audio and video by how they sound, in English or Hebrew (`docs/local-ai-f
 - **Opening a moment**: a card opens the item at `?t=<seconds>`, and the audio and video stages seek there through `useLinkedTime` (`linkedSeekTarget` in `search-evidence.ts`).
 - **Tests**: `earmark-actions.test.ts` (real pgvector), `moments.test.ts`, `audio-demux*.test.ts`, `earmark-feature.test.ts`, `search-evidence.test.ts`. The clips in `tests/e2e/earmark/clips/` are CC0 (Freesound) and public domain (Wikimedia Commons, from PDSounds); see its `LICENSES.md`.
 
+## Transcribe (speech to text)
+
+`app/ai/features/transcribe/`, in `app/workers/speech.worker.ts`. The model is
+TinyASR (WebAssembly, no graphics chip), and Whisper large-v3-turbo is the
+backup, not in the app. Off by default: `stashly:speech` set to `on` shows the
+button. **It saves nothing**: the table needs the owner's yes.
+
+- **Not on `aiQueue`**, like Tesseract: a search typed meanwhile would wait for it.
+- `transcribeSpeech` is the plug. It hands over words with times, a bite (30 s of sound) at a time; another model has to answer the same call.
+- Two passes joined by time (`TwoPassMerger`) and even volume (`VolumeLeveler`) are what the accuracy rests on. Change either only with the scores in `docs/measurements/tinyasr-bench/`.
+- The program and the model files are pinned together. Update both or neither (`app/workers/tinyasr/README.md`).
+
+Everything else, with the measurements: `docs/speech-plan.md`.
+
 ## Related
 
 - Thumbnail stage 3 (salient crop) also rides this queue — see the `stashly-thumbnail-pipeline` skill.

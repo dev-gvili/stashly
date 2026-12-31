@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><title>Speech test</title>
+<p id="tick">0</p>
+<script type="module">
+import { transcribeSpeech } from '/app/workers/speech.ai.ts'
+
+// The page's longest stalls while the worker writes: a frame and a timer that
+// should both come round every few milliseconds.
+const stall = { frame: 0, timer: 0, longTasks: 0, framesOver50: 0 }
+let watching = false, lastFrame = 0, lastTimer = 0
+const frame = (now) => {
+  if (watching && lastFrame) {
+    stall.frame = Math.max(stall.frame, now - lastFrame)
+    if (now - lastFrame > 50) stall.framesOver50++
+  }
+  lastFrame = now
+  document.getElementById('tick').textContent = Math.round(now)
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+setInterval(() => {
+  const now = performance.now()
+  if (watching && lastTimer) stall.timer = Math.max(stall.timer, now - lastTimer)
+  lastTimer = now
+}, 4)
+new PerformanceObserver((list) => { if (watching) stall.longTasks += list.getEntries().length }).observe({ entryTypes: ['longtask'] })
+
+/** `window.idle` below watches the page doing nothing for a while, to compare with. */
+window.run = async (clip) => {
+  const blob = await (await fetch(`/clips/${clip}`)).blob()
+  Object.assign(stall, { frame: 0, timer: 0, longTasks: 0, framesOver50: 0 })
+  lastFrame = lastTimer = 0
+  watching = true
+  const words = [], bites = []
+  const started = performance.now()
+  let last = started, firstWords = null
+  const result = await transcribeSpeech({ kind: 'blob', blob }, {
+    onProgress: () => {},
+    onWords: (bite, { heardTo }) => {
+      const now = performance.now()
+      firstWords ??= now - started
+      bites.push({ heardTo: Math.round(heardTo), ms: Math.round(now - last) })
+      last = now
+      for (const word of bite) words.push(word)
+    },
+  })
+  watching = false
+  return { result, ms: performance.now() - started, firstWords, bites, stall: { ...stall }, words: words.length, text: words.map((w) => (w.join ? '' : ' ') + w.text).join('').trim(), lastWord: words.at(-1) }
+}
+window.idle = async (ms) => {
+  Object.assign(stall, { frame: 0, timer: 0, longTasks: 0, framesOver50: 0 })
+  lastFrame = lastTimer = 0
+  watching = true
+  await new Promise((resolve) => setTimeout(resolve, ms))
+  watching = false
+  return { ...stall }
+}
+window.ready = true
+</script>

@@ -13,10 +13,11 @@ import { earmarkFeature } from './features/earmark'
 import { echoFeature } from './features/echo'
 import { ocrFeature } from './features/ocr'
 import { parallaxFeature } from './features/parallax'
+import { transcribeFeature } from './features/transcribe'
 import { tripwireFeature } from './features/tripwire'
 
 /** Every feature the app runs, in the order their jobs are queued. */
-export const aiFeatures: readonly AiFeature[] = createRegistry([captionFeature, ocrFeature, tripwireFeature, parallaxFeature, echoFeature, earmarkFeature])
+export const aiFeatures: readonly AiFeature[] = createRegistry([captionFeature, ocrFeature, tripwireFeature, parallaxFeature, echoFeature, earmarkFeature, transcribeFeature])
 
 /**
  * Checks a feature list and returns it frozen.
