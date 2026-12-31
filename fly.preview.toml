@@ -8,14 +8,12 @@ primary_region = "iad" # same region as stashly-postgres
 [build]
   dockerfile = "Dockerfile"
 
-# Migrations as in fly.toml, between two read-only checks: only the named one
-# may be waiting, and no table's rows may change on the way
-# (prisma/preview-migration-check.mjs). Then the free plan a new database lacks.
+# Migrations as in fly.toml, then the free plan a new database lacks.
 [deploy]
   # The new version starts and passes its health check before the old one stops.
   # Two machines run for that moment: 2 x DATABASE_POOL_MAX is within the 15.
   strategy = "bluegreen"
-  release_command = "sh -c 'node prisma/preview-migration-check.mjs before 20261231230000_search_chunk_time && node_modules/.bin/prisma migrate deploy && node prisma/preview-migration-check.mjs after 20261231230000_search_chunk_time && node_modules/.bin/prisma db execute --file prisma/seedData/preview-plan.sql'"
+  release_command = "sh -c 'node_modules/.bin/prisma migrate deploy && node_modules/.bin/prisma db execute --file prisma/seedData/preview-plan.sql'"
 
 [env]
   NODE_ENV = "production"

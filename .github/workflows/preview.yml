@@ -162,18 +162,4 @@ jobs:
           else
             args+=(--build-arg VINKTAR_SOURCE_MAPS=on --build-secret "VINKTAR_CLI_KEY=$VINKTAR_CLI_KEY")
           fi
-          set -o pipefail
-          flyctl deploy "${args[@]}" | tee deploy.log
-
-      # flyctl shows the release command's output only when it fails. Only the
-      # check's own lines are printed: names, "same" and "different".
-      - name: What the migration check found
-        run: |
-          machine=$(sed -n 's/.*Created release_command machine \([0-9a-f]*\).*/\1/p' deploy.log | tail -1)
-          for wait in 0 5 10 20; do
-            sleep "$wait"
-            found=$(flyctl logs --app "$APP" --machine "${machine:?no release machine in the deploy log}" --no-tail | grep -o '\[migration-check\].*' || true)
-            if grep -q 'different: ' <<<"$found"; then echo "$found"; exit 0; fi
-          done
-          echo "$found"
-          echo "::warning title=Migration check not read::The deploy passed it, but its lines aren't in the log."
+          flyctl deploy "${args[@]}"
