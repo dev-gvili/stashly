@@ -273,7 +273,7 @@
 | 121 | ~~A server that just started can lose its first database connection~~ | 15 | Resolved 2026-12-28 (`1553122`): only a second loss in a row is reported; 11 preview deploys with the fix, 0 reports (30 of 86 before) | — |
 | 122 | ~~Dropping thousands of files froze the page~~ | 40 | Resolved 2026-12-31 (`54a46b2`): 10,000 picked files held Chrome for 41 s, 171 s at a quarter speed → only Chrome's own listing of them, 0.6–1.2 s and 2.4–3.3 s; first byte 44 → 1.7–2.9 s | — |
 | 123 | An upload draws a card for every file in the open folder | 24 | Rows past the first 200 stay behind Load More; built and measured, not on `main` | The owner's yes: it changes what a person sees |
-| 125 | ~~An uploaded file's text stayed in memory until the tab closed~~ | 30 | Resolved 2027-01-01 (#95): 10,000 small files, the page's peak 940–1,045 → 504–625 MB; each further 1,000 files left 12 MB behind, now 2 | — |
+| 126 | ~~An uploaded file's text stayed in memory until the tab closed~~ | 30 | Resolved 2027-01-01 (#95): 10,000 small files, the page's peak 940–1,045 → 504–625 MB; each further 1,000 files left 12 MB behind, now 2 | — |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -404,7 +404,7 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 121 | ~~A server that just started can lose its first database connection~~ | Infrastructure | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 28 Dec |
 | 122 | ~~Dropping thousands of files froze the page~~ | Performance | 5 | 3 | 1 | **40** (High) | 1 day | Resolved 31 Dec |
 | 123 | An upload draws a card for every file in the open folder | Performance | 3 | 3 | 2 | **24** (Medium) | half a day | New 31 Dec |
-| 125 | ~~An uploaded file's text stayed in memory until the tab closed~~ | Performance | 4 | 2 | 1 | **30** (High) | half a day | Resolved 1 Jan |
+| 126 | ~~An uploaded file's text stayed in memory until the tab closed~~ | Performance | 4 | 2 | 1 | **30** (High) | half a day | Resolved 1 Jan |
 
 ## Details
 
@@ -2019,7 +2019,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
   GitHub's runners differ: an earlier round, on a faster one, gave 563 ms and 1.7 s for 10,000 files. What is left is Chrome itself, which builds the list of picked files in one task before the page hears of the pick. After it, no task over 50 ms at full speed in the minute measured, and up to 122 ms at a quarter speed. A dragged folder of 10,000 files has no such task at all.
 - **Why:** since September 2025 the upload manager started a file machine, a hash and a first request for every file the moment it was added; only the requests waited for one of the 100 slots. Every event copied the whole list, and the panel and the thumbnail runner counted it again.
 - **Fix:** a file is only listed when it is added (`upload.add.batch`, in slices of about 8 ms, `app/utils/in-turns.ts`). It is prepared when it gets its slot, ten per page turn (`startWaitingFiles`). The manager keeps the counts and the ids as files change (`putFile`), so no event walks the list, and stops the machine that wrote a file's row. A file still waiting can now be cancelled; before, the cancel was dropped.
-- **Also measured:** 10,000 small files of 1–4 KB, start to last row: 506 → 442 s on two runners; in turn on one runner, three times: 393, 409 and 533 → 355, 370 and 430 s. 1,000 files, both versions in turn on one runner, three times: 44.4, 42.9 and 41.9 → 39.6, 40.3 and 41.6 s. 650 source files the same way: 32.3, 32.3 and 30.7 → 30.5, 32.5 and 35.3 s, no difference beyond the noise. Of the 10,000, 6,775 got their content hash before and all 10,000 after: hashes made at the drop were thrown away five minutes later (`ABANDONED_TTL_MS`), and they are now made with the slot. Tasks over 50 ms while it uploaded: 77, up to 131 ms → 8, up to 96 ms. Memory: item 125; the 7% more first reported here compared an app that had read 591 files with one that had read all 10,000.
+- **Also measured:** 10,000 small files of 1–4 KB, start to last row: 506 → 442 s on two runners; in turn on one runner, three times: 393, 409 and 533 → 355, 370 and 430 s. 1,000 files, both versions in turn on one runner, three times: 44.4, 42.9 and 41.9 → 39.6, 40.3 and 41.6 s. 650 source files the same way: 32.3, 32.3 and 30.7 → 30.5, 32.5 and 35.3 s, no difference beyond the noise. Of the 10,000, 6,775 got their content hash before and all 10,000 after: hashes made at the drop were thrown away five minutes later (`ABANDONED_TTL_MS`), and they are now made with the slot. Tasks over 50 ms while it uploaded: 77, up to 131 ms → 8, up to 96 ms. Memory: item 126; the 7% more first reported here compared an app that had read 591 files with one that had read all 10,000.
 - **Not covered:** 10,000 loose files dragged in, not in a folder. The browser hands them over one at a time and only during the drop event, which held the page for about 1.9 s. A real phone, and a real link to storage at this size.
 - **Tests:** `upload-many-files.test.ts` (red on the old code), `in-turns.test.ts`, `upload-rows.test.ts`, and `tests/e2e/upload-many-files.spec.ts`, which picks 100, 1,000 and 10,000 real files and fails on any task over 50 ms.
 - **Status 2026-12-31: resolved** (`54a46b2`).
@@ -2032,7 +2032,7 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Fix:** let an upload grow the page to at most 200 rows and leave the rest to the Load More button, as when the folder is opened. The page knows the first row it left out and starts the next page there, so no row is lost and nothing reloads. Measured the same way: 1,000 files 41 s with 2 tasks over 50 ms (77 ms), 10,000 files with none during the upload.
 - **Status 2026-12-31: open, waiting for the owner.** It changes what a person sees: today every new card appears as it lands.
 
-### 125. An uploaded file's text stayed in memory until the tab closed
+### 126. An uploaded file's text stayed in memory until the tab closed
 
 *Performance debt · Impact 4 · Risk 2 · Effort 1 → **30** · est. half a day · source: owner, 31 Dec, on item 122's memory numbers*
 
@@ -2209,7 +2209,7 @@ These commits touched a register item, oldest first. Commits that don't touch an
 | 2026-12-03 | `19589ff` | 103 | Closed after measuring: Paddle, then Tesseract below 0.89 with Paddle's confident lines merged in, kept. |
 | 2026-12-27 | `1553122` | 121 | The size rollup reports a lost database connection only when its retry loses it too. 5 new tests; 11 preview deploys with 0 reports, against 30 of 86. |
 | 2026-12-31 | `54a46b2` | 122 | A file is prepared when it gets an upload slot, not when it is added. 10,000 files: longest task 41 s → 0.6–1.2 s, Chrome's own; first byte 44 → 1.7–2.9 s; all 10,000 content hashes kept, 6,775 before. |
-| 2027-01-01 | #95 | 125 | A file's text leaves memory once it is read. 10,000 files: the page's peak 940–1,045 → 504–625 MB; each further 1,000 files leave 2 MB behind, 12 before. |
+| 2027-01-01 | #95 | 126 | A file's text leaves memory once it is read. 10,000 files: the page's peak 940–1,045 → 504–625 MB; each further 1,000 files leave 2 MB behind, 12 before. |
 
 ## Phased remediation plan
 
