@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { cond: line100, count: 100, secs: 40, policies: 'paused,first', repeats: 1 }
+          - { cond: line100, count: 100, secs: 30, policies: 'first,auto', repeats: 1 }
     services:
       postgres:
         image: pgvector/pgvector:pg17
