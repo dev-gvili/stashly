@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { FolderIcon } from '@/components/icons'
 import { ItemCard, type ItemCardProps } from '@/components/stash/item-card'
 import { useItemCard } from '@/hooks/useItemCard'
@@ -54,8 +55,9 @@ function FolderTabText() {
  * Under `sm`, where a grid is one column and a square fills the screen, it is a
  * short row instead: checkbox, icon, name over details, menu.
  * Wraps `ItemCard` so it inherits navigation, drag-and-drop, and selection.
+ * Memoized like `FileCardDetail`: new rows must not redraw the cards beside them.
  */
-export function FolderCardTab({ className, children, ...item }: ItemCardProps) {
+export const FolderCardTab = memo(function FolderCardTab({ className, children, ...item }: ItemCardProps) {
   return (
     <ItemCard
       {...item}
@@ -96,4 +98,4 @@ export function FolderCardTab({ className, children, ...item }: ItemCardProps) {
       </div>
     </ItemCard>
   )
-}
+})

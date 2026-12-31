@@ -5,8 +5,8 @@ This folder contains the UI components that interact with the Upload machines an
 Key components and hooks:
 
 - `Upload` — Container that initializes the upload actor configuration via `upload.send({ type: 'upload.config', config })`.
-- `DropArea` — Drop zone that accepts files and dispatches `upload.add` events.
-- `Trigger` — File input trigger that dispatches local `upload.add` events when files are selected.
+- `DropArea` — Drop zone that lists dropped files (`makeDropHandler` in `useUpload.ts`).
+- `Trigger` — File input that lists picked files (`addBatch`). Both list in groups, the page getting a turn between them (`app/utils/in-turns.ts`).
 - `FileList` — Renders the file list from `useUploadFileIds()`. Memoized and windowed: only the rows in view plus 4 either side are mounted (56 px pitch, spacers for the rest), and rows have no layout animation. Keep it that way: mounting every row of a 650-file upload, with framer-motion's `layout` on each, saturated the main thread for the whole upload (tech-debt item 52).
 - `File item subcomponents` — Small memoized presentational components used by `FileList` to display name, size, status, progress indicator.
 - `Panel` — A floating uploading panel used to show active uploads and provide quick actions.
@@ -16,7 +16,7 @@ Hooks provided:
 - `useUploadConfig()` — returns current config and a `setConfig` function.
 - `useUploadProgress(id)` — subscribe to progress for a single file.
 - `useUploadStatus(id)` — subscribe to status for a single file.
-- `useFiles()` and `useUploadFiles()` — return arrays of mediaFiles
+- `useUploadFileIds()`, `useFailedUploadIds()` and `useUploadCounts()` — what the panel lists, kept by the manager as files change. Never build these from `mediaFiles` in a selector: it would walk every file on every event.
 
 Best practices:
 

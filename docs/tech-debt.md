@@ -6,13 +6,13 @@
 
 **At the audit (24 Sep):** Stashly already had good habits: subsystem docs and skills, bugs root-caused in TASKS.md, and a type baseline. Most of the debt sat around the code rather than in it. Nothing ran automatically (no CI, lint or error tracking), the deploy path didn't build, and thumbnails of private files were publicly readable.
 
-**Now (28 Dec):** the safety net is in place, and most of what's open waits on the owner.
+**Now (31 Dec):** the safety net is in place, and most of what's open waits on the owner.
 - **CI:** every push to `main` applies the migrations to a real Postgres and runs the typecheck, ESLint, every unit test with none excluded (1479 in 120 files on 22 Nov, green on `6c79562`), and the build. A second job runs the Playwright specs (11 with 97 tests on 22 Nov, 25 spec files on 25 Dec) against the production build, a throwaway Postgres and real Tigris storage (item 20). A third job migrates and boots the production image against a Postgres of its own, and checks that it answers `/api/health` 200 with a database and 503 without one. The type baseline is down from 249 errors to 10, and CI won't let it loosen.
 - **Linter:** ESLint with `typescript-eslint` since 12 Nov, `as any` banned everywhere (item 12, resolved). `react-hooks`, `jsx-a11y` and `prettier --check` each need the owner's OK on a package.
 - **Deploy:** the image builds on Node 24 with pnpm, and `fly.toml` runs migrations before each release. The first real `fly deploy` of the main app is still unconfirmed (item 2). Pull requests deploy to a separate preview app since 25 Dec (`fly.preview.toml`).
 - **Thumbnails:** reads are signed and uploads are private.
 - **Errors, analytics and logs:** Vinktar on server and browser since 10 Oct; product events, route timing and a structured logger since 31 Oct (item 4, resolved).
-- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109, 117, 118 and 120 on the owner's word; items 10, 13, 16, 113–116 and 119 open and unblocked.
+- **Left:** the owner's first deploy (item 2); items 19, 17 and 57 deferred by the owner; item 108 waiting on a design proposal and 109, 117, 118, 120 and 123 on the owner's word; items 10, 13, 16, 113–116 and 119 open and unblocked.
 
 **Status at 27 Dec 2026 (items 113–119):** 98 resolved · 1 resolved in code, rollout step unconfirmed (2) · 3 partly done (10, 16, 17) · 3 declined (15, 44, 46) · 1 closed after measuring (103) · 1 closed as split (104) · 12 new and open: 13, 113–116 and 119 unblocked, 19 and 57 deferred by the owner, 108 waiting on a design proposal, 109, 117 and 118 waiting on the owner's word. Items 113–119 aren't new findings: they were open only in TASKS.md, which now points here instead of holding the detail. Items 16 and 17 took in five more of its tasks.
 
@@ -271,6 +271,8 @@
 | 119 | **new** Page loaders repeat their cursor and filter code | 8 | One way to read the cursor, one `parseItemFilters` | Low priority since 9 Oct |
 | 120 | **new** SQL that hides itself can still empty a database | 20 | A login that can't drop or empty tables, daily copies of the dev database, no migration on the preview before a yes | The owner's word |
 | 121 | ~~A server that just started can lose its first database connection~~ | 15 | Resolved 2026-12-28 (`1553122`): only a second loss in a row is reported; 11 preview deploys with the fix, 0 reports (30 of 86 before) | — |
+| 122 | ~~Dropping thousands of files froze the page~~ | 40 | Resolved 2026-12-31 (`db03517`): 10,000 picked files held Chrome for 41 s, 171 s at a quarter speed → only Chrome's own listing of them, 0.6–1.2 s and 2.4–3.3 s; first byte 44 → 1.7–2.9 s | — |
+| 123 | An upload draws a card for every file in the open folder | 24 | Rows past the first 200 stay behind Load More; built and measured, not on `main` | The owner's yes: it changes what a person sees |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -399,6 +401,8 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 119 | Page loaders repeat their cursor and filter code | Code | 1 | 1 | 2 | **8** (Low) | 0.5 day | New 27 Dec |
 | 120 | SQL that hides itself can still empty a database | Infrastructure | 1 | 4 | 2 | **20** (Medium) | 1 day | New 27 Dec |
 | 121 | ~~A server that just started can lose its first database connection~~ | Infrastructure | 2 | 1 | 1 | **15** (Low) | 1 h | Resolved 28 Dec |
+| 122 | ~~Dropping thousands of files froze the page~~ | Performance | 5 | 3 | 1 | **40** (High) | 1 day | Resolved 31 Dec |
+| 123 | An upload draws a card for every file in the open folder | Performance | 3 | 3 | 2 | **24** (Medium) | half a day | New 31 Dec |
 
 ## Details
 
@@ -1996,6 +2000,36 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Status 2026-12-27: open until seen on the preview.** Close it when Vinktar shows no new one after about ten deploys with the fix (one in three had it before).
 - **Status 2026-12-28: resolved** (`1553122`). 11 preview deploys had the fix, from 27 Dec 20:25 to 22:53 UTC, each checked in its deploy log. Vinktar has no database error from the preview since, or any other error; at the old rate about four of the eleven would have had one. The preview still had its Vinktar key at the last of them, but no visit reached Vinktar in that time, so its silence wasn't tested with a real report. What cuts the connection stays unknown.
 
+### 122. Dropping thousands of files froze the page
+
+*Performance debt · Impact 5 · Risk 3 · Effort 1 → **40** · est. 1 day · source: owner, 31 Dec*
+
+- **Evidence:** measured in Chromium on GitHub's 4-core runner, against the production build, a real Postgres and a real folder pick. Storage was a stand-in that counts the bytes and answers after 40 ms. The longest task the page was held by, and the first byte after the pick:
+
+  | files | speed | before | after | the same pick on an empty page | first byte, before → after |
+  |---|---|---|---|---|---|
+  | 100 | full | 220 ms | none over 50 ms | — | 0.4 → 0.2 s |
+  | 1,000 | full | 1,068 ms | 126 ms | 128 ms | 1.4 → 0.5 s |
+  | 1,000 | quarter | 7,109 ms | 345 ms | 632 ms | 8.0 → 1.1 s |
+  | 10,000 | full | 41,053 ms | 1,170 ms | 2,715 ms | 44 → 2.9 s |
+  | 10,000 | quarter | 170,983 ms | 3,312 ms | 7,769 ms | 180 → 7.9 s |
+
+  GitHub's runners differ: an earlier round, on a faster one, gave 563 ms and 1.7 s for 10,000 files. What is left is Chrome itself, which builds the list of picked files in one task before the page hears of the pick. After it, no task over 50 ms at full speed in the minute measured, and up to 122 ms at a quarter speed. A dragged folder of 10,000 files has no such task at all.
+- **Why:** since September 2025 the upload manager started a file machine, a hash and a first request for every file the moment it was added; only the requests waited for one of the 100 slots. Every event copied the whole list, and the panel and the thumbnail runner counted it again.
+- **Fix:** a file is only listed when it is added (`upload.add.batch`, in slices of about 8 ms, `app/utils/in-turns.ts`). It is prepared when it gets its slot, ten per page turn (`startWaitingFiles`). The manager keeps the counts and the ids as files change (`putFile`), so no event walks the list, and stops the machine that wrote a file's row. A file still waiting can now be cancelled; before, the cancel was dropped.
+- **Also measured:** 10,000 small files of 1–4 KB, start to last row: 506 → 442 s. 1,000 files, both versions in turn on one runner, three times: 44.4, 42.9 and 41.9 → 39.6, 40.3 and 41.6 s. 650 source files the same way: 32.3, 32.3 and 30.7 → 30.5, 32.5 and 35.3 s, no difference beyond the noise. Of the 10,000, 6,775 got their content hash before and all 10,000 after: hashes made at the drop were thrown away five minutes later (`ABANDONED_TTL_MS`), and they are now made with the slot. Tasks over 50 ms while it uploaded: 77, up to 131 ms → 8, up to 96 ms. The browser's memory at the end: 1.18 → 1.26 GB, with 591 files indexed before and all 10,000 after.
+- **Not covered:** 10,000 loose files dragged in, not in a folder. The browser hands them over one at a time and only during the drop event, which held the page for about 1.9 s. A real phone, and a real link to storage at this size.
+- **Tests:** `upload-many-files.test.ts` (red on the old code), `in-turns.test.ts`, `upload-rows.test.ts`, and `tests/e2e/upload-many-files.spec.ts`, which picks 100, 1,000 and 10,000 real files and fails on any task over 50 ms.
+- **Status 2026-12-31: resolved** (`db03517`).
+
+### 123. An upload draws a card for every file in the open folder
+
+*Performance debt · Impact 3 · Risk 3 · Effort 2 → **24** · est. half a day · source: item 122's measurements, 31 Dec*
+
+- **Evidence:** the folder page inserts a card per new row and keeps every one mounted. 1,000 files dropped loose into an open folder took 228 s, and long tasks held the page for 204 s of it, 515 ms at the worst; the same files into a closed folder took 51 s. Item 122's change shows the rows together every 300 ms, in a transition, beside cards that don't draw again: 41–43 s, about 13 s of it in long tasks, 318 ms at the worst. It still grows with the folder.
+- **Fix:** let an upload grow the page to at most 200 rows and leave the rest to the Load More button, as when the folder is opened. The page knows the first row it left out and starts the next page there, so no row is lost and nothing reloads. Measured the same way: 1,000 files 41 s with 2 tasks over 50 ms (77 ms), 10,000 files with none during the upload.
+- **Status 2026-12-31: open, waiting for the owner.** It changes what a person sees: today every new card appears as it lands.
+
 ## Changes since the audit
 
 These commits touched a register item, oldest first. Commits that don't touch any register item are left out, such as page size, the rename dialog, the search `ZodError`, and the Vite typegen watch.
@@ -2149,6 +2183,7 @@ These commits touched a register item, oldest first. Commits that don't touch an
 | 2026-11-23 | `1dff641` | 106 | Trash entries written with two `INSERT … SELECT`; a first trash of 20,000 items 6.9–8.6 → 4.4–4.5 s. |
 | 2026-12-03 | `19589ff` | 103 | Closed after measuring: Paddle, then Tesseract below 0.89 with Paddle's confident lines merged in, kept. |
 | 2026-12-27 | `1553122` | 121 | The size rollup reports a lost database connection only when its retry loses it too. 5 new tests; 11 preview deploys with 0 reports, against 30 of 86. |
+| 2026-12-31 | `db03517` | 122 | A file is prepared when it gets an upload slot, not when it is added. 10,000 files: longest task 41 s → 0.6–1.2 s, Chrome's own; first byte 44 → 1.7–2.9 s; all 10,000 content hashes kept, 6,775 before. |
 
 ## Phased remediation plan
 

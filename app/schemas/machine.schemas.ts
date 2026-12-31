@@ -310,6 +310,9 @@ export let config = z
   })
   .strict()
 
+/** A number for every status, and for all of them together. */
+let uploadCounts = z.record(z.enum([...status.options, 'total']), z.number())
+
 export let uploadManagerSchema = z.object({
   config: config,
   mediaFiles: z.map(z.string(), mediafile),
@@ -317,7 +320,18 @@ export let uploadManagerSchema = z.object({
     active: z.set(z.string()),
     skipped: z.set(z.string()),
     completed: z.set(z.string()),
-    pending: z.map(z.string(), mediafile),
+    /** Files waiting for a slot, in the order they start. Their records are in `mediaFiles`. */
+    pending: z.map(z.string(), z.object({ skipQuotaCheck: z.boolean().optional() })),
+  }),
+  /** Files per status, dismissed ones too. */
+  counts: uploadCounts,
+  /** What the upload panel lists: every file but the dismissed ones. */
+  listed: z.object({
+    /** Newest first. */
+    ids: z.array(z.string()),
+    /** The failed ones, whose rows are taller: they show the reason. */
+    failed: z.set(z.string()),
+    counts: uploadCounts,
   }),
   fileActors: z.map(z.string(), z.custom<ActorRefFrom<typeof fileMachine>>()),
   error: z.string().optional(),
@@ -328,18 +342,19 @@ export let uploadManagerSchema = z.object({
 // ====================================================== //
 // Upload Manager Events                                  //
 // ====================================================== //
-let uploadQueuesPendingAdd = z.object({
-  type: z.literal(`upload.queues.pending.add`),
-  mediaFile: mediafile,
+/** Starts the next waiting files, one page turn after the ones before them. */
+let uploadQueuesPendingStart = z.object({
+  type: z.literal(`upload.queues.pending.start`),
 })
 let uploadAdd = z.object({
   type: z.literal(`${UPLOAD}.add`),
   mediaFile: mediafile,
   skipQuotaCheck: z.boolean().optional(),
 })
-let uploadSpawn = z.object({
-  type: z.literal(`${UPLOAD}.spawn`),
-  mediaFile: mediafile,
+/** Many files at once, first to start first. */
+let uploadAddBatch = z.object({
+  type: z.literal(`${UPLOAD}.add.batch`),
+  mediaFiles: z.array(mediafile),
   skipQuotaCheck: z.boolean().optional(),
 })
 let uploadDone = z.object({
@@ -348,10 +363,6 @@ let uploadDone = z.object({
 })
 let uploadActive = z.object({
   type: z.literal(`${UPLOAD}.active`),
-  mediaFile: mediafile,
-})
-let uploadStart = z.object({
-  type: z.literal(`${UPLOAD}.start`),
   mediaFile: mediafile,
 })
 let uploadAbort = z.object({
@@ -468,14 +479,13 @@ export let uploadManagerEvents = z.discriminatedUnion('type', [
   uploadError,
   uploadClose,
   uploadOpen,
-  uploadSpawn,
   uploadAborted,
   uploadFailed,
   uploadActive,
   uploadProgressChange,
-  uploadStart,
   uploadAdd,
-  uploadQueuesPendingAdd,
+  uploadAddBatch,
+  uploadQueuesPendingStart,
   uploadDone,
   uploadAbort,
   uploadStarted,

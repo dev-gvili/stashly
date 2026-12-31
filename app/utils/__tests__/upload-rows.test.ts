@@ -24,6 +24,13 @@ describe('uploadRowWindow', () => {
     }
   })
 
+  it('answers the same with no failed row as when it adds the rows up', () => {
+    const elsewhere = new Set(['a failed file in no row'])
+    for (const list of [ids, ids.slice(0, 2)])
+      for (const top of [0, 1, ROW_PITCH - 1, ROW_PITCH, 500, 2400, 99 * ROW_PITCH, 9999])
+        expect(uploadRowWindow(list, none, top, 160), `at ${top}`).toEqual(uploadRowWindow(list, elsewhere, top, 160))
+  })
+
   it('is empty for an empty list', () => {
     expect(uploadRowWindow([], none, 0, 160)).toEqual({ first: 0, last: 0, above: 0, below: 0 })
   })
