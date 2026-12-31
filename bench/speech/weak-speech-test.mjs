@@ -124,9 +124,9 @@ $mine=Mine;$i=0;$prev=[W]::Times();$cpu=@{}
 while(Get-Process -Id $node){
   ${has('keep-awake') ? '[void][W]::SetThreadExecutionState([uint32]2147483649)' : ''}
   Start-Sleep -Milliseconds 2000
-  if($i % 4 -eq 0){$mine=Mine};$i++
+  $n=@(Get-Process).Count;if($i % 4 -eq 0 -or $n -ne $was){$mine=Mine};$was=$n;$i++
   $t=[W]::Times();$total=$t[1]-$prev[1];$busy=$total-($t[0]-$prev[0]);$prev=$t;$own=0
-  foreach($p in Get-Process -Id $mine){$c=$p.TotalProcessorTime.Ticks;if($cpu.ContainsKey($p.Id)){$own+=[Math]::Max(0,$c-$cpu[$p.Id])};$cpu[$p.Id]=$c}
+  foreach($p in Get-Process -Id $mine){$c=$p.TotalProcessorTime.Ticks;if($cpu.ContainsKey($p.Id)){$own+=[Math]::Max(0,$c-$cpu[$p.Id])}elseif(((Get-Date)-$p.StartTime).TotalSeconds -lt 6){$own+=$c};$cpu[$p.Id]=$c}
   $others=if($total -gt 0){[Math]::Max(0,100*($busy-$own)/$total)}else{0}
   $m=[System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus
   [Console]::Out.WriteLine(('{0:0.0} {1:0} {2}' -f [W]::Idle(),$others,$m).Replace(',','.'));[Console]::Out.Flush()
@@ -259,7 +259,7 @@ const d = state.parts.device?.result
       await waitUntilFree(); log('part', part.id)
       const r = await runPart(part, port)
       if (r.interrupted) {
-        state.interrupted.push({ part: part.id, why: r.interrupted, at: r.at }); log('interrupted:', r.interrupted)
+        state.interrupted.push({ part: part.id, why: r.interrupted, othersPct: now.othersPct, after: r.seconds, at: r.at }); log('interrupted:', r.interrupted)
         if (state.interrupted.filter((i) => i.part === part.id).length >= 6) state.parts[part.id] = { skipped: 'interrupted 6 times' }
       } else {
         if (r.result?.text !== undefined) { const ref = JSON.parse(readFileSync(path.join(FILES, 'clips/clips.json'), 'utf8'))[part.clip].text, { ops, ...w } = wer(ref, r.result.text); Object.assign(r, w, { timesFasterThanSpeech: +(r.result.audioS / r.result.fullS).toFixed(1) }) }
