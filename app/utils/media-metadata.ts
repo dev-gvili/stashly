@@ -491,6 +491,27 @@ export function mergeVideoMetadata(
 }
 
 /**
+ * The EXIF tags to read. One object for every photo, not one per call: exifr
+ * keeps what it prepares for each options object it is given, about 4 KB, for as
+ * long as the tab lives.
+ */
+const EXIF_OPTIONS = {
+  pick: [
+    'Make',
+    'Model',
+    'ISO',
+    'FNumber',
+    'ExposureTime',
+    'FocalLength',
+    'DateTimeOriginal',
+    'XResolution',
+    'YResolution',
+    'ResolutionUnit',
+    'BitsPerSample',
+  ],
+}
+
+/**
  * Reads a file's metadata by type. Never throws for an unreadable field: a
  * missing value is simply absent.
  *
@@ -516,23 +537,7 @@ export async function extractMediaMetadata(file: File): Promise<MediaMetadata> {
       meta.imageWidth = dims.width
       meta.imageHeight = dims.height
     }
-    const exif = await exifr
-      .parse(file, {
-        pick: [
-          'Make',
-          'Model',
-          'ISO',
-          'FNumber',
-          'ExposureTime',
-          'FocalLength',
-          'DateTimeOriginal',
-          'XResolution',
-          'YResolution',
-          'ResolutionUnit',
-          'BitsPerSample',
-        ],
-      })
-      .catch(() => null)
+    const exif = await exifr.parse(file, EXIF_OPTIONS).catch(() => null)
     if (exif) {
       if (exif.Make) meta.cameraMake = exif.Make
       if (exif.Model) meta.cameraModel = exif.Model

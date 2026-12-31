@@ -32,6 +32,7 @@ import {
   saveImageCaption,
   findMetadataBackfillCandidates,
   findReindexCandidates,
+  findItemChunksToEmbed,
   findUnembeddedChunks,
   reindexTextItems,
   saveMediaMetadata,
@@ -90,7 +91,17 @@ export async function loader({ request, context }: Route.LoaderArgs) {
   // Feeds the client-side embedding backfill: chunks whose text was saved but
   // whose vector never got written because the tab closed mid-run. Scoped to
   // the session owner, so one user can never read another's passages.
+  // With an `itemId`: all of that file's, for the embed job its upload queued.
   if (intent === 'pending_search_embeddings') {
+    const itemId = url.searchParams.get('itemId')
+    if (itemId) {
+      try {
+        return data({ chunks: await findItemChunksToEmbed(user.id, itemId) })
+      } catch (e) {
+        const err = toErrorInfo(e)
+        return data({ error: err.message }, { status: err.status ?? 500 })
+      }
+    }
     const limit = clampPendingLimit(url.searchParams.get('limit'))
     const chunks = await findUnembeddedChunks(user.id, limit)
     return data({ chunks })

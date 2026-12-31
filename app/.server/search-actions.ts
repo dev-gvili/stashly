@@ -1263,6 +1263,27 @@ export async function findUnembeddedChunks(
   `
 }
 
+/**
+ * One file's passages that have no vector yet, in order: what its embed job
+ * (`embed.machine`) works on once an upload is over. Needs `write`, like saving
+ * the vectors does.
+ *
+ * @example
+ * const chunks = await findItemChunksToEmbed(user.id, itemId)
+ */
+export async function findItemChunksToEmbed(
+  userId: string,
+  itemId: string,
+): Promise<{ id: string; content: string }[]> {
+  await assertItemsAccess(userId, [itemId], 'write')
+  return prisma.$queryRaw<{ id: string; content: string }[]>`
+    SELECT "id", "content"
+    FROM "SearchChunk"
+    WHERE "itemId" = ${itemId} AND "vector" IS NULL
+    ORDER BY "ord"
+  `
+}
+
 // ──────────────────────────────────────────────────────────────────────────
 // Query side — hybrid retrieval
 //

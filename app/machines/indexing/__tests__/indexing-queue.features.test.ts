@@ -44,7 +44,7 @@ const stubItemMachine = setup({
   output: ({ context }) => ({
     itemId: context.itemId,
     outcome: 'indexed',
-    chunks: [],
+    needsVectors: false,
     needsOcr: false,
     file: context.file,
   }),
@@ -132,7 +132,7 @@ describe('indexingQueue — registry features', () => {
     hoisted.enabled = new Set(['demo'])
     const q = queueWithFinishedFile()
     await vi.waitFor(() => {
-      expect(deferredKeys(q).some((key) => key.startsWith('embed-img-'))).toBe(true)
+      expect(deferredKeys(q).some((key) => key === 'embed-img')).toBe(true)
     })
   })
 
@@ -180,7 +180,7 @@ describe('indexingQueue — registry features', () => {
       type: 'deferred.added',
     })
     // Something already waiting in the paused lane.
-    q.send({ type: 'deferred.chunks', itemId: 'older', chunks: [{ id: 'c0', content: 'x' }] })
+    q.send({ type: 'deferred.chunks', itemId: 'older' })
     const outputs: unknown[] = []
     q.send({
       type: 'deferred.runNow',

@@ -23,7 +23,7 @@
  *
  * One instance for the whole tab lives in `client.ts`.
  */
-import { setup, assign, raise, type AnyActorRef } from 'xstate'
+import { setup, assign, enqueueActions, raise, type AnyActorRef } from 'xstate'
 import { indexingItemMachine } from './indexing-item.machine'
 import { embedMachine } from './embed.machine'
 import { ocrMachine } from './ocr.machine'
@@ -48,6 +48,13 @@ export const INDEXING_CONCURRENCY = 2
 
 /** How many embed, OCR or caption jobs run at the same time. */
 export const DEFERRED_CONCURRENCY = 2
+
+/** The job that gives an item's saved passages their vectors. */
+const embedJob = (itemId: string): DeferredJob => ({
+  kind: 'embed',
+  key: `embed-${itemId}`,
+  job: { itemId },
+})
 
 export const indexingQueueMachine = setup({
   types: {
@@ -114,7 +121,7 @@ export const indexingQueueMachine = setup({
               output: output ?? {
                 itemId: job.itemId,
                 outcome: 'failed',
-                chunks: [],
+                needsVectors: false,
                 needsOcr: false,
                 file: job.file,
               },
@@ -128,33 +135,32 @@ export const indexingQueueMachine = setup({
       return { queue, running }
     }),
 
-    /** Frees the finished file's metadata slot. */
-    removeFinished: assign(({ context, event }) => {
-      if (event.type !== 'item.finished') return {}
+    /**
+     * Frees the finished file's metadata slot, and lets go of its machine: XState
+     * keeps a finished child, and with it the file's whole text, until it is
+     * stopped.
+     */
+    removeFinished: enqueueActions(({ context, event, enqueue }) => {
+      if (event.type !== 'item.finished') return
+      const { itemId } = event.output
       const running = new Map(context.running)
-      running.delete(event.output.itemId)
-      return { running }
+      running.delete(itemId)
+      enqueue.stopChild(`index-${itemId}`)
+      enqueue.assign({ running })
     }),
 
     /**
      * Queues the GPU work a file's metadata step left: an embed job for the
-     * chunks the server cut, then OCR for a scanned PDF, then a caption for
+     * passages the server cut, then OCR for a scanned PDF, then a caption for
      * an image the browser can decode.
      */
     deferFollowUps: assign(({ context, event }) => {
       if (event.type !== 'item.finished') return {}
-      const { itemId, outcome, chunks, needsOcr, file } = event.output
+      const { itemId, outcome, needsVectors, needsOcr, file } = event.output
       if (outcome !== 'indexed') return {}
 
       const added: DeferredJob[] = []
-      let seq = context.deferredSeq
-      if (chunks.length > 0) {
-        added.push({
-          kind: 'embed',
-          key: `embed-${itemId}-${seq++}`,
-          job: { itemId, chunks },
-        })
-      }
+      if (needsVectors) added.push(embedJob(itemId))
       // Settings → AI & privacy → "Read PDFs for search" off: no OCR pass.
       // legacy: pending removal — a feature opted into the registry
       // (`stashly:ai-registry`) is run by the registry loop below instead.
@@ -179,24 +185,18 @@ export const indexingQueueMachine = setup({
         })
       }
       if (added.length === 0) return {}
-      return { deferred: [...context.deferred, ...added], deferredSeq: seq }
+      return { deferred: [...context.deferred, ...added] }
     }),
 
-    /** Queues an embed job for one OCR page's chunks, or a saved caption's. */
+    /**
+     * Queues an embed job for a saved OCR page or caption. One waiting job per
+     * item is enough: it takes every passage saved by the time it starts.
+     */
     addPageEmbedJob: assign(({ context, event }) => {
       if (event.type !== 'deferred.chunks') return {}
-      const seq = context.deferredSeq
-      return {
-        deferred: [
-          ...context.deferred,
-          {
-            kind: 'embed' as const,
-            key: `embed-${event.itemId}-${seq}`,
-            job: { itemId: event.itemId, chunks: event.chunks },
-          },
-        ],
-        deferredSeq: seq + 1,
-      }
+      const job = embedJob(event.itemId)
+      if (context.deferred.some(({ key }) => key === job.key)) return {}
+      return { deferred: [...context.deferred, job] }
     }),
 
     /** Puts a button-press job at the front of the deferred lane. */
@@ -208,7 +208,11 @@ export const indexingQueueMachine = setup({
     /** Tells the deferred lane that jobs arrived, whichever state it is in. */
     announceDeferredJobs: raise({ type: 'deferred.added' }),
 
-    /** Starts deferred jobs until every slot is taken, oldest first. */
+    /**
+     * Starts deferred jobs until every slot is taken, oldest first. An item's
+     * next embed job waits for its running one, or both would embed the same
+     * passages.
+     */
     startDeferredJobs: assign(({ context, spawn, self }) => {
       let free = DEFERRED_CONCURRENCY - context.deferredRunning.size
       if (free <= 0 || context.deferred.length === 0) return {}
@@ -216,8 +220,10 @@ export const indexingQueueMachine = setup({
       const deferred = [...context.deferred]
       const deferredRunning = new Map(context.deferredRunning)
 
-      while (free > 0 && deferred.length > 0) {
-        const next = deferred.shift()!
+      while (free > 0) {
+        const index = deferred.findIndex(({ key }) => !deferredRunning.has(key))
+        if (index === -1) break
+        const [next] = deferred.splice(index, 1)
         free--
 
         let ref: AnyActorRef
@@ -226,7 +232,7 @@ export const indexingQueueMachine = setup({
         } else if (next.kind === 'feature') {
           const feature = spawn('feature', { id: next.key, input: next.job })
           feature.on('chunks', (e: Extract<FeatureEmitted, { type: 'chunks' }>) =>
-            self.send({ type: 'deferred.chunks', itemId: e.itemId, chunks: e.chunks })
+            self.send({ type: 'deferred.chunks', itemId: e.itemId })
           )
           feature.on('failed', (e: Extract<FeatureEmitted, { type: 'failed' }>) => {
             console.error(`[${e.featureId}] failed`, e.itemId, e.reason)
@@ -241,7 +247,7 @@ export const indexingQueueMachine = setup({
         } else if (next.kind === 'caption') {
           const caption = spawn('caption', { id: next.key, input: next.job })
           caption.on('captionChunks', (e: Extract<CaptionEmitted, { type: 'captionChunks' }>) =>
-            self.send({ type: 'deferred.chunks', itemId: e.itemId, chunks: e.chunks })
+            self.send({ type: 'deferred.chunks', itemId: e.itemId })
           )
           caption.on('failed', (e: Extract<CaptionEmitted, { type: 'failed' }>) => {
             console.error('[caption] failed', e.itemId, e.reason)
@@ -254,7 +260,6 @@ export const indexingQueueMachine = setup({
             self.send({
               type: 'deferred.chunks',
               itemId: e.itemId,
-              chunks: e.chunks,
             })
           )
           ocr.on('failed', (e: Extract<OcrEmitted, { type: 'failed' }>) => {
@@ -273,12 +278,13 @@ export const indexingQueueMachine = setup({
       return { deferred, deferredRunning }
     }),
 
-    /** Frees the finished embed, OCR or caption job's slot. */
-    removeDeferredFinished: assign(({ context, event }) => {
-      if (event.type !== 'deferred.finished') return {}
+    /** Frees the finished embed, OCR or caption job's slot, and lets go of its machine. */
+    removeDeferredFinished: enqueueActions(({ context, event, enqueue }) => {
+      if (event.type !== 'deferred.finished') return
       const deferredRunning = new Map(context.deferredRunning)
       deferredRunning.delete(event.key)
-      return { deferredRunning }
+      enqueue.stopChild(event.key)
+      enqueue.assign({ deferredRunning })
     }),
 
     /** Notes a metadata save, once per file, for the batch-end page reload. */
@@ -302,7 +308,6 @@ export const indexingQueueMachine = setup({
     metadataSaved: [],
     deferred: [],
     deferredRunning: new Map(),
-    deferredSeq: 0,
   },
   states: {
     metadata: {

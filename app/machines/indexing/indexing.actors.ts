@@ -39,8 +39,9 @@ export const readMetadataFromFile = fromPromise<MediaMetadata, { file: File }>(
 )
 
 /**
- * Saves the metadata facets and the file's text, and returns the
- * `SearchChunk` rows the server cut that text into.
+ * Saves the metadata facets and the file's text, and says whether the server
+ * cut that text into passages, which need vectors. Not the passages: they would
+ * wait in memory for the whole upload (`EmbedJob`).
  *
  * `POST /api/items` with `intent=save_media_metadata`. `needsOcr` never reaches
  * the server: `buildMediaMetadataFormData` drops it as a client-only flag.
@@ -50,7 +51,7 @@ export const readMetadataFromFile = fromPromise<MediaMetadata, { file: File }>(
  * invoke: { src: 'saveMetadataToServer', input: ({ context }) => ({ itemId, metadata }) }
  */
 export const saveMetadataToServer = fromPromise<
-  SearchChunkDraft[],
+  boolean,
   { itemId: string; metadata: MediaMetadata }
 >(async ({ input, signal }) => {
   const body = buildMediaMetadataFormData(input.itemId, input.metadata)
@@ -59,7 +60,26 @@ export const saveMetadataToServer = fromPromise<
   const data = (await res.json().catch(() => null)) as {
     chunks?: SearchChunkDraft[]
   } | null
-  return data?.chunks ?? []
+  return Boolean(data?.chunks?.length)
+})
+
+/**
+ * Asks the server for a file's saved passages that have no vector yet.
+ *
+ * `GET /api/items?intent=pending_search_embeddings&itemId=…`.
+ *
+ * @throws On a non-2xx response.
+ * @example
+ * invoke: { src: 'loadChunksToEmbed', input: ({ context }) => ({ itemId: context.itemId }) }
+ */
+export const loadChunksToEmbed = fromPromise<
+  SearchChunkDraft[],
+  { itemId: string }
+>(async ({ input, signal }) => {
+  const params = new URLSearchParams({ intent: 'pending_search_embeddings', itemId: input.itemId })
+  const res = await fetch(`/api/items?${params}`, { signal })
+  if (!res.ok) throw new Error(`pending_search_embeddings failed: ${res.status}`)
+  return ((await res.json()) as { chunks: SearchChunkDraft[] }).chunks
 })
 
 /**

@@ -10,8 +10,8 @@
  * to run in this machine after the save, holding one of the queue's two slots
  * through the GPU work, so a file's facets waited behind every earlier file's
  * embeddings and OCR, and a reload before its turn left it with none
- * (tech-debt item 53). The output carries what those two need: the chunks the
- * server cut, and whether the PDF needs OCR.
+ * (tech-debt item 53). The output says what is left for those two: whether the
+ * server cut passages that need vectors, and whether the PDF needs OCR.
  *
  * The save retries twice, 800 ms apart. Reading the file doesn't: a file that
  * can't be read once won't be on a second try.
@@ -28,7 +28,6 @@ import type {
   IndexItemInput,
   IndexItemOutput,
   IndexOutcome,
-  SearchChunkDraft,
 } from './indexing.types'
 
 /** Retries per server write before giving up on it. */
@@ -82,8 +81,8 @@ export const indexingItemMachine = setup({
     storeMetadata: assign({
       metadata: ({ event }) => outputOf<IndexItemContext['metadata']>(event),
     }),
-    storeChunks: assign({
-      chunks: ({ event }) => outputOf<SearchChunkDraft[]>(event),
+    storeNeedsVectors: assign({
+      needsVectors: ({ event }) => outputOf<boolean>(event),
     }),
     countAttempt: assign(({ context }) => ({ attempts: context.attempts + 1 })),
     storeFailureReason: assign({
@@ -114,7 +113,7 @@ export const indexingItemMachine = setup({
     itemId: input.itemId,
     file: input.file,
     metadata: null,
-    chunks: [],
+    needsVectors: false,
     attempts: 0,
     failureReason: null,
     outcome: null,
@@ -122,7 +121,7 @@ export const indexingItemMachine = setup({
   output: ({ context }) => ({
     itemId: context.itemId,
     outcome: context.outcome ?? 'failed',
-    chunks: context.chunks,
+    needsVectors: context.needsVectors,
     needsOcr:
       context.outcome === 'indexed' && context.metadata?.needsOcr === true,
     file: context.file,
@@ -150,7 +149,7 @@ export const indexingItemMachine = setup({
 
     savingMetadata: {
       description:
-        "POST /api/items save_media_metadata. Saves the facets and the file's text; the server answers with the SearchChunk rows it cut the text into, which embed.machine gives vectors later.",
+        "POST /api/items save_media_metadata. Saves the facets and the file's text; the server cuts the text into SearchChunk rows, which embed.machine gives vectors later.",
       invoke: {
         src: 'saveMetadataToServer',
         input: ({ context }) => ({
@@ -159,7 +158,7 @@ export const indexingItemMachine = setup({
         }),
         onDone: {
           target: 'indexed',
-          actions: ['storeChunks', 'announceMetadataSaved'],
+          actions: ['storeNeedsVectors', 'announceMetadataSaved'],
         },
         onError: [
           {
