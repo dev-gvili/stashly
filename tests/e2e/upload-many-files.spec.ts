@@ -7,7 +7,10 @@
  * files that start stay where they are while the rest is listed.
  *
  * The browser's own part is left out: before the page hears of the pick, Chrome
- * builds the list of files in one task (0.6 s for 10,000 on an empty page).
+ * builds the list of files in one task (1.3 s for 10,000 on an empty page).
+ *
+ * Tasks are judged by the processor time the page itself used, read from Chrome's
+ * trace. By the clock, a test in the other worker can stretch any task.
  */
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -21,10 +24,28 @@ const LONGEST_TASK_MS = 50
 /** `maxConcurrentUploads` in `app/schemas/machine.schemas.ts`. */
 const UPLOADS_AT_ONCE = 100
 
-declare global {
-  interface Window {
-    __pick: { at: number; handled: number; tasks: { at: number; ms: number }[] }
-  }
+type TraceEvent = { name: string; pid: number; tid: number; ts: number; tts?: number; dur?: number; tdur?: number }
+
+/**
+ * What the page did from `mark` on, one entry per task: ms by the clock, and ms of
+ * processor time. The task that holds the mark counts from the mark to its end.
+ */
+function tasksFrom(mark: string, trace: Buffer) {
+  const { traceEvents } = JSON.parse(trace.toString()) as { traceEvents: TraceEvent[] }
+  const from = traceEvents.find((event) => event.name === mark)
+  if (from?.tts === undefined) throw new Error(`No "${mark}" with a processor time in the trace`)
+  const { pid, tid, ts, tts } = from
+
+  return traceEvents
+    .filter((e) => e.name === 'ThreadControllerImpl::RunTask' && e.pid === pid && e.tid === tid && e.dur)
+    .filter((task) => task.ts + task.dur! > ts)
+    .map((task) => {
+      if (task.tts === undefined || task.tdur === undefined) throw new Error('A task without a processor time')
+      return {
+        clock: Math.round((task.ts + task.dur! - Math.max(task.ts, ts)) / 1000),
+        worked: Math.round((task.tts + task.tdur - Math.max(task.tts, tts)) / 1000)
+      }
+    })
 }
 
 /** A folder of small text files on this computer's disk. */
@@ -39,27 +60,22 @@ test.describe('upload — many files', () => {
   test.describe.configure({ timeout: 90_000 })
 
   for (const count of [100, 1_000, 10_000]) {
-    test(`${count.toLocaleString('en')} files are listed without holding the page`, async ({ page }, testInfo) => {
+    test(`${count.toLocaleString('en')} files are listed without holding the page`, async ({ page, browser }, testInfo) => {
       const dir = testInfo.outputPath(`e2e-upload-many-${count}`)
       await writeFolder(dir, count)
 
       let started = 0
       await page.route('**/api/s3/upload', () => void started++)
+      // First to hear of the pick, before the app does.
       await page.addInitScript(() => {
-        window.__pick = { at: Infinity, handled: 0, tasks: [] }
-        new PerformanceObserver((list) => {
-          for (const { startTime, duration } of list.getEntries())
-            window.__pick.tasks.push({ at: startTime, ms: Math.round(duration) })
-        }).observe({ type: 'longtask' })
-        // First and last to hear of the pick, with the app in between.
-        document.addEventListener('change', () => (window.__pick.at = performance.now()), true)
-        window.addEventListener('change', () => (window.__pick.handled = performance.now() - window.__pick.at))
+        document.addEventListener('change', () => performance.mark('picked'), true)
       })
 
       const folderId = await createEmptyFolder(page, `e2e-upload-many-${count}-${Date.now().toString(36)}`)
       const uploadPage = new UploadPage(page)
       await uploadPage.gotoFolder(TEST_USER_ID, folderId)
       await uploadPage.openPanel()
+      await browser.startTracing(page, { categories: ['toplevel', 'blink.user_timing'] })
       await page
         .locator('[data-testid="upload-drop-area"] input[webkitdirectory]')
         .first()
@@ -68,13 +84,13 @@ test.describe('upload — many files', () => {
       const progress = page.getByRole('progressbar', { name: 'Files uploaded' })
       await expect(progress).toHaveAttribute('aria-valuemax', String(count), { timeout: 60_000 })
       await expect.poll(() => started).toBe(Math.min(count, UPLOADS_AT_ONCE))
-      // Long tasks are reported after they end.
-      await page.waitForTimeout(500)
 
-      const { at, handled, tasks } = await page.evaluate(() => window.__pick)
-      expect(handled, 'the pick itself').toBeLessThanOrEqual(LONGEST_TASK_MS)
+      const tasks = tasksFrom('picked', await browser.stopTracing())
+      expect(tasks.length).toBeGreaterThan(0)
+      const slowest = tasks.sort((a, b) => b.clock - a.clock).slice(0, 5)
+      testInfo.annotations.push({ type: 'slowest tasks', description: JSON.stringify(slowest) })
       expect(
-        tasks.filter((task) => task.at > at && task.ms > LONGEST_TASK_MS),
+        tasks.filter(({ worked }) => worked > LONGEST_TASK_MS),
         'tasks that held the page while the files were listed'
       ).toEqual([])
 
