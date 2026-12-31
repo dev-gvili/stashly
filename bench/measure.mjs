@@ -52,6 +52,7 @@ async function blamed(frames) {
   const trace = await tracer()
   const texts = new Map()
   const place = (url, position) => {
+    if (!url) return ''
     const file = `build/client/assets/${url.split('/').pop()}`
     if (!existsSync(file)) return url.slice(-60)
     if (!texts.has(file)) texts.set(file, readFileSync(file, 'utf8'))
@@ -79,6 +80,24 @@ async function top(profile) {
     const [fn, url, line, column] = key.split('|')
     const { name, where } = trace(url, line, column)
     return `${Math.round(ms)} ms ${name ?? fn} ${where}`
+  })
+}
+
+/** What Chrome's own main thread did in its longest tasks. */
+function longest(trace) {
+  const events = JSON.parse(trace).traceEvents
+  const main = events.filter((e) => e.name === 'thread_name' && e.args.name === 'CrRendererMain').map((e) => `${e.pid}/${e.tid}`)
+  const spans = events.filter((e) => e.ph === 'X' && main.includes(`${e.pid}/${e.tid}`) && e.dur)
+  const tasks = spans.filter((e) => /RunTask$/.test(e.name) && e.dur > 50_000).sort((a, b) => b.dur - a.dur).slice(0, 6)
+  return tasks.map((t) => {
+    const by = new Map()
+    for (const e of spans) if (e !== t && e.pid === t.pid && e.ts >= t.ts && e.ts + e.dur <= t.ts + t.dur) {
+      const key = `${e.name} ${e.args?.data?.functionName ?? e.args?.info?.mojo_interface_tag ?? e.args?.src_func ?? ''}`
+      const was = by.get(key) ?? [0, 0]
+      by.set(key, [was[0] + e.dur, was[1] + 1])
+    }
+    return `${Math.round(t.dur / 1000)} ms ${t.args?.src_file ?? ''} ${t.args?.src_func ?? ''} ${JSON.stringify(t.args).slice(0, 160)}: ` +
+      [...by].sort((a, b) => b[1][0] - a[1][0]).slice(0, 8).map(([k, [d, c]]) => `${k} ${Math.round(d / 1000)} ms ×${c}`).join(' | ')
   })
 }
 
@@ -133,6 +152,7 @@ async function run(s, n) {
       await cdp.send('Profiler.setSamplingInterval', { interval: 2000 })
       if (!s.profileAt) await cdp.send('Profiler.start')
     }
+    if (s.trace) await browser.startTracing(page, { categories: ['toplevel', 'toplevel.flow', 'devtools.timeline', 'blink', 'blink.user_timing', 'mojom', 'v8', 'FileSystem', 'disabled-by-default-devtools.timeline'] })
     const { t0, w0 } = await page.evaluate((want) => {
       const M = window.__M
       Object.assign(M, { long: [], blame: [], frames: [], calls: {}, bad: 0, loads: 0, rowsMax: 0, cardsMax: 0, listedAt: null, want })
@@ -175,6 +195,7 @@ async function run(s, n) {
       }
     }
     await Promise.race([picking, sleep(1000)])
+    if (s.trace) console.log(`TASKS ${SIDE} ${s.set} ${s.how}\n  ` + longest((await browser.stopTracing()).toString()).join('\n  '))
     if (profiling) seen.profile = await top((await cdp.send('Profiler.stop')).profile)
     const M = await page.evaluate(() => {
       const { long, blame, frames, calls, bad, rowsMax, cardsMax, listedAt, loads } = window.__M
