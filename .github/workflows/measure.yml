@@ -58,9 +58,24 @@ jobs:
           R=https://huggingface.co/Xenova/all-mpnet-base-v2/resolve/e086c5e0b3a57b0ce46dd6d9c0662948860b35f3
           D=bench/model/Xenova/all-mpnet-base-v2; mkdir -p $D/onnx
           for f in config.json tokenizer.json tokenizer_config.json onnx/model_quantized.onnx; do curl -sSfL "$R/$f" -o "$D/$f"; done; ls -la $D/onnx
-      - run: node bench/mkfiles.mjs ${{ matrix.count }}
+      - run: node bench/mkfiles.mjs ${{ matrix.count }} ${{ matrix.cond }}
       - run: echo "nproc=$(nproc)"; grep -m1 "model name" /proc/cpuinfo; free -m | head -2
       - run: node bench/run.mjs
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'shots-${{ matrix.cond }}-${{ strategy.job-index }}', path: 'bench/shot-*.png', if-no-files-found: ignore }
+  compat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm install -g pnpm@12.4.1
+      - run: pnpm install --frozen-lockfile
+      - name: The text model, as the app pins it
+        run: |
+          R=https://huggingface.co/Xenova/all-mpnet-base-v2/resolve/e086c5e0b3a57b0ce46dd6d9c0662948860b35f3
+          D=bench/model/Xenova/all-mpnet-base-v2; mkdir -p $D/onnx
+          for f in config.json tokenizer.json tokenizer_config.json onnx/model_quantized.onnx onnx/model_q4.onnx onnx/model.onnx; do curl -sSfL "$R/$f" -o "$D/$f"; done; ls -la $D/onnx
+      - run: node bench/compat.mjs
