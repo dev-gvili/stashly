@@ -11,9 +11,22 @@ interface Exports {
   memory: WebAssembly.Memory
   tinyasr_alloc(bytes: number): number
   tinyasr_dealloc(at: number, bytes: number): void
-  tinyasr_load(model: number, modelBytes: number, vad: number, vadBytes: number, error: number, errorBytes: number): number
+  tinyasr_load(
+    model: number,
+    modelBytes: number,
+    vad: number,
+    vadBytes: number,
+    error: number,
+    errorBytes: number
+  ): number
   tinyasr_free(model: number): void
-  tinyasr_file_new(model: number, language: number, beam: number, error: number, errorBytes: number): number
+  tinyasr_file_new(
+    model: number,
+    language: number,
+    beam: number,
+    error: number,
+    errorBytes: number
+  ): number
   tinyasr_file_push(file: number, samples: number, count: number): void
   tinyasr_file_finish(file: number): void
   tinyasr_file_next(file: number): number
@@ -21,7 +34,12 @@ interface Exports {
   tinyasr_file_free(file: number): void
   tinylid_load(model: number, bytes: number): number
   tinylid_set_vad(detector: number, vad: number, bytes: number): number
-  tinylid_speech(detector: number, samples: number, count: number, out: number): bigint
+  tinylid_speech(
+    detector: number,
+    samples: number,
+    count: number,
+    out: number
+  ): bigint
   tinylid_detect(
     detector: number,
     samples: number,
@@ -61,7 +79,9 @@ export class TinyAsr {
 
   /** @throws When this browser can't run the program. */
   static async start(program: BufferSource): Promise<TinyAsr> {
-    const { instance } = await WebAssembly.instantiate(program, { env: { now: () => performance.now() / 1000 } })
+    const { instance } = await WebAssembly.instantiate(program, {
+      env: { now: () => performance.now() / 1000 },
+    })
     return new TinyAsr(instance.exports as unknown as Exports)
   }
 
@@ -69,7 +89,16 @@ export class TinyAsr {
   loadPack(weights: Uint8Array, speechDetector: Uint8Array): LoadedPack {
     return this.withBytes(weights, (model, modelBytes) =>
       this.withBytes(speechDetector, (vad, vadBytes) =>
-        this.orThrow((error) => this.x.tinyasr_load(model, modelBytes, vad, vadBytes, error, ERROR_BYTES))
+        this.orThrow((error) =>
+          this.x.tinyasr_load(
+            model,
+            modelBytes,
+            vad,
+            vadBytes,
+            error,
+            ERROR_BYTES
+          )
+        )
       )
     ) as LoadedPack
   }
@@ -82,17 +111,25 @@ export class TinyAsr {
   openPass(pack: LoadedPack, language: string, beam: number): SpeechPass {
     const { x } = this
     const file = this.withString(language, (code) =>
-      this.orThrow((error) => x.tinyasr_file_new(pack, code, beam, error, ERROR_BYTES))
+      this.orThrow((error) =>
+        x.tinyasr_file_new(pack, code, beam, error, ERROR_BYTES)
+      )
     )
     const drain = () => {
       const words: SpeechWord[] = []
-      for (let next = x.tinyasr_file_next(file); next; next = x.tinyasr_file_next(file))
+      for (
+        let next = x.tinyasr_file_next(file);
+        next;
+        next = x.tinyasr_file_next(file)
+      )
         words.push(...(JSON.parse(this.text(next)) as SpeechWord[]))
       return words
     }
     return {
       push: (samples) => {
-        this.withSamples(samples, (at) => x.tinyasr_file_push(file, at, samples.length))
+        this.withSamples(samples, (at) =>
+          x.tinyasr_file_push(file, at, samples.length)
+        )
         return drain()
       },
       finish: () => {
@@ -106,9 +143,16 @@ export class TinyAsr {
 
   /** @throws When a file isn't the detector's. */
   loadLanguageDetector(weights: Uint8Array, speechDetector: Uint8Array): void {
-    const detector = this.withBytes(weights, (at, bytes) => this.x.tinylid_load(at, bytes))
-    if (!detector) throw new Error('TinyASR could not load its language detector')
-    if (this.withBytes(speechDetector, (at, bytes) => this.x.tinylid_set_vad(detector, at, bytes)) !== 0)
+    const detector = this.withBytes(weights, (at, bytes) =>
+      this.x.tinylid_load(at, bytes)
+    )
+    if (!detector)
+      throw new Error('TinyASR could not load its language detector')
+    if (
+      this.withBytes(speechDetector, (at, bytes) =>
+        this.x.tinylid_set_vad(detector, at, bytes)
+      ) !== 0
+    )
       throw new Error('TinyASR could not load its speech detector')
     this.detector = detector
   }
@@ -118,7 +162,9 @@ export class TinyAsr {
     return this.withSamples(samples, (at) => {
       const out = this.x.tinyasr_alloc(samples.length * 4)
       try {
-        const count = Number(this.x.tinylid_speech(this.detector, at, samples.length, out))
+        const count = Number(
+          this.x.tinylid_speech(this.detector, at, samples.length, out)
+        )
         if (count < 0) throw new Error('TinyASR has no speech detector loaded')
         return new Float32Array(this.x.memory.buffer, out, count).slice()
       } finally {
@@ -132,20 +178,34 @@ export class TinyAsr {
    *
    * @param among - Only these languages. Default: all the detector knows.
    */
-  detectLanguage(speech: Float32Array, among: readonly string[] = []): { language: string; probability: number } | null {
+  detectLanguage(
+    speech: Float32Array,
+    among: readonly string[] = []
+  ): { language: string; probability: number } | null {
     const { x } = this
     const out = x.tinyasr_alloc(LANGUAGE_BYTES + 4)
     try {
       const found = this.withSamples(speech, (at) =>
         this.withString(among.join(), (candidates) =>
-          x.tinylid_detect(this.detector, at, speech.length, candidates, out, LANGUAGE_BYTES, out + LANGUAGE_BYTES)
+          x.tinylid_detect(
+            this.detector,
+            at,
+            speech.length,
+            candidates,
+            out,
+            LANGUAGE_BYTES,
+            out + LANGUAGE_BYTES
+          )
         )
       )
       if (found < 0) throw new Error('TinyASR has no language detector loaded')
       if (found === 0) return null
       return {
         language: this.text(out),
-        probability: new DataView(x.memory.buffer).getFloat32(out + LANGUAGE_BYTES, true),
+        probability: new DataView(x.memory.buffer).getFloat32(
+          out + LANGUAGE_BYTES,
+          true
+        ),
       }
     } finally {
       x.tinyasr_dealloc(out, LANGUAGE_BYTES + 4)
@@ -155,7 +215,10 @@ export class TinyAsr {
   // The program's memory can move whenever it allocates, so a view of it is
   // made at each use and never kept.
 
-  private withBytes<T>(bytes: Uint8Array, use: (at: number, length: number) => T): T {
+  private withBytes<T>(
+    bytes: Uint8Array,
+    use: (at: number, length: number) => T
+  ): T {
     const at = this.x.tinyasr_alloc(bytes.length)
     new Uint8Array(this.x.memory.buffer).set(bytes, at)
     try {
@@ -166,7 +229,10 @@ export class TinyAsr {
   }
 
   private withSamples<T>(samples: Float32Array, use: (at: number) => T): T {
-    return this.withBytes(new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength), use)
+    return this.withBytes(
+      new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength),
+      use
+    )
   }
 
   private withString<T>(value: string, use: (at: number) => T): T {
@@ -183,7 +249,8 @@ export class TinyAsr {
     new Uint8Array(this.x.memory.buffer)[error] = 0
     try {
       const made = make(error)
-      if (!made) throw new Error(`TinyASR: ${this.text(error) || 'out of memory'}`)
+      if (!made)
+        throw new Error(`TinyASR: ${this.text(error) || 'out of memory'}`)
       return made
     } finally {
       this.x.tinyasr_dealloc(error, ERROR_BYTES)

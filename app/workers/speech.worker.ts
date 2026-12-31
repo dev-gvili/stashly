@@ -13,9 +13,21 @@ import { openAudio } from '@/utils/audio-demux'
 import { Resampler } from '@/utils/audio-pcm'
 import { SPEECH_SAMPLE_RATE, VolumeLeveler } from '@/utils/speech'
 import { blobSource, openRangedSource } from '@/utils/video-container'
-import { decodeToMono, UnsupportedAudioError } from '@/ai/features/earmark/audio-stream'
-import { LANGUAGE_DETECTOR, packFor, SPEECH_DETECTOR, type SpeechPack } from '@/ai/features/transcribe/models'
-import { PIECE_SECONDS, Transcription, type SpeechBite } from '@/ai/features/transcribe/transcription'
+import {
+  decodeToMono,
+  UnsupportedAudioError,
+} from '@/ai/features/earmark/audio-stream'
+import {
+  LANGUAGE_DETECTOR,
+  packFor,
+  SPEECH_DETECTOR,
+  type SpeechPack,
+} from '@/ai/features/transcribe/models'
+import {
+  PIECE_SECONDS,
+  Transcription,
+  type SpeechBite,
+} from '@/ai/features/transcribe/transcription'
 import { loadModelFile, trackDownload } from '@/ai/model-cache'
 import type { AiModelSpec } from '@/ai/models'
 import { TinyAsr, type LoadedPack } from './tinyasr/runtime'
@@ -23,10 +35,17 @@ import plainUrl from './tinyasr/tinyasr.wasm?url'
 import relaxedUrl from './tinyasr/tinyasr-relaxed.wasm?url'
 
 /** Where the file's bytes are: the file itself, or a signed URL to the stored object. */
-export type SpeechSource = { kind: 'blob'; blob: Blob } | { kind: 'url'; url: string }
+export type SpeechSource =
+  { kind: 'blob'; blob: Blob } | { kind: 'url'; url: string }
 
 export type SpeechRequest =
-  | { type: 'bite'; id: number; streamId: string; source: SpeechSource; wantsProgress: boolean }
+  | {
+      type: 'bite'
+      id: number
+      streamId: string
+      source: SpeechSource
+      wantsProgress: boolean
+    }
   | { type: 'close'; id: number; streamId: string }
 
 export type SpeechResponse =
@@ -37,22 +56,31 @@ export type SpeechResponse =
   | { type: 'closed'; id: number }
   | { type: 'error'; id: number; message: string }
 
-const post = (message: SpeechResponse) => (self as unknown as Worker).postMessage(message)
+const post = (message: SpeechResponse) =>
+  (self as unknown as Worker).postMessage(message)
 
 // ── The program and its packs ─────────────────────────────────────────────
 
 type Report = (progress: unknown) => void
 
 /** A stored `.gz` model file, unpacked. */
-async function modelBytes(file: AiModelSpec, onChunk?: (bytes: number) => void): Promise<Uint8Array> {
+async function modelBytes(
+  file: AiModelSpec,
+  onChunk?: (bytes: number) => void
+): Promise<Uint8Array> {
   const packed = new Response(await loadModelFile(file, onChunk))
-  return new Uint8Array(await new Response(packed.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  return new Uint8Array(
+    await new Response(
+      packed.body!.pipeThrough(new DecompressionStream('gzip'))
+    ).arrayBuffer()
+  )
 }
 
 async function startProgram(): Promise<TinyAsr> {
   const program = async (url: string) => {
     const response = await fetch(url)
-    if (!response.ok) throw new Error(`TinyASR's program answered ${response.status}`)
+    if (!response.ok)
+      throw new Error(`TinyASR's program answered ${response.status}`)
     return TinyAsr.start(await response.arrayBuffer())
   }
   try {
@@ -66,12 +94,17 @@ async function startProgram(): Promise<TinyAsr> {
 
 let program: Promise<TinyAsr> | null = null
 /** Which runs use each loaded pack, so a pack nobody uses gives its memory back. */
-const packs = new Map<SpeechPack, { loaded: Promise<LoadedPack>; users: Set<string> }>()
+const packs = new Map<
+  SpeechPack,
+  { loaded: Promise<LoadedPack>; users: Set<string> }
+>()
 
 /** The program with its language detector, loaded once. */
 function speechProgram(report?: Report): Promise<TinyAsr> {
   return (program ??= (async () => {
-    const onChunk = report && (await trackDownload([SPEECH_DETECTOR, LANGUAGE_DETECTOR], report))
+    const onChunk =
+      report &&
+      (await trackDownload([SPEECH_DETECTOR, LANGUAGE_DETECTOR], report))
     const [asr, vad, lid] = await Promise.all([
       startProgram(),
       modelBytes(SPEECH_DETECTOR, onChunk),
@@ -82,7 +115,12 @@ function speechProgram(report?: Report): Promise<TinyAsr> {
   })())
 }
 
-async function usePack(asr: TinyAsr, streamId: string, language: string, report?: Report): Promise<LoadedPack> {
+async function usePack(
+  asr: TinyAsr,
+  streamId: string,
+  language: string,
+  report?: Report
+): Promise<LoadedPack> {
   const pack = packFor(language)!
   const held = packs.get(pack)
   if (held) {
@@ -96,7 +134,10 @@ async function usePack(asr: TinyAsr, streamId: string, language: string, report?
   }
   const loaded = (async () => {
     const onChunk = report && (await trackDownload([pack.weights], report))
-    return asr.loadPack(await modelBytes(pack.weights, onChunk), await modelBytes(SPEECH_DETECTOR))
+    return asr.loadPack(
+      await modelBytes(pack.weights, onChunk),
+      await modelBytes(SPEECH_DETECTOR)
+    )
   })()
   packs.set(pack, { loaded, users: new Set([streamId]) })
   return loaded
@@ -105,17 +146,24 @@ async function usePack(asr: TinyAsr, streamId: string, language: string, report?
 // ── Sound ─────────────────────────────────────────────────────────────────
 
 /** The file's sound at 16 kHz with even volume, in pieces of `PIECE_SECONDS`. */
-async function* soundPieces(source: SpeechSource, url: { current: string } | null): AsyncGenerator<Float32Array> {
-  const bytes = source.kind === 'blob' ? blobSource(source.blob) : await openRangedSource(() => url!.current)
+async function* soundPieces(
+  source: SpeechSource,
+  url: { current: string } | null
+): AsyncGenerator<Float32Array> {
+  const bytes =
+    source.kind === 'blob'
+      ? blobSource(source.blob)
+      : await openRangedSource(() => url!.current)
   const track = await openAudio(bytes)
-  if (!track) throw new UnsupportedAudioError('Not a sound format Stashly reads')
+  if (!track)
+    throw new UnsupportedAudioError('Not a sound format Stashly reads')
 
   const volume = new VolumeLeveler()
   const piece = new Float32Array(PIECE_SECONDS * SPEECH_SAMPLE_RATE)
   let filled = 0
   /** Fills pieces, each evened out as one block. */
   function* take(samples: Float32Array) {
-    for (let at = 0; at < samples.length; ) {
+    for (let at = 0; at < samples.length;) {
       const count = Math.min(piece.length - filled, samples.length - at)
       piece.set(samples.subarray(at, at + count), filled)
       filled += count
@@ -133,7 +181,10 @@ async function* soundPieces(source: SpeechSource, url: { current: string } | nul
     if (block.sampleRate !== rate) {
       if (resampler) yield* take(resampler.flush())
       rate = block.sampleRate
-      resampler = rate === SPEECH_SAMPLE_RATE ? null : new Resampler(rate, SPEECH_SAMPLE_RATE)
+      resampler =
+        rate === SPEECH_SAMPLE_RATE
+          ? null
+          : new Resampler(rate, SPEECH_SAMPLE_RATE)
     }
     yield* take(resampler ? resampler.push(block.samples) : block.samples)
   }
@@ -145,7 +196,8 @@ async function* soundPieces(source: SpeechSource, url: { current: string } | nul
 /** Cuts a long block, like the first minute, which comes out at once. */
 function* inPieces(samples: Float32Array): Generator<Float32Array> {
   const size = PIECE_SECONDS * SPEECH_SAMPLE_RATE
-  for (let at = 0; at < samples.length; at += size) yield samples.slice(at, at + size)
+  for (let at = 0; at < samples.length; at += size)
+    yield samples.slice(at, at + size)
 }
 
 // ── Runs ──────────────────────────────────────────────────────────────────
@@ -166,9 +218,19 @@ async function closeRun(streamId: string) {
   await run?.transcription.close().catch(() => {})
 }
 
-async function bite({ id, streamId, source, wantsProgress }: Extract<SpeechRequest, { type: 'bite' }>) {
+async function bite({
+  id,
+  streamId,
+  source,
+  wantsProgress,
+}: Extract<SpeechRequest, { type: 'bite' }>) {
   const report: Report | undefined = wantsProgress
-    ? (progress) => post({ type: 'progress', id, progress: { status: 'progress', ...(progress as object) } })
+    ? (progress) =>
+        post({
+          type: 'progress',
+          id,
+          progress: { status: 'progress', ...(progress as object) },
+        })
     : undefined
   let run = runs.get(streamId)
   if (!run) {
@@ -176,8 +238,10 @@ async function bite({ id, streamId, source, wantsProgress }: Extract<SpeechReque
     const url = source.kind === 'url' ? { current: source.url } : null
     run = {
       url,
-      transcription: new Transcription(soundPieces(source, url), asr, (language) =>
-        usePack(asr, streamId, language, report)
+      transcription: new Transcription(
+        soundPieces(source, url),
+        asr,
+        (language) => usePack(asr, streamId, language, report)
       ),
     }
     runs.set(streamId, run)
@@ -200,6 +264,10 @@ self.onmessage = async ({ data: request }: MessageEvent<SpeechRequest>) => {
     await closeRun(request.streamId)
     const message = error instanceof Error ? error.message : String(error)
     // The page ends this worker on an `error`, so nothing half-loaded is used again.
-    post({ type: error instanceof UnsupportedAudioError ? 'unsupported' : 'error', id: request.id, message })
+    post({
+      type: error instanceof UnsupportedAudioError ? 'unsupported' : 'error',
+      id: request.id,
+      message,
+    })
   }
 }

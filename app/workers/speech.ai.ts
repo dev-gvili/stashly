@@ -16,7 +16,11 @@ import { UnsupportedAudioError } from '@/ai/features/earmark/audio-stream'
 import { sourceIsStale } from '@/ai/features/earmark/api'
 import { createDebouncer } from '@/utils/debounce'
 import type { SpeechWord } from '@/utils/speech'
-import type { SpeechRequest, SpeechResponse, SpeechSource } from './speech.worker'
+import type {
+  SpeechRequest,
+  SpeechResponse,
+  SpeechSource,
+} from './speech.worker'
 
 export type { SpeechSource }
 
@@ -32,7 +36,10 @@ export type TranscribeResult =
 
 export interface TranscribeOptions {
   /** Called with each bite's words, in order. The next bite waits for it. */
-  onWords: (words: SpeechWord[], info: { heardTo: number }) => Promise<void> | void
+  onWords: (
+    words: SpeechWord[],
+    info: { heardTo: number }
+  ) => Promise<void> | void
   signal?: AbortSignal
   /** Model download progress, on first use. */
   onProgress?: (progress: unknown) => void
@@ -65,7 +72,9 @@ function endWorker(target: Worker, error: Error) {
 
 function getWorker(): Worker {
   if (worker) return worker
-  const started = new Worker(new URL('./speech.worker.ts', import.meta.url), { type: 'module' })
+  const started = new Worker(new URL('./speech.worker.ts', import.meta.url), {
+    type: 'module',
+  })
   started.onmessage = ({ data: message }: MessageEvent<SpeechResponse>) => {
     const request = pending.get(message.id)
     if (!request) return
@@ -86,12 +95,16 @@ function getWorker(): Worker {
     request.reject(error)
     endWorker(started, error)
   }
-  started.onerror = (event) => endWorker(started, new Error(`Speech worker failed: ${event.message}`))
+  started.onerror = (event) =>
+    endWorker(started, new Error(`Speech worker failed: ${event.message}`))
   worker = started
   return started
 }
 
-function ask(request: SpeechRequest, onProgress?: (progress: unknown) => void): Promise<Reply> {
+function ask(
+  request: SpeechRequest,
+  onProgress?: (progress: unknown) => void
+): Promise<Reply> {
   const target = getWorker()
   return new Promise<Reply>((resolve, reject) => {
     pending.set(request.id, { resolve, reject, onProgress })
@@ -101,7 +114,8 @@ function ask(request: SpeechRequest, onProgress?: (progress: unknown) => void): 
 
 /** Ends the worker and frees its memory, unless a recording is being written. */
 export function releaseSpeechModel(): void {
-  if (worker && openRuns === 0) endWorker(worker, new Error('Speech model released'))
+  if (worker && openRuns === 0)
+    endWorker(worker, new Error('Speech model released'))
 }
 
 /**
@@ -133,10 +147,17 @@ export async function transcribeSpeech(
         sourcedAt = Date.now()
       }
       const reply = await ask(
-        { type: 'bite', id: nextRequestId++, streamId, source: current, wantsProgress: onProgress !== undefined },
+        {
+          type: 'bite',
+          id: nextRequestId++,
+          streamId,
+          source: current,
+          wantsProgress: onProgress !== undefined,
+        },
         onProgress
       )
-      if (reply.type !== 'bite') throw new Error('Speech worker answered out of turn')
+      if (reply.type !== 'bite')
+        throw new Error('Speech worker answered out of turn')
       const { words, language, supported, heardTo, done } = reply.bite
       if (!supported) return { status: 'other-language', language: language! }
       if (words.length) await onWords(words, { heardTo })
@@ -149,7 +170,8 @@ export async function transcribeSpeech(
   } finally {
     openRuns--
     // Ends the decoder if the run stopped early; nothing to do once it finished.
-    if (worker) void ask({ type: 'close', id: nextRequestId++, streamId }).catch(() => {})
+    if (worker)
+      void ask({ type: 'close', id: nextRequestId++, streamId }).catch(() => {})
     idleRelease.call(releaseSpeechModel, SPEECH_IDLE_RELEASE_MS)
   }
 }

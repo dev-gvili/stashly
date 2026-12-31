@@ -6,8 +6,18 @@
  * Runs in the speech worker. Takes the sound as an iterator and the model as
  * an argument, so the tests run it in Node on real recordings.
  */
-import { CAREFUL_PASS, QUICK_PASS, type LoadedPack, type SpeechPass, type TinyAsr } from '@/workers/tinyasr/runtime'
-import { SPEECH_SAMPLE_RATE, TwoPassMerger, type SpeechWord } from '@/utils/speech'
+import {
+  CAREFUL_PASS,
+  QUICK_PASS,
+  type LoadedPack,
+  type SpeechPass,
+  type TinyAsr,
+} from '@/workers/tinyasr/runtime'
+import {
+  SPEECH_SAMPLE_RATE,
+  TwoPassMerger,
+  type SpeechWord,
+} from '@/utils/speech'
 import { packFor, SPEECH_PACKS } from './models'
 
 /** Sound is handed over in pieces this long. */
@@ -108,8 +118,12 @@ export class Transcription {
     }
     const seconds = lengthOf(this.speech) / SPEECH_SAMPLE_RATE
     const held = lengthOf(this.waiting) / SPEECH_SAMPLE_RATE
-    if (seconds < LANGUAGE_SPEECH_SECONDS && held < LANGUAGE_MAX_HELD_SECONDS) return false
-    return this.decideLanguage(seconds >= LANGUAGE_MAX_SPEECH_SECONDS || held >= LANGUAGE_MAX_HELD_SECONDS)
+    if (seconds < LANGUAGE_SPEECH_SECONDS && held < LANGUAGE_MAX_HELD_SECONDS)
+      return false
+    return this.decideLanguage(
+      seconds >= LANGUAGE_MAX_SPEECH_SECONDS ||
+        held >= LANGUAGE_MAX_HELD_SECONDS
+    )
   }
 
   /**
@@ -120,7 +134,12 @@ export class Transcription {
     const speech = concat(this.speech)
     let found = this.asr.detectLanguage(speech)
     if (found && found.probability < LANGUAGE_SURE)
-      found = now ? this.asr.detectLanguage(speech, SPEECH_PACKS.flatMap(({ languages }) => languages)) : null
+      found = now
+        ? this.asr.detectLanguage(
+            speech,
+            SPEECH_PACKS.flatMap(({ languages }) => languages)
+          )
+        : null
     if (!found) return false
     this.language = found.language
     this.speech = []
@@ -142,7 +161,9 @@ export class Transcription {
     const { careful, quick } = this.passes!
     this.merger.addCareful(this.inRecording(careful.push(piece)))
     this.merger.addQuick(this.inRecording(quick.push(piece)))
-    return this.merger.settle(this.startedAt + Math.min(careful.position(), quick.position()))
+    return this.merger.settle(
+      this.startedAt + Math.min(careful.position(), quick.position())
+    )
   }
 
   /** The recording has ended: decides from the speech there was, and writes what is left. */
@@ -150,7 +171,8 @@ export class Transcription {
     if (!this.passes && this.speech.length && this.decideLanguage(true)) {
       if (!(await this.openPasses())) return this.result(words, true)
       // A short recording: at most two minutes waited.
-      while (this.waiting.length) words.push(...this.write(this.waiting.shift()!))
+      while (this.waiting.length)
+        words.push(...this.write(this.waiting.shift()!))
     }
     if (this.passes) {
       this.merger.addCareful(this.inRecording(this.passes.careful.finish()))
@@ -161,7 +183,11 @@ export class Transcription {
   }
 
   private inRecording(words: SpeechWord[]): SpeechWord[] {
-    return words.map((word) => ({ ...word, start: word.start + this.startedAt, end: word.end + this.startedAt }))
+    return words.map((word) => ({
+      ...word,
+      start: word.start + this.startedAt,
+      end: word.end + this.startedAt,
+    }))
   }
 
   private result(words: SpeechWord[], done: boolean): SpeechBite {
@@ -175,7 +201,8 @@ export class Transcription {
   }
 }
 
-const lengthOf = (pieces: readonly Float32Array[]) => pieces.reduce((sum, { length }) => sum + length, 0)
+const lengthOf = (pieces: readonly Float32Array[]) =>
+  pieces.reduce((sum, { length }) => sum + length, 0)
 
 function concat(pieces: readonly Float32Array[]): Float32Array {
   const all = new Float32Array(lengthOf(pieces))

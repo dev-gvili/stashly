@@ -16,7 +16,12 @@ import { runTranscribe, TRANSCRIBE_FEATURE_ID, transcribeHint } from './run'
 
 export const transcribeFeature = defineAiFeature({
   id: TRANSCRIBE_FEATURE_ID,
-  manual: { label: 'Transcribe', idleHint: 'Write down what is said', doneHint: transcribeHint, input: 'none' },
+  manual: {
+    label: 'Transcribe',
+    idleHint: 'Write down what is said',
+    doneHint: transcribeHint,
+    input: 'none',
+  },
   manualOnly: true,
   preview: true,
   models: SPEECH_MODELS,

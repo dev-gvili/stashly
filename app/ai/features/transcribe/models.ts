@@ -56,7 +56,8 @@ export const SPEECH_PACKS: readonly SpeechPack[] = [
       ...TINYASR,
       file: 'models/he.tzf.gz',
       bytes: 37_799_563,
-      sha256: 'dcda824d137c690816796803af6dfccaab82beb3a1d9387e446803b12aa2d365',
+      sha256:
+        'dcda824d137c690816796803af6dfccaab82beb3a1d9387e446803b12aa2d365',
       dtype: 'q4',
     },
   },
@@ -67,7 +68,8 @@ export const SPEECH_PACKS: readonly SpeechPack[] = [
       ...TINYASR,
       file: 'models/en-ru-uk.tzf.gz',
       bytes: 33_400_935,
-      sha256: '5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53',
+      sha256:
+        '5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53',
       dtype: 'q4',
     },
   },
@@ -75,16 +77,25 @@ export const SPEECH_PACKS: readonly SpeechPack[] = [
 
 /** The pack that writes `language`, or null when none does. */
 export function packFor(language: string): SpeechPack | null {
-  return SPEECH_PACKS.find(({ languages }) => languages.includes(language)) ?? null
+  return (
+    SPEECH_PACKS.find(({ languages }) => languages.includes(language)) ?? null
+  )
 }
 
 /** The files one run in `language` loads. */
 export function speechFiles(language: string): readonly AiModelSpec[] {
   const pack = packFor(language)
-  return pack ? [pack.weights, SPEECH_DETECTOR, LANGUAGE_DETECTOR] : [SPEECH_DETECTOR, LANGUAGE_DETECTOR]
+  return pack
+    ? [pack.weights, SPEECH_DETECTOR, LANGUAGE_DETECTOR]
+    : [SPEECH_DETECTOR, LANGUAGE_DETECTOR]
 }
 
-const model = (id: string, name: string, use: string, language: string): AiModel => ({
+const model = (
+  id: string,
+  name: string,
+  use: string,
+  language: string
+): AiModel => ({
   id,
   name,
   use,
@@ -93,8 +104,18 @@ const model = (id: string, name: string, use: string, language: string): AiModel
 })
 
 export const SPEECH_MODELS: readonly AiModel[] = [
-  model('tinyasr-he', 'TinyASR Hebrew', 'Speech in audio and video, Hebrew', 'he'),
-  model('tinyasr-en-ru-uk', 'TinyASR English', 'Speech in audio and video, English, Russian and Ukrainian', 'en'),
+  model(
+    'tinyasr-he',
+    'TinyASR Hebrew',
+    'Speech in audio and video, Hebrew',
+    'he'
+  ),
+  model(
+    'tinyasr-en-ru-uk',
+    'TinyASR English',
+    'Speech in audio and video, English, Russian and Ukrainian',
+    'en'
+  ),
 ]
 
 SPEECH_MODELS.forEach(assertModel)

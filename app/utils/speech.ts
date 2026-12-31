@@ -84,12 +84,14 @@ export class TwoPassMerger {
    * @param heardTo - Seconds both passes have finished; `Infinity` at the end.
    */
   settle(heardTo: number): SpeechWord[] {
-    const isSettled = (word: SpeechWord) => word.end + SETTLED_AFTER_SECONDS < heardTo
+    const isSettled = (word: SpeechWord) =>
+      word.end + SETTLED_AFTER_SECONDS < heardTo
     const known = [...this.recent, ...this.careful]
     const open: SpeechWord[] = []
     for (const word of this.quick) {
       if (!isSettled(word)) open.push(word)
-      else if (!known.some((other) => sameMoment(word, other))) this.added.push(word)
+      else if (!known.some((other) => sameMoment(word, other)))
+        this.added.push(word)
     }
     this.quick = open
 
@@ -97,11 +99,19 @@ export class TwoPassMerger {
     const firstOpen = Math.min(
       heardTo,
       ...open.map(({ start }) => start),
-      ...this.careful.filter((word) => !isSettled(word)).map(({ start }) => start)
+      ...this.careful
+        .filter((word) => !isSettled(word))
+        .map(({ start }) => start)
     )
-    const ready = (word: SpeechWord) => isSettled(word) && word.start < firstOpen
-    const out = [...this.careful.filter(ready), ...this.added.filter(ready)].sort((a, b) => a.start - b.start)
-    this.recent = known.filter((word) => !this.careful.includes(word) || ready(word)).filter((word) => word.end > firstOpen - 1)
+    const ready = (word: SpeechWord) =>
+      isSettled(word) && word.start < firstOpen
+    const out = [
+      ...this.careful.filter(ready),
+      ...this.added.filter(ready),
+    ].sort((a, b) => a.start - b.start)
+    this.recent = known
+      .filter((word) => !this.careful.includes(word) || ready(word))
+      .filter((word) => word.end > firstOpen - 1)
     this.careful = this.careful.filter((word) => !ready(word))
     this.added = this.added.filter((word) => !ready(word))
     return out
@@ -205,7 +215,8 @@ export class VolumeLeveler {
   /** The hops whose gain no later sound can change. */
   private release(): Float32Array {
     const total = this.measuredTo
-    if (!this.ended && total * HOP < LEARN_SECONDS * SPEECH_SAMPLE_RATE) return new Float32Array(0)
+    if (!this.ended && total * HOP < LEARN_SECONDS * SPEECH_SAMPLE_RATE)
+      return new Float32Array(0)
     const upTo = this.ended ? total : total - PEAK_REACH - SMOOTH_REACH - 1
     const count = upTo - this.heldFrom
     if (count <= 0) return new Float32Array(0)
@@ -213,16 +224,28 @@ export class VolumeLeveler {
     const floor = Math.max(this.heard.loud(LOUD_SHARE) * NOISE_BELOW_LOUD, 1e-6)
     const firstGain = Math.max(0, this.heldFrom - SMOOTH_REACH)
     const logGains: number[] = []
-    for (let hop = firstGain; hop < Math.min(total, upTo + 1 + SMOOTH_REACH); hop++) {
+    for (
+      let hop = firstGain;
+      hop < Math.min(total, upTo + 1 + SMOOTH_REACH);
+      hop++
+    ) {
       let peak = floor
-      for (let i = Math.max(0, hop - PEAK_REACH); i < Math.min(total, hop + PEAK_REACH); i++)
+      for (
+        let i = Math.max(0, hop - PEAK_REACH);
+        i < Math.min(total, hop + PEAK_REACH);
+        i++
+      )
         peak = Math.max(peak, this.levels[i - this.levelsFrom] ?? 0)
       logGains.push(Math.log(Math.min(TARGET_RMS / peak, MAX_GAIN)))
     }
     const gain = (hop: number) => {
       let sum = 0
       let n = 0
-      for (let i = Math.max(0, hop - SMOOTH_REACH); i < Math.min(total, hop + SMOOTH_REACH); i++) {
+      for (
+        let i = Math.max(0, hop - SMOOTH_REACH);
+        i < Math.min(total, hop + SMOOTH_REACH);
+        i++
+      ) {
         sum += logGains[i - firstGain]!
         n++
       }
@@ -237,7 +260,10 @@ export class VolumeLeveler {
       const end = Math.min(out.length, (k + 1) * HOP)
       for (let i = k * HOP; i < end; i++) {
         const w = (i - k * HOP) / HOP
-        out[i] = Math.max(-1, Math.min(1, this.held[i]! * (from + (to - from) * w)))
+        out[i] = Math.max(
+          -1,
+          Math.min(1, this.held[i]! * (from + (to - from) * w))
+        )
       }
       from = to
     }
