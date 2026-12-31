@@ -51,8 +51,8 @@ once its row exists, whether or not its card is on screen. The steps:
    `upsertSearchChunks`. The browser keeps only that there are some.
 2. **Vectors** (`embed.machine.ts`). Asks for the file's chunks that have no
    vector (`GET /api/items?intent=pending_search_embeddings&itemId=…`,
-   `findItemChunksToEmbed`), embeds them in the browser and posts the vectors
-   back with `save_search_chunk_embeddings`; `setSearchChunkVectors` writes them
+   `findItemChunksToEmbed`), embeds them in the browser and posts the result
+   back with `save_search_chunk_embeddings`; `setSearchChunkVectors` writes it
    with raw SQL (Prisma can't write a `vector` column).
 3. **OCR**, when a PDF's text comes back empty. It runs as a feature of the
    registry (`app/ai/registry.ts`, through `feature.machine.ts`); the older
