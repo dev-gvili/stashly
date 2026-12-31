@@ -16,7 +16,7 @@ import { useSelector } from '@xstate/react'
 import { UploadActorContext } from '@/machines/upload/upload.context'
 import { createDebouncer } from '@/utils/debounce'
 import { takeShownRows } from '@/hooks/useUpload'
-import type { MediaFileStatus } from '@/types/machine.types'
+import type { MediaFile, MediaFileStatus } from '@/types/machine.types'
 import {
   holdUploadedFile,
   pauseDownloads,
@@ -41,13 +41,13 @@ const DEFERRED_RESUME_DELAY_MS = 2_000
  * `done`, `aborted`, `itemFailed`, `failed`, `skipped`) is finished work that merely
  * stays listed in the panel.
  */
-const IN_FLIGHT: ReadonlySet<MediaFileStatus> = new Set<MediaFileStatus>([
+const IN_FLIGHT: MediaFileStatus[] = [
   'pending',
   'queued',
   'validating',
   'uploading',
   'paused',
-])
+]
 
 export const UploadThumbnailRunner = memo(function UploadThumbnailRunner() {
   const upload = UploadActorContext.useActorRef()
@@ -57,34 +57,25 @@ export const UploadThumbnailRunner = memo(function UploadThumbnailRunner() {
   // per file made this component re-create one element per file on every
   // render, and it renders on every created row (tech-debt item 52).
   useEffect(() => {
-    const handOver = (snapshot: ReturnType<typeof upload.getSnapshot>) => {
-      for (const mediaFile of snapshot.context.mediaFiles.values()) {
-        if (mediaFile.status !== 'itemCreated') continue
-        if (handedOverIds.has(mediaFile.id)) continue
-        handedOverIds.add(mediaFile.id)
+    const handOver = (mediaFile: MediaFile) => {
+      if (mediaFile.status !== 'itemCreated' || handedOverIds.has(mediaFile.id)) return
+      handedOverIds.add(mediaFile.id)
 
-        enqueueIndexing(mediaFile.id, mediaFile.file)
-        holdUploadedFile(mediaFile.id, mediaFile.file)
-      }
+      enqueueIndexing(mediaFile.id, mediaFile.file)
+      holdUploadedFile(mediaFile.id, mediaFile.file)
     }
-    handOver(upload.getSnapshot())
-    const subscription = upload.subscribe(handOver)
+    // The files from before this mounted, once; then each as its row lands.
+    // Looking through every file on every event froze a 10,000-file upload.
+    for (const mediaFile of upload.getSnapshot().context.mediaFiles.values()) handOver(mediaFile)
+    const subscription = upload.on('file.created', ({ mediaFile }) => handOver(mediaFile))
     return () => subscription.unsubscribe()
   }, [upload])
 
   // Counts rows, not finished transfers: a `done` file has no row yet.
-  const createdCount = useSelector(
-    upload,
-    (s) =>
-      Array.from(s.context.mediaFiles.values()).filter(
-        (f) => f.status === 'itemCreated'
-      ).length
-  )
+  const createdCount = useSelector(upload, (s) => s.context.counts.itemCreated)
   // A batch ends when no file is moving bytes or waiting for its row.
-  const batchPending = useSelector(upload, (s) =>
-    Array.from(s.context.mediaFiles.values()).some(
-      (f) => IN_FLIGHT.has(f.status) || f.status === 'done'
-    )
+  const batchPending = useSelector(upload, ({ context: { counts } }) =>
+    counts.done > 0 || IN_FLIGHT.some((status) => counts[status] > 0)
   )
   const navigate = useNavigate()
   const location = useLocation()
@@ -102,10 +93,8 @@ export const UploadThumbnailRunner = memo(function UploadThumbnailRunner() {
   // "In flight" excludes finished files: they stay listed in the panel until
   // the user clears it, and counting them kept downloads paused indefinitely
   // after every upload.
-  const uploading = useSelector(upload, (s) =>
-    Array.from(s.context.mediaFiles.values()).some((f) =>
-      IN_FLIGHT.has(f.status)
-    )
+  const uploading = useSelector(upload, ({ context: { counts } }) =>
+    IN_FLIGHT.some((status) => counts[status] > 0)
   )
   useEffect(() => {
     if (uploading) pauseDownloads()

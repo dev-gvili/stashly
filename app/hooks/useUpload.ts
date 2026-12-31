@@ -1,44 +1,15 @@
-import type { Config } from '@/types/machine.types'
+import type { Config, MediaFile } from '@/types/machine.types'
 import { toMediaFile } from '@/utils/converters'
-import { startFileHash } from '@/utils/file-hash'
+import { createDebouncer } from '@/utils/debounce'
+import { inTurns, nextTurn } from '@/utils/in-turns'
 import { normalizeFile } from '@/utils/sniff'
 import { shallowEqual, useSelector } from '@xstate/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigation } from 'react-router'
 import { UploadActorContext } from '@/machines/upload/upload.context'
 import { addCreatedToStats, reviveCardItem, type RawStats } from '@/utils/pagination'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-/**
- * Drains a directory reader completely. `readEntries` returns at most ~100
- * entries per call by design, so a single call silently truncates large
- * folders — it must be looped until it yields an empty batch.
- *
- * @param reader - Reader created from a `FileSystemDirectoryEntry`.
- *
- * @example
- * // Read every child of a dropped directory
- * const reader = (entry as FileSystemDirectoryEntry).createReader()
- * const children = await readAllEntries(reader)
- *
- * @example
- * // An empty directory resolves to an empty array, never hangs
- * await readAllEntries(emptyDirReader) // → []
- */
-async function readAllEntries(
-  reader: FileSystemDirectoryReader
-): Promise<FileSystemEntry[]> {
-  const entries: FileSystemEntry[] = []
-  let batch: FileSystemEntry[]
-  do {
-    batch = await new Promise<FileSystemEntry[]>((res, rej) =>
-      reader.readEntries(res, rej)
-    )
-    entries.push(...batch)
-  } while (batch.length > 0)
-  return entries
-}
 
 /**
  * Gives a dropped file the folder path it was dropped with. A file read from a
@@ -62,35 +33,55 @@ export function withEntryPath(file: File, fullPath: string): File {
 }
 
 /**
- * Flattens a dropped entry into a list of `File`s, recursing through
- * directories. Each file keeps its folder path as `webkitRelativePath`
- * (`withEntryPath`), which `addBatch` turns into folders.
+ * Every file under a dropped entry, folders walked through to the bottom, in
+ * order. Lists them only: `readFiles` opens them.
  *
  * @param entry - A `FileSystemEntry` from `DataTransferItem.webkitGetAsEntry()`.
- *
- * @example
- * // Flatten everything the user dropped, files and folders alike
- * const files = (await Promise.all(entries.map(collectFiles))).flat()
- *
- * @example
- * // A single file entry resolves to a one-element array
- * await collectFiles(fileEntry) // → [File]
  */
-async function collectFiles(entry: FileSystemEntry): Promise<File[]> {
-  if (entry.isFile) {
-    return new Promise<File[]>((res, rej) =>
-      (entry as FileSystemFileEntry).file(
-        (f) => res([withEntryPath(f, entry.fullPath)]),
-        rej
+async function listFileEntries(entry: FileSystemEntry): Promise<FileSystemFileEntry[]> {
+  if (entry.isFile) return [entry as FileSystemFileEntry]
+  if (!entry.isDirectory) return []
+  const reader = (entry as FileSystemDirectoryEntry).createReader()
+  const children: Promise<FileSystemFileEntry[]>[] = []
+  for (;;) {
+    // One call may leave some out: it is asked until it answers none.
+    const batch = await new Promise<FileSystemEntry[]>((res, rej) =>
+      reader.readEntries(res, rej)
+    )
+    if (batch.length === 0) return (await Promise.all(children)).flat()
+    for (const child of batch) children.push(listFileEntries(child))
+  }
+}
+
+/**
+ * How many dropped files to open at once. Chrome delivers all the answers it
+ * has in one task, about 0.3 ms each: 10,000 together held the page for 2.9 s.
+ */
+const FILES_AT_ONCE = 50
+
+/**
+ * Opens dropped files, a few at a time. Each keeps its folder path as
+ * `webkitRelativePath` (`withEntryPath`), which `addBatch` turns into folders.
+ *
+ * @example
+ * // Everything the user dropped, files and folders alike
+ * const entries = (await Promise.all(dropped.map(listFileEntries))).flat()
+ * const files = await readFiles(entries)
+ */
+async function readFiles(entries: FileSystemFileEntry[]): Promise<File[]> {
+  const files: File[] = []
+  for (let i = 0; i < entries.length; i += FILES_AT_ONCE) {
+    const opened = await Promise.all(
+      entries.slice(i, i + FILES_AT_ONCE).map(
+        (entry) =>
+          new Promise<File>((res, rej) =>
+            entry.file((file) => res(withEntryPath(file, entry.fullPath)), rej)
+          )
       )
     )
+    files.push(...opened)
   }
-  if (entry.isDirectory) {
-    const reader = (entry as FileSystemDirectoryEntry).createReader()
-    const children = await readAllEntries(reader)
-    return (await Promise.all(children.map(collectFiles))).flat()
-  }
-  return []
+  return files
 }
 
 /**
@@ -186,6 +177,22 @@ async function resolveUploadFolders(
 let shownRows = { ids: new Set<string>(), missed: false }
 
 /**
+ * How long a page collects new rows before it shows them together. A row at a
+ * time drew the whole folder again for each: 1,000 files dropped into an open
+ * folder held the page for 204 of the upload's 228 seconds.
+ */
+const SHOW_ROWS_EVERY_MS = 300
+
+/**
+ * How often a long drop adds files to the upload panel. For every group the
+ * panel draws its newest rows, which costs a phone more than listing the files.
+ */
+const LIST_EVERY_MS = 250
+
+/** Shows the rows the mounted page is still collecting. */
+let showCollected = () => {}
+
+/**
  * Hands over what pages showed since the last call, and starts again.
  *
  * @returns The ids shown for certain, and whether a row was missed.
@@ -195,6 +202,7 @@ let shownRows = { ids: new Set<string>(), missed: false }
  * if (missed || created.some((id) => !ids.has(id))) reload()
  */
 export function takeShownRows() {
+  showCollected()
   const taken = shownRows
   shownRows = { ids: new Set(), missed: false }
   return taken
@@ -246,22 +254,39 @@ export function useCreatedItems<T extends { id: string }, S extends RawStats>({
   latest.current = { statsFolderId, insert, navigating }
 
   useEffect(() => {
-    const subscription = upload.on('items.created', ({ items }) => {
-      const rows = (items.map(reviveCardItem) as unknown as (T & { type: unknown })[]).filter(
-        (row) => !seen.current.has(row.id)
-      )
+    let collected: (T & { type: unknown })[] = []
+    const show = () => {
+      const rows = collected
       if (rows.length === 0) return
-      for (const row of rows) seen.current.add(row.id)
+      collected = []
       const { statsFolderId, insert, navigating } = latest.current
-      const shown = navigating ? new Set<string>() : insert(rows)
-      for (const id of shown) shownRows.ids.add(id)
-      if (rows.some((row) => !shown.has(row.id))) shownRows.missed = true
-      setLive((prev) => ({
-        ...prev,
-        value: addCreatedToStats(prev.value, rows, { folderId: statsFolderId }),
-      }))
+      // A transition: React draws the cards in slices, so typing, scrolling and
+      // the upload itself go on in between.
+      startTransition(() => {
+        const shown = navigating ? new Set<string>() : insert(rows)
+        for (const id of shown) shownRows.ids.add(id)
+        if (rows.some((row) => !shown.has(row.id))) shownRows.missed = true
+        setLive((prev) => ({
+          ...prev,
+          value: addCreatedToStats(prev.value, rows, { folderId: statsFolderId }),
+        }))
+      })
+    }
+    const next = createDebouncer()
+    const subscription = upload.on('items.created', ({ items }) => {
+      for (const row of items.map(reviveCardItem) as unknown as typeof collected) {
+        if (seen.current.has(row.id)) continue
+        seen.current.add(row.id)
+        collected.push(row)
+      }
+      if (!next.pending) next.call(show, SHOW_ROWS_EVERY_MS)
     })
-    return () => subscription.unsubscribe()
+    showCollected = show
+    return () => {
+      subscription.unsubscribe()
+      next.cancel()
+      if (showCollected === show) showCollected = () => {}
+    }
   }, [upload])
 
   return live.value
@@ -350,12 +375,7 @@ export function useUploadFileIds() {
   const upload = UploadActorContext.useActorRef()
   return useSelector(
     upload,
-    (s) =>
-      Array.from(s.context.mediaFiles.values())
-        .filter((f) => !s.context.dismissed.has(f.id))
-        .map((f) => f.id)
-        .reverse(),
-    shallowEqual
+    (s) => s.context.listed.ids
   )
 }
 
@@ -369,20 +389,13 @@ export function useUploadFileIds() {
  */
 export function useFailedUploadIds(): ReadonlySet<string> {
   const upload = UploadActorContext.useActorRef()
-  const ids = useSelector(
-    upload,
-    (s) =>
-      Array.from(s.context.mediaFiles.values())
-        .filter((f) => (f.status === 'failed' || f.status === 'itemFailed') && !s.context.dismissed.has(f.id))
-        .map((f) => f.id),
-    shallowEqual
-  )
-  return useMemo(() => new Set(ids), [ids])
+  return useSelector(upload, (s) => s.context.listed.failed)
 }
 
 /**
  * Per-status counts across the non-dismissed queue. Numbers only, so the
- * subscriber re-renders on status transitions and nothing else.
+ * subscriber re-renders on status transitions and nothing else. The manager
+ * keeps them as files change: counting 10,000 files on every event froze the page.
  *
  * @example
  * // Panel header summary
@@ -396,32 +409,7 @@ export function useFailedUploadIds(): ReadonlySet<string> {
  */
 export function useUploadCounts() {
   const upload = UploadActorContext.useActorRef()
-  return useSelector(
-    upload,
-    (s) => {
-      const counts = {
-        total: 0,
-        uploading: 0,
-        pending: 0,
-        done: 0,
-        aborted: 0,
-        // Added for the New panel's summary line: `itemCreated` is a finished
-        // upload (row written), the two failures are the ones with a reason.
-        itemCreated: 0,
-        failed: 0,
-        itemFailed: 0,
-      }
-      for (const mediaFile of s.context.mediaFiles.values()) {
-        if (s.context.dismissed.has(mediaFile.id)) continue
-        counts.total++
-        if (mediaFile.status in counts) {
-          counts[mediaFile.status as keyof typeof counts]++
-        }
-      }
-      return counts
-    },
-    shallowEqual
-  )
+  return useSelector(upload, (s) => s.context.listed.counts)
 }
 
 /**
@@ -530,60 +518,81 @@ export function useUpload() {
     upload.send({ type: 'upload.config', config })
   }, [upload])
 
+  /**
+   * Lists files in the upload queue, in groups, the page getting a turn between
+   * them. Only listing happens here: each file is prepared by the manager when
+   * its turn to upload comes. The first group goes out at once, so the upload
+   * starts while the rest is still being listed.
+   */
+  const queueFiles = useCallback(
+    async (
+      files: File[],
+      rid: string,
+      { skipQuotaCheck, folders = {} }: { skipQuotaCheck?: boolean; folders?: Record<string, string> } = {}
+    ) => {
+      let group: MediaFile[] = []
+      let listedAt = 0
+      const list = () => {
+        if (group.length === 0) return
+        upload.send({ type: 'upload.add.batch', mediaFiles: group, skipQuotaCheck })
+        group = []
+        listedAt = performance.now()
+      }
+      await inTurns(
+        files,
+        async (file) => {
+          // Correct browser-misreported MIME (.ts → video/vnd.dlna.mpeg-tts)
+          // before the file is snapshotted into the machine.
+          const mediaFile = toMediaFile(await normalizeFile(file), rid)
+          const parentId = folders[toFolderPath(mediaFile.uploadPath)]
+          group.push(parentId ? { ...mediaFile, parentId } : mediaFile)
+        },
+        async () => {
+          if (performance.now() - listedAt < LIST_EVERY_MS) return
+          // The panel draws again for every group, so that gets a turn of its own.
+          await nextTurn()
+          list()
+        }
+      )
+      list()
+    },
+    [upload]
+  )
+
   const add = useCallback(
     async (file: File, overrideRootId?: string, skipQuotaCheck?: boolean) => {
       const rid = overrideRootId ?? rootId
       // No `rootId` means no configured user: a folder's drop target passes its
       // own `rid`, and the file would wait in `pending` for good.
       if (!rid || !rootId) return
-      // Correct browser-misreported MIME (.ts → video/vnd.dlna.mpeg-tts)
-      // before the file is snapshotted into the machine.
-      file = await normalizeFile(file)
-      const mediaFile = toMediaFile(file, rid)
-      // Fire-and-forget, off the main thread. Never awaited here — hashing a
-      // file means reading all of it, and doing that before `upload.add` is
-      // what used to strand a whole batch in `pending`.
-      startFileHash(mediaFile.id, file)
-      upload.send({ type: 'upload.add', mediaFile, skipQuotaCheck })
+      await queueFiles([file], rid, { skipQuotaCheck })
     },
-    [rootId, upload]
+    [rootId, queueFiles]
   )
 
   const addBatch = useCallback(
     async (files: File[], overrideRootId?: string): Promise<boolean> => {
       const rid = overrideRootId ?? rootId
       if (!rid || !rootId) return false
-      const totalSize = files.reduce((sum, f) => sum + f.size, 0)
+      // In turns: Chrome asks the disk for each picked file's size as it is read.
+      let totalSize = 0
+      const keys: string[] = []
+      await inTurns(files, (file) => {
+        totalSize += file.size
+        // From the original files: `normalizeFile` keeps `webkitRelativePath`,
+        // so these are the upload paths `toMediaFile` builds.
+        keys.push(`${rid}/${file.webkitRelativePath || file.name}`)
+      })
       const allowed = await verifyBatchQuota(totalSize, rid)
       if (!allowed) return false
       // One request for the whole tree, so no file resolves its path again.
-      // Keyed from the original files: `normalizeFile` keeps
-      // `webkitRelativePath`, so these are the upload paths `toMediaFile` builds below.
-      const { folders, created } = await resolveUploadFolders(
-        rid,
-        files.map((file) => `${rid}/${file.webkitRelativePath || file.name}`)
-      )
+      const { folders, created } = await resolveUploadFolders(rid, keys)
       // The folders it made, for the page to show before their files land.
       if (created.length > 0) upload.send({ type: 'upload.items.created', items: created })
-      // Hand files over one at a time, each after its own `normalizeFile`: its
-      // disk read lets the machine start the uploads already queued. Queuing a
-      // 639-file folder in one synchronous burst instead started 100 uploads
-      // at once, and the upload took 872 s instead of 707 s (measured
-      // 2026-10-25).
-      for (const file of files) {
-        const normalized = await normalizeFile(file)
-        const mediaFile = toMediaFile(normalized, rid)
-        const parentId = folders[toFolderPath(mediaFile.uploadPath)]
-        startFileHash(mediaFile.id, normalized)
-        upload.send({
-          type: 'upload.add',
-          mediaFile: parentId ? { ...mediaFile, parentId } : mediaFile,
-          skipQuotaCheck: true,
-        })
-      }
+      await queueFiles(files, rid, { skipQuotaCheck: true, folders })
       return true
     },
-    [rootId, upload]
+    [rootId, upload, queueFiles]
   )
 
   const cancel = useCallback((mediaFileId: string) => {
@@ -635,32 +644,27 @@ export function useUpload() {
       if (!targetId) return
 
       // Snapshot synchronously — browser clears DataTransferItemList after first await
-      type SnapshotItem = { entry: FileSystemEntry | null; file: File | null }
-      const items: SnapshotItem[] = []
+      const entries: FileSystemEntry[] = []
+      const loose: File[] = []
       for (const item of e.dataTransfer.items) {
-        items.push({ entry: item.webkitGetAsEntry(), file: item.getAsFile() })
+        const entry = item.webkitGetAsEntry()
+        const file = entry ? null : item.getAsFile()
+        if (entry) entries.push(entry)
+        else if (file) loose.push(file)
       }
 
-      let hasFolderDrop = false
-      const resolved = await Promise.all(
-        items.map(({ entry, file }) => {
-          if (entry) {
-            if (entry.isDirectory) hasFolderDrop = true
-            return collectFiles(entry)
-          }
-          return Promise.resolve(file ? [file] : [])
-        })
-      )
-      const allFiles = resolved.flat()
+      const hasFolderDrop = entries.some((entry) => entry.isDirectory)
+      const listed = (await Promise.all(entries.map(listFileEntries))).flat()
+      const allFiles = [...(await readFiles(listed)), ...loose]
       if (allFiles.length === 0) return
 
       if (hasFolderDrop && allFiles.length > 1) {
         await addBatch(allFiles, targetId)
       } else {
-        for (const file of allFiles) await add(file, targetId)
+        if (rootId) await queueFiles(allFiles, targetId)
       }
     },
-    [rootId, add, addBatch]
+    [rootId, addBatch, queueFiles]
   )
 
   const onDrop = useCallback(makeDropHandler(), [makeDropHandler])

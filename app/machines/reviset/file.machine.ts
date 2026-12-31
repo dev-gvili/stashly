@@ -178,13 +178,6 @@ export const fileMachine = setup({
         status: 'aborted' as MediaFileStatus,
       }),
     }),
-    // Returns a file to the queue after it was paused before ever starting.
-    markAsPending: assign({
-      mediaFile: ({ context }) => ({
-        ...context.mediaFile,
-        status: 'pending' as MediaFileStatus,
-      }),
-    }),
     // Marks the file status as 'paused'
     markAsPaused: assign({
       mediaFile: ({ context }) => ({
@@ -245,9 +238,9 @@ export const fileMachine = setup({
     uploadRef: undefined,
   }),
   states: {
-    // Pending state: waits for the upload manager to send 'start' before proceeding.
-    // This ensures the concurrency limit in the upload manager is respected — files
-    // do not begin quota checking or uploading until a slot is available.
+    // Pending state: the upload manager creates this machine once the file has a
+    // slot, and sends 'start' right after. A file still waiting for a slot has no
+    // machine: the manager itself lists, pauses and cancels it.
     pending: {
       on: {
         start: [
@@ -261,25 +254,6 @@ export const fileMachine = setup({
             target: 'checkingQuota',
           },
         ],
-        // A file can be paused before it ever gets a slot. `pause` used to be
-        // handled only inside `uploading.active`, so the event was dropped
-        // here and the file kept its `pending` status — which is exactly what
-        // the manager fills free slots from, so it started anyway.
-        pause: {
-          target: 'pendingPaused',
-          actions: ['markAsPaused', 'sendUploadPausedToParent'],
-        },
-      },
-    },
-    // Paused while still queued. Status is `paused`, not `pending`, so
-    // `uploadPendingFiles` passes it over when a slot frees up; resuming puts
-    // it back in the queue rather than starting it out of turn.
-    pendingPaused: {
-      on: {
-        resume: {
-          target: 'pending',
-          actions: ['markAsPending', 'sendUploadResumedToParent'],
-        },
       },
     },
     // CheckingQuota state: checks if the user has enough storage space
@@ -379,7 +353,8 @@ export const fileMachine = setup({
     uploading: {
       initial: 'active',
       entry: [
-        log(({ context, event }) => ({ context, event }), 'Starting upload...'),
+        // The id alone: the context holds signed links and the person's email.
+        log(({ context }) => context.mediaFile.id, 'Starting upload...'),
         'markAsUploading',
         'sendUploadStartedToParent',
       ],
@@ -585,7 +560,7 @@ export const fileMachine = setup({
       type: 'final',
       entry: [
         'sendUploadAbortedToParent',
-        log(({ context, event }) => ({ context, event }), 'Upload aborted.'),
+        log(({ context }) => context.mediaFile.id, 'Upload aborted.'),
       ],
       description: 'The upload has been aborted.',
     },

@@ -8,7 +8,7 @@ this page is the map.
 
 | Piece | File | Role |
 |---|---|---|
-| Upload manager | `app/machines/upload/upload.machine.ts` | One actor for the app, `UploadActorContext` (`upload.context.ts`), mounted by the signed-in layout (`app/routes/layout.tsx`) and stopped when the user leaves it. Queues files, caps concurrency at `maxConcurrentUploads` (default 100, `app/schemas/machine.schemas.ts`), spawns a file actor per file and a `dbMachine` per finished upload |
+| Upload manager | `app/machines/upload/upload.machine.ts` | One actor for the app, `UploadActorContext` (`upload.context.ts`), mounted by the signed-in layout (`app/routes/layout.tsx`) and stopped when the user leaves it. Queues files, caps concurrency at `maxConcurrentUploads` (default 100, `app/schemas/machine.schemas.ts`), keeps the rest in a waiting line, spawns a file actor when a file gets its slot (10 per page turn) and a `dbMachine` per finished upload |
 | File machine | `app/machines/reviset/file.machine.ts` | The per-file actor (the folder name is historical). Quota pre-check, multipart create, part upload, complete, abort |
 | Multipart helpers | `app/machines/multipart/s3.mulipart.utils.ts`, `s3.multipart.stream.ts` | Fetch wrappers for the upload route, `streamParts` (the part worker pool), `createPartUrls`, `retryFetch`. `PauseController` is in `pause-controller.ts`. `s3.multipart.concurrent.ts` is the older implementation; only `streamParts.contract.test.ts` imports it |
 | Quota pre-check | `app/machines/quota/quota.actors.ts` | `checkQuota`, invoked by the file machine. `quota.machine.ts` beside it is not spawned by anything |
@@ -21,7 +21,7 @@ this page is the map.
 
 ## File machine
 
-States: `pending`, `pendingPaused`, `checkingQuota`, `creatingUpload`,
+States: `pending`, `checkingQuota`, `creatingUpload`,
 `uploading` (with `active` / `paused`), `completingUpload`, `abortingUpload`,
 `abortingFailedUpload`, `aborted`, `success`, `error`.
 
@@ -99,7 +99,7 @@ part's URL from `createPartUrls`, PUTs the `Blob` to S3 and stores
 
 Folder drops keep their structure through `webkitRelativePath`. The browser
 fills it only for `<input webkitdirectory>`; for a drag-and-drop,
-`collectFiles` in `useUpload.ts` copies the entry's `fullPath` onto the file
+`readFiles` in `useUpload.ts` copies the entry's `fullPath` onto the file
 (`withEntryPath`).
 
 ## Item creation
@@ -107,7 +107,7 @@ fills it only for `<input webkitdirectory>`; for a drag-and-drop,
 1. On `upload.done` the manager's `triggerItemCreation` spawns a `dbMachine`
    and sends it `@db.item.create`.
 2. The db machine waits for the file's hash (started in a worker when the file
-   was queued, `startFileHash`), builds the payload and posts it
+   got its slot, `startFileHash`), builds the payload and posts it
    (`postItem` in `db.actors.ts`) to `POST /api/items` with
    `intent=create_upload_item`. The response is read as text and classified by
    `toOutcome` (`db.utils.ts`), because an expired session answers with a
@@ -162,8 +162,8 @@ row may not exist, and a thumbnail write then fails on `Thumbnail.itemId`.
   indexing (GPU work), and resumes them after the batch.
 - New rows reach the folder page without a reload: `create_upload_item` answers
   with the item's listing row (`getCardItems`, `folderCardSelect`), the manager
-  emits `items.created`, and `useCreatedItems` hands the rows to
-  `usePagination.insertItems`. When the batch ends, the runner reloads the
+  emits `items.created`, and `useCreatedItems` hands the rows, collected for
+  300 ms, to `usePagination.insertItems`. When the batch ends, the runner reloads the
   route once (`state: { reset: true }`) only if a created row could not be
   shown (`takeShownRows`).
 
@@ -172,14 +172,16 @@ row may not exist, and a thumbnail write then fails on `Thumbnail.itemId`.
 No component subscribes to the whole `mediaFiles` map, whose entries change
 identity on every progress tick. Read through the narrow hooks in
 `useUpload.ts`: `useUploadFileIds`, `useUploadCounts`, `useUploadFileMeta`,
-`useUploadProgress`, `useUploadStatus`. `FileList` is windowed: only the rows in
+`useUploadProgress`, `useUploadStatus`. The ids and counts are kept by the
+manager (`listed`, `counts`), never worked out from the map: a selector runs on
+every event of every file. `FileList` is windowed: only the rows in
 view plus a few either side are mounted (tech-debt item 52).
 
 ## Tests
 
 `app/machines/reviset/__tests__/` (quota check, part URLs, abort),
 `app/machines/multipart/__tests__/` (part URLs, retry, stream contract),
-`app/machines/upload/__tests__/` (concurrency, failed files, incomplete account),
+`app/machines/upload/__tests__/` (concurrency, failed files, 10,000 files, incomplete account),
 `app/machines/db/__tests__/db.machine.test.ts`,
 `app/routes/api/__tests__/upload-*.test.ts`, and the live-database tests
 `upload-folder-tree`, `upload-item-safety`, `upload-quota-charge` in
