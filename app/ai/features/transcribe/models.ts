@@ -75,6 +75,12 @@ export const SPEECH_PACKS: readonly SpeechPack[] = [
   },
 ]
 
+/**
+ * What a recording too noisy to tell is taken for, whichever is likelier. Only
+ * the scored languages: a noisy phone line in Hebrew sounded Russian.
+ */
+export const UNSURE_LANGUAGES: readonly string[] = ['he', 'en']
+
 /** The pack that writes `language`, or null when none does. */
 export function packFor(language: string): SpeechPack | null {
   return (

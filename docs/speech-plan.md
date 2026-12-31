@@ -46,7 +46,7 @@ Everything below runs in one worker (`app/workers/speech.worker.ts`). The page o
 
 1. **Read** the file a piece at a time, from the file itself or the stored one. The readers are Earmark's, imported and unchanged.
 2. **Even out the volume**, for a quiet speaker beside a loud one (`VolumeLeveler`). It holds back the first minute to learn how loud the recording is.
-3. **Find the language** from the first 8 s of speech, more if unsure. Sound with no speech is dropped at once. Unsure to the end, it picks among the languages it can write.
+3. **Find the language** (`language-vote.ts`), 8 s of speech at a time. A clear recording decides on the first 8 s. A noisy one is judged by the average, for up to a minute of speech, and if that is still unsure it is taken for Hebrew or English, whichever is likelier. Sound with no speech is dropped at once.
 4. **Listen twice** and join the two (`TwoPassMerger`): a careful pass, and a quick one that puts back the words the careful one skipped. This gave the biggest gain, 28.3 to 23.8 on the tuning videos, and costs twice the time.
 5. **Hand over a bite**, the words of 30 s of sound. Between bites a run can be stopped, or saved.
 
@@ -72,7 +72,7 @@ The app's pages don't allow threads (`SharedArrayBuffer`): that needs two header
 
 ## Measured in the app's own code
 
-31 Dec 2026, the app's own worker in Chromium 153 on a 4-core cloud server, one processor core per run, no graphics chip. The page's own processor was slowed 4 times, as a stand-in for a weak computer; the worker wasn't. `docs/measurements/tinyasr-bench/bench.mjs` repeats it.
+31 Dec 2026, the app's own worker in Chromium 153 on a 4-core cloud server, one processor core per run, no graphics chip. The page's own processor was slowed 4 times, as a stand-in for a weak computer (not in the noisy runs); the worker wasn't. `docs/measurements/tinyasr-bench/bench.mjs` repeats it.
 
 | Recording | Words wrong in 100 | The comparison's own run | Speed |
 |---|---|---|---|
@@ -80,12 +80,18 @@ The app's pages don't allow threads (`SharedArrayBuffer`): that needs two header
 | Hebrew, 5 minutes | 19.5 | 20.0 | 4.2× |
 | English, 1 minute | 7.1 | 6.4 | 5.9× |
 | English, 5 minutes | 6.2 | 6.2 | 7.1× |
+| **Hebrew, 1 hour** (the 5 minutes, 12 times) | 19.9 | | 3.8× |
+| Hebrew, noisy phone line, 1 minute: rain, a dog, a siren, a clock | 23.6 | 22.1 | 3.6× |
+| English, the same | 13.3 | | 6.3× |
 
-- **The page never stalled.** Its longest gap between two frames was 17 ms, and an idle page has the same. No task over 50 ms, in any run.
-- **First words after about 9 s** in Hebrew, and then a bite at least every 9 s.
-- **Memory:** the program itself takes 103 to 117 MB; the whole page with its workers peaked at 466 MB.
+- **The page never stalled.** Its longest gap between two frames was 17 ms, and an idle page has the same. No task over 50 ms in any run, the hour included.
+- **First words after about 9 s** in clear Hebrew, up to 23 s on a noisy line. In the hour, the longest wait for a bite was 14 s.
+- **Memory:** the program itself takes 103 to 117 MB; the whole page with its workers peaked at 297 MB in the hour and at 496 MB in any run. It doesn't grow with length.
 - **Sound without speech writes nothing:** applause, a clock, a siren, bells, a chainsaw, a rooster, sheep, a dog and rain all ended as "no speech".
 - **Nothing else got slower:** nobody without the switch downloads the program, the worker or a model, uploads and search don't start it, and it holds neither the graphics chip nor the AI queue.
+- **The language was right in all of these.** It wasn't at first: five minutes of Hebrew under heavy noise were taken for Russian, because one stretch was 73% sure. That recording stays hard: 67.7 words wrong in 100, and 63.1 when told it is Hebrew.
+
+The noisy lines are clear recordings with real noise added 10 dB below the voice and the narrow sound of a call; the comparison's number there is its method run on the same files.
 
 Not measured: an ordinary home computer with only Intel graphics, and a phone.
 
@@ -156,13 +162,14 @@ model TranscriptPart {
 
 ## The button (needs the owner's yes)
 
-Nothing visible was designed. For the first version, what exists is reused:
+Nothing visible was designed. For the first version, what exists is reused, and one part is new:
 
 | Part | Reused |
 |---|---|
 | "Transcribe" in the file's panel, with its progress line | `ManualFeatureButton` in `ai-actions.tsx`; no new component |
 | A search result that opens at the second | `EvidenceCard`, `?t=` and `useLinkedTime`, as sound search does |
 | The models in Settings, with size and delete | `ai-models-card.tsx`, by removing `preview` from the feature |
+| Choosing the language by hand when it was heard wrong | a menu beside the button; it isn't built |
 | The two Transcribe switches | become one, "Transcribe speech", since both run the same model |
 
 A transcript beside the player, and subtitles, have no design yet.
@@ -189,4 +196,6 @@ localStorage.removeItem('stashly:speech')    // off again
 
 - **One language per recording.** English words inside Hebrew are written in English letters; a recording that changes language halfway isn't handled.
 - **Hebrew and English only are scored.** Russian and Ukrainian come in the English pack. The project has packs for about 70 more languages, each one entry in `models.ts`.
+- **Noisy Russian or Ukrainian** can be taken for Hebrew or English, the price of the rule that keeps noisy Hebrew from being taken for them.
+- **Telephone WAV files** (μ-law) aren't read, as in sound search: both use the same reader.
 - **Subscription plans** (which plan includes what) were part of the Whisper plan and don't depend on the model. They stay in #65 until billing works.

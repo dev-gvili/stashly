@@ -18,7 +18,8 @@ import {
   TwoPassMerger,
   type SpeechWord,
 } from '@/utils/speech'
-import { packFor, SPEECH_PACKS } from './models'
+import { LanguageVote, STRETCH_SECONDS, SURE } from './language-vote'
+import { packFor, UNSURE_LANGUAGES } from './models'
 
 /** Sound is handed over in pieces this long. */
 export const PIECE_SECONDS = 5
@@ -28,11 +29,6 @@ export const PIECE_SECONDS = 5
  */
 export const BITE_SECONDS = 30
 
-/** The language is decided from this much speech, once it is this sure. */
-const LANGUAGE_SPEECH_SECONDS = 8
-const LANGUAGE_SURE = 0.6
-/** The detector hears no more than this. */
-const LANGUAGE_MAX_SPEECH_SECONDS = 30
 /** With little speech in much music, decide from what there is after this much sound. */
 const LANGUAGE_MAX_HELD_SECONDS = 120
 
@@ -54,7 +50,9 @@ export class Transcription {
   private readonly merger = new TwoPassMerger()
   /** Pieces read and not written yet: sound the language is still being found in. */
   private waiting: Float32Array[] = []
+  /** Speech the language detector hasn't heard yet. */
   private speech: Float32Array[] = []
+  private readonly vote = new LanguageVote()
   /** Where the passes' time 0 is in the recording. */
   private startedAt = 0
   private readTo = 0
@@ -110,40 +108,39 @@ export class Transcription {
   private findLanguage(): boolean {
     const heard = this.asr.speechIn(this.waiting.at(-1)!)
     if (heard.length) this.speech.push(heard)
-    if (!this.speech.length) {
+    if (lengthOf(this.speech) >= STRETCH_SECONDS * SPEECH_SAMPLE_RATE)
+      this.hearStretch()
+    if (!this.speech.length && this.vote.empty) {
       // No speech so far. The last piece stays, in case a word starts at its end.
       for (const dropped of this.waiting.splice(0, this.waiting.length - 1))
         this.startedAt += dropped.length / SPEECH_SAMPLE_RATE
       return false
     }
-    const seconds = lengthOf(this.speech) / SPEECH_SAMPLE_RATE
-    const held = lengthOf(this.waiting) / SPEECH_SAMPLE_RATE
-    if (seconds < LANGUAGE_SPEECH_SECONDS && held < LANGUAGE_MAX_HELD_SECONDS)
-      return false
-    return this.decideLanguage(
-      seconds >= LANGUAGE_MAX_SPEECH_SECONDS ||
-        held >= LANGUAGE_MAX_HELD_SECONDS
+    return this.settleLanguage(
+      lengthOf(this.waiting) >= LANGUAGE_MAX_HELD_SECONDS * SPEECH_SAMPLE_RATE
     )
   }
 
-  /**
-   * @param now - Decide even when unsure, then only among the languages that
-   *   can be written: a word or two, or a burst of noise, can sound like any.
-   */
-  private decideLanguage(now: boolean): boolean {
+  /** What the detector says of the speech collected since it was last asked. */
+  private hearStretch(): void {
     const speech = concat(this.speech)
-    let found = this.asr.detectLanguage(speech)
-    if (found && found.probability < LANGUAGE_SURE)
-      found = now
-        ? this.asr.detectLanguage(
-            speech,
-            SPEECH_PACKS.flatMap(({ languages }) => languages)
-          )
-        : null
-    if (!found) return false
-    this.language = found.language
     this.speech = []
-    return true
+    const best = this.asr.detectLanguage(speech)
+    if (!best) return
+    const odds: Record<string, number> = {}
+    // Each question costs half a second, and a sure answer needs no others.
+    if (best.probability < SURE)
+      for (const language of UNSURE_LANGUAGES)
+        odds[language] =
+          this.asr.detectLanguage(speech, [language])?.probability ?? 0
+    this.vote.add({ ...odds, [best.language]: best.probability })
+  }
+
+  /** @param now - Decide with the speech there is. */
+  private settleLanguage(now: boolean): boolean {
+    if (now && this.speech.length) this.hearStretch()
+    this.language = this.vote.decide(now)
+    return this.language !== null
   }
 
   /** False when no pack writes the language. */
@@ -168,7 +165,7 @@ export class Transcription {
 
   /** The recording has ended: decides from the speech there was, and writes what is left. */
   private async finish(words: SpeechWord[]): Promise<SpeechBite> {
-    if (!this.passes && this.speech.length && this.decideLanguage(true)) {
+    if (!this.passes && this.settleLanguage(true)) {
       if (!(await this.openPasses())) return this.result(words, true)
       // A short recording: at most two minutes waited.
       while (this.waiting.length)
