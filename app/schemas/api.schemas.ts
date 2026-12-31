@@ -35,6 +35,7 @@ export const DEGRADED_STAGES = [
   'parallax',
   'echo',
   'earmark',
+  'transcribe',
 ] as const
 
 /** Why the step was skipped. Coarse on purpose — see the note below. */

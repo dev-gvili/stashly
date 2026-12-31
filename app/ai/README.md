@@ -19,6 +19,7 @@ naming it.
 | `parallax` | none            | nothing                                               | the "Depth map" button only (`manualOnly`)                             |
 | `echo`     | none            | nothing                                               | the "Listen" button only (`manualOnly`)                                |
 | `earmark`  | `soundSearch`   | this feature (registry)                               | the "Index sounds" button, backfill                                    |
+| `transcribe` | none          | nothing                                               | the "Transcribe" button only, with `stashly:speech` on (`preview`)     |
 
 The upload column is `DEFAULT_REGISTRY_FEATURES` (`registry-switch.ts`); the
 `stashly:ai-registry` switch can change it in one browser.
@@ -70,9 +71,11 @@ lane, and each is one `featureMachine` (`feature.machine.ts`).
    Don't retry a model call: one that failed once won't succeed on a second try.
 7. **Backfill** (optional): declare `backfill`, and add the server's condition
    to `BACKFILL_WORK` in `.server/derived-artifact-actions.ts`.
-8. **Failures**: add the id to `AI_FEATURES` and `DEGRADED_STAGES` in
+8. **Not for everyone yet**: `preview: true` keeps its models out of Settings.
+   Have `appliesTo` read a developer switch, as `transcribe` does.
+9. **Failures**: add the id to `AI_FEATURES` and `DEGRADED_STAGES` in
    `utils/report-degraded.ts`, so a failed run is counted.
-9. **Tests**: `features/<id>/__tests__/` for the feature, and
+10. **Tests**: `features/<id>/__tests__/` for the feature, and
    `__tests__/registry.test.ts` covers the list.
 
 ## Files

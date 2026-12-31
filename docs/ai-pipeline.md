@@ -19,14 +19,15 @@ inference: the `/api/ai/*` routes are registered in `app/routes.ts`, but
 | Tripwire (sensitive data) | `knowledgator/gliner-pii-edge-v1.0` (WebGPU, or WASM), after exact detectors that need no model | `app/workers/tripwire.worker.ts`, client `tripwire.ai.ts` | the share dialog |
 | Echo (read aloud) | `notmax123/BlueV3-onnx` (WebGPU), `notmax123/RenikudPlus` for Hebrew and eSpeak NG for English (CPU) | `app/workers/echo.worker.ts`, client `echo.ai.ts` | the Listen button |
 | Earmark (sound search) | `Xenova/clap-htsat-unfused` (audio side on WebGPU or WASM, text side on WASM), `sivelsguy/opus-mt-tc-big-he-en-onnx` for Hebrew queries | `app/workers/earmark.worker.ts`, `earmark-query.worker.ts` | indexing of audio and video, and the search page |
+| Transcribe (speech to text), behind the `stashly:speech` dev switch | TinyASR, a pack per language (WebAssembly, on the CPU) | `app/workers/speech.worker.ts`, client `speech.ai.ts` | the Transcribe button; nothing is saved yet ([speech-plan.md](speech-plan.md)) |
 | Parallax (depth map) | `Jens-Duttke/Depth-Anything-3-MONO-ONNX` | `app/workers/depth.worker.ts`, client `depth.ai.ts` | the Depth map button |
 | Thumbnail salient crop | no model: the browser's `FaceDetector` when present, otherwise a centre crop | `app/workers/thumbnail.ai.ts` | stage 3 of image thumbnails ([thumbnail-pipeline.md](thumbnail-pipeline.md)) |
 | Audio pipeline | `Xenova/mms-lid-126` (language), `onnx-community/whisper-large-v3-turbo` (transcription), `onnx-community/gemma-3-1b-it-ONNX` (correction, summary, tags), `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (keywords) | `app/workers/stash.worker.ts`, `stash.ai.ts`, `app/machines/pipeline/` | only the `/:me/stash/demo` page |
 
-Captions, OCR, Tripwire, Parallax, Echo and Earmark are **features**, listed in
+Captions, OCR, Tripwire, Parallax, Echo, Earmark and Transcribe are **features**, listed in
 `app/ai/registry.ts`; `app/ai/README.md` explains the registry. Captions and OCR
 are on by default and Tripwire's model and Earmark are off, each with its switch
-in Settings → AI & privacy. Parallax and Echo run only from their buttons.
+in Settings → AI & privacy. Parallax, Echo and Transcribe run only from their buttons.
 
 `stash.ai.ts` also lists tiny-aya, ViT, Qwen and Phi models in its dtype table,
 but no live code loads them. Nothing uses `app/.client/stashly-ai.ts` any more:
