@@ -259,10 +259,10 @@ jobs:
       # 43349413318); the public repo's runner has 4 vCPUs.
       - name: E2E tests
         env:
-          E2E_WORKERS: 1
+          E2E_WORKERS: 2
           # The json reporter feeds the pass/fail counts in the job summary.
           PLAYWRIGHT_JSON_OUTPUT_FILE: e2e-results.json
-        run: pnpm test:e2e tests/e2e/upload-many-files.spec.ts --repeat-each=12 --reporter=list,html,json
+        run: pnpm test:e2e --reporter=list,html,json
 
       # Always, pass or fail: the HTML report and the traces of failed tests.
       - name: Upload the Playwright report
