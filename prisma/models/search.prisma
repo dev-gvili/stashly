@@ -39,6 +39,12 @@ model SearchChunk {
   charStart Int // offset into the cleaned full text
   charEnd   Int
 
+  /// Seconds into the recording where the passage is said, from the first
+  /// word's start to the last word's end. Null for every passage that isn't
+  /// speech (`saveSpeech`).
+  tStart Float?
+  tEnd   Float?
+
   vector    Unsupported("vector(768)")?
   createdAt DateTime                    @default(now())
   updatedAt DateTime                    @updatedAt
