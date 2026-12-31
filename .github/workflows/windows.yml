@@ -1,0 +1,27 @@
+# Throwaway, on this branch only: tries the unseen test on Windows, before and after its fix. No secret.
+name: Unseen test on Windows
+on:
+  push:
+    branches: [claude/project-thread-6h1ey3]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [before, after]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: node bench/weak-${{ matrix.version }}.mjs --keep-awake --idle=3 --max-hours=0.6
+      - if: always()
+        run: node bench/weak-${{ matrix.version }}.mjs --status
+      - if: always()
+        run: |
+          node bench/weak-${{ matrix.version }}.mjs --clean
+          "Left behind: $(Test-Path "$env:LOCALAPPDATA\stashly-weak-reading-test")"
+          "Processes: $(@(Get-Process node,chrome,msedge -ErrorAction SilentlyContinue).Count)"
