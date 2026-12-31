@@ -1,0 +1,66 @@
+# Throwaway, on this branch only: see bench/README.md. Uses no secret.
+name: Measure
+on:
+  push:
+    branches: [claude/project-thread-6h1ey3]
+permissions:
+  contents: read
+concurrency:
+  group: measure
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { cond: line100, count: 100, secs: 40, policies: 'paused,first', repeats: 1 }
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env: { POSTGRES_USER: stashly, POSTGRES_PASSWORD: stashly, POSTGRES_DB: stashly_ci }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U stashly -d stashly_ci" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      DATABASE_URL: postgresql://stashly:stashly@localhost:5432/stashly_ci
+      DIRECT_DATABASE_URL: postgresql://stashly:stashly@localhost:5432/stashly_ci
+      BETTER_AUTH_SECRET: ci-placeholder-secret-0123456789abcdef
+      SESSION_SECRET: ci-placeholder-cookie-0123456789abcdef
+      STRIPE_SECRET_KEY: sk_test_ci_placeholder
+      AWS_ENDPOINT_URL: http://127.0.0.1:9201
+      AWS_REGION: auto
+      AWS_ACCESS_KEY: x
+      AWS_SECRET_KEY: y
+      COND: ${{ matrix.cond }}
+      COUNT: ${{ matrix.count }}
+      SECS: ${{ matrix.secs }}
+      POLICIES: ${{ matrix.policies }}
+      REPEATS: ${{ matrix.repeats }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm install -g pnpm@12.4.1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg imagemagick
+      - run: pnpm prisma migrate deploy
+      - run: >-
+          psql "$DATABASE_URL" -c "INSERT INTO \"StoragePlan\"
+          (id, name, tag, description, type, \"storageLimit\", \"workspaceLimit\", \"memberLimit\", features, \"priceCents\")
+          VALUES ('splan_ci_free', 'Free - 15 GB', 'free', 'A lightweight plan for individual use',
+          'free', 1000000000000000, 1, 1, ARRAY['15 GB storage'], 0)"
+      - run: pnpm build
+      - name: The text model, as the app pins it
+        run: |
+          R=https://huggingface.co/Xenova/all-mpnet-base-v2/resolve/e086c5e0b3a57b0ce46dd6d9c0662948860b35f3
+          D=bench/model/Xenova/all-mpnet-base-v2; mkdir -p $D/onnx
+          for f in config.json tokenizer.json tokenizer_config.json onnx/model_quantized.onnx; do curl -sSfL "$R/$f" -o "$D/$f"; done; ls -la $D/onnx
+      - run: node bench/mkfiles.mjs ${{ matrix.count }}
+      - run: echo "nproc=$(nproc)"; grep -m1 "model name" /proc/cpuinfo; free -m | head -2
+      - run: node bench/run.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'shots-${{ matrix.cond }}-${{ strategy.job-index }}', path: 'bench/shot-*.png', if-no-files-found: ignore }
