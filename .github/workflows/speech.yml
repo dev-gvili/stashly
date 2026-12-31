@@ -1,0 +1,35 @@
+# Throwaway, on this branch only: see bench/speech/README.md. Uses no secret.
+name: Speech
+on:
+  push:
+    branches: [claude/project-thread-skload]
+permissions:
+  contents: read
+concurrency:
+  group: speech
+  cancel-in-progress: false
+jobs:
+  part:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - device he webgpu q4f16 1 swiftshader
+          - device he webgpu q4f16 1 lavapipe
+          - tiny he wasm int4 1 none
+          - tiny en wasm int4 1 none
+          - tiny he-long wasm int4 1 none
+          - tiny en-long wasm int4 1 none
+          - whisper he webgpu q4f16 1 lavapipe 30
+          - whisper he wasm q4f16 4 none 30
+          - whisper he wasm q4 4 none 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - if: contains(matrix.run, 'lavapipe')
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers
+      - run: nproc; grep -m1 "model name" /proc/cpuinfo; free -m | head -2; google-chrome --version
+      - run: node bench/speech/ci.mjs ${{ matrix.run }}

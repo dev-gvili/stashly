@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><title>test</title><script type=module>
+// ?engine=device|whisper|tiny &clip=he|en|he-long|en-long &device=webgpu|wasm &dtype=q4f16 &threads=1 &max=<seconds>
+const q=new URLSearchParams(location.search),clip=q.get('clip'),engine=q.get('engine')
+const post=(d)=>fetch('/report',{method:'POST',body:JSON.stringify(d)})
+async function pcm(k){const c=new OfflineAudioContext(1,16000,16000);const x=(await c.decodeAudioData(await(await fetch(`/clips/${k}.ogg`)).arrayBuffer())).getChannelData(0).slice();return q.get('max')?x.slice(0,+q.get('max')*16000):x}
+async function device(){const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'});return{webgpu:!!a,vendor:a?.info.vendor,architecture:a?.info.architecture,description:a?.info.description,software:a?.info.isFallbackAdapter,f16:!!a?.features.has('shader-f16'),maxBufferMB:a?Math.round(a.limits.maxBufferSize/1048576):null,memoryGB:navigator.deviceMemory,threads:navigator.hardwareConcurrency,isolated:crossOriginIsolated,browser:navigator.userAgent}}
+async function run(){if(engine==='device')return device()
+  const x=await pcm(clip),w=new Worker('/worker.js',{type:'module'})
+  return new Promise((ok,no)=>{w.onerror=(e)=>no(new Error(e.message||'worker failed'));w.onmessage=({data})=>data.error?no(new Error(data.error)):data.done?ok(data.done):post({note:data.note});w.postMessage({x,engine,lang:clip.slice(0,2),device:q.get('device'),dtype:q.get('dtype'),threads:+(q.get('threads')||1),repo:q.get('repo'),rev:q.get('rev'),base:location.origin},[x.buffer])})}
+run().then(r=>post({done:true,result:r}),e=>post({done:true,failed:String(e&&e.message||e).slice(0,600)}))
+</script>
