@@ -188,7 +188,7 @@ async function run(s, n) {
       }
       const rows = await Promise.race([page.evaluate(() => window.__M.calls.create_upload_item?.length ?? 0).catch(() => null), sleep(4000).then(() => null)])
       trace.push([Math.round(now), rows, Math.round(st.sent / 1e6)])
-      if (trace.length % 10 === 0) seen.memory = Math.max(seen.memory, memoryMB(pid))
+      if (s.memory && trace.length % 10 === 0) seen.memory = Math.max(seen.memory, memoryMB(pid))
       if (rows >= want) {
         seen.end ??= now
         if (now > seen.end + (s.tail ?? 5)) break
