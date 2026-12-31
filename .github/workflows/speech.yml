@@ -6,20 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  part:
+  videos:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        model: [openai, ivrit]
-        clip: [he, en, he-long, en-long]
-    env:
-      MODEL: ${{ matrix.model }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - run: |
-          echo "IVRIT_REV=$(curl -sSf https://huggingface.co/api/models/ivrit-ai/whisper-large-v3-turbo-onnx | jq -r .sha)" >> "$GITHUB_ENV"
-      - run: node bench/speech/ci.mjs whisper ${{ matrix.clip }} wasm q4f16 4 none
+      - run: python3 bench/speech/videos.py 0 3 7 11
