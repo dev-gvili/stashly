@@ -30,6 +30,13 @@ export interface LoaderData<T> {
 }
 
 /**
+ * How many rows an upload may grow a page to. Every card stays mounted, so
+ * 10,000 files dropped into an open folder would draw 10,000 of them; the rest
+ * are behind Load More, as they are when the folder is opened.
+ */
+const MOST_CREATED_ROWS = 200
+
+/**
  * Cursor-based infinite scroll pagination for any route loader that returns
  * `{ items, nextCursor, hasMore }`. Uses `useLoaderData` for the first page and
  * `useSubmit` (GET) to append subsequent pages via URL cursor params.
@@ -89,11 +96,17 @@ export function usePagination<T extends Identifiable>(
   // State to track if we have reached the end of the list
   const [hasMore, setHasMore] = useState(initialData.hasMore)
 
-  // Ref to store the current items to handle cleanup correctly
-  let itemsRef = useRef(items)
+  // The first of an upload's rows the page left out: Load More goes on from it.
+  const [firstLeftOut, setFirstLeftOut] = useState<T | null>(null)
 
-  // Always keep itemsRef.current up-to-date with the latest items state
-  itemsRef.current = items
+  // What the list holds now, ahead of what React has drawn: an upload's rows are
+  // drawn in a transition, and the next ones have to build on them.
+  const list = useRef<{ items: T[]; firstLeftOut: T | null }>({ items, firstLeftOut })
+  const show = useCallback((items: T[], firstLeftOut: T | null = null) => {
+    list.current = { items, firstLeftOut }
+    setItems(items)
+    setFirstLeftOut(firstLeftOut)
+  }, [])
 
   // Ref to store the current route params to detect changes
   let routeParamsRef = useRef<typeof routeParams | null>(null)
@@ -124,13 +137,10 @@ export function usePagination<T extends Identifiable>(
 
   // Helper to deduplicate items based on ID
   const addUniqueItems = useCallback((newItems: T[]) => {
-    setItems((currentItems) => {
-      const existingIds = new Set(currentItems.map((item) => item.id))
-      const uniqueNewItems = newItems.filter(
-        (item) => !existingIds.has(item.id)
-      )
-      return [...currentItems, ...uniqueNewItems]
-    })
+    const currentItems = list.current.items
+    const existingIds = new Set(currentItems.map((item) => item.id))
+    const uniqueNewItems = newItems.filter((item) => !existingIds.has(item.id))
+    show([...currentItems, ...uniqueNewItems])
   }, [])
 
   // // If the storgeKey changed or first time mount ( usally after we recived the loaderData successful )
@@ -196,7 +206,7 @@ export function usePagination<T extends Identifiable>(
       routeParams.folderId !== routeParamsRef.current?.folderId
     ) {
       routeParamsRef.current = routeParams
-      setItems(initialData.items)
+      show(initialData.items)
       setNextCursor(initialData.nextCursor)
       setHasMore(initialData.hasMore)
       return
@@ -214,7 +224,7 @@ export function usePagination<T extends Identifiable>(
       location.state?._isRedirect || // react-router built-in state flag to indicate redirect
       location.state?.reset // custom state flag to force reset
     ) {
-      setItems(initialData.items)
+      show(initialData.items)
       setNextCursor(initialData.nextCursor)
       setHasMore(initialData.hasMore)
       return
@@ -235,7 +245,7 @@ export function usePagination<T extends Identifiable>(
       !location.state?.reset
     ) {
       currentFilterRef.current = filterKey
-      setItems(initialData.items)
+      show(initialData.items)
       setNextCursor(null)
       setHasMore(initialData.hasMore)
       return
@@ -255,7 +265,8 @@ export function usePagination<T extends Identifiable>(
    */
   const loadMore = useCallback(() => {
     // Prevent fetching if already loading or if there is no more data
-    if (!initialData.nextCursor || navigation.state !== 'idle') return
+    const cursor = firstLeftOut?.id ?? initialData.nextCursor
+    if (!cursor || navigation.state !== 'idle') return
 
     // Clear any previous errors
     setError(null)
@@ -265,7 +276,7 @@ export function usePagination<T extends Identifiable>(
       const params = new URLSearchParams(searchParams)
 
       // 2. Add cursor parameters for the next page
-      params.set('cursor', initialData.nextCursor)
+      params.set('cursor', cursor)
 
       // 3. Set the limit for the next fetch
       params.set('take', take.toString())
@@ -279,14 +290,15 @@ export function usePagination<T extends Identifiable>(
         err instanceof Error ? err : new Error('Failed to load more items')
       )
     }
-  }, [searchParams, location])
+  }, [searchParams, location, firstLeftOut])
 
   /**
    * Shows an upload's new rows instead of reloading the folder (tech-debt item
    * 45): rows directly in `parentId` are inserted where the loader would have
    * placed them, and each file grows the listed folder card it landed inside.
    * Returns the ids it showed for certain (`showCreatedRows`); the upload
-   * runner reloads the page once its batch ends if any row is missing.
+   * runner reloads the page once its batch ends if any row is missing. Past
+   * `MOST_CREATED_ROWS` the rows at the end are left to Load More.
    */
   const insertItems = useCallback(
     (rows: T[], { foldersFirst, parentId }: { foldersFirst: boolean; parentId: string }) => {
@@ -295,15 +307,11 @@ export function usePagination<T extends Identifiable>(
         : null
       const sortsBySize = [...searchParams.keys()].some((key) => /^orderBy(\[\d+\])?\[size\]$/.test(key))
       const created = rows as (T & Parameters<typeof showCreatedRows>[1][number])[]
-      const options = { compare, hasMore, parentId, sortsBySize }
-      const basis = itemsRef.current
-      const { list, shown } = showCreatedRows(basis, created, options)
-      // Read by the next call before React renders, so two calls in one tick
-      // build on each other instead of the second dropping the first's rows.
-      itemsRef.current = list
-      // Rebuilt if another update (a page merge) landed first, so neither is lost.
-      setItems((prev) => (prev === basis ? list : showCreatedRows(prev, created, options).list))
-      return shown
+      const { items, firstLeftOut } = list.current
+      const rest = { limit: Math.max(MOST_CREATED_ROWS, items.length), first: firstLeftOut }
+      const next = showCreatedRows(items, created, { compare, hasMore, parentId, sortsBySize }, rest)
+      show(next.list, rest.first)
+      return next.shown
     },
     [searchParams, hasMore]
   )
@@ -314,7 +322,7 @@ export function usePagination<T extends Identifiable>(
     nextCursor, // The cursor for the next fetch request
     loadMore, // Function to trigger the next fetch
     isLoading: navigation.state === 'loading', // Loading state indicator
-    hasMore, // Boolean indicating if more items are available
+    hasMore: hasMore || firstLeftOut !== null, // Boolean indicating if more items are available
     error, // Error object if fetch fails
   }
 }

@@ -113,6 +113,37 @@ describe('insertCardItems', () => {
     expect(insertCardItems(list, [row('f3', 'c')], { compare, hasMore: false })).toBe(list)
   })
 
+  describe('past the most rows an upload may add', () => {
+    const page = () => ({ limit: 4, first: null as Row | null })
+
+    it('leaves the last rows to the next page, which starts at the first of them', () => {
+      const rest = page()
+      const placed = new Set<string>()
+      const rows = [row('f5', 'e'), row('f2', 'b'), row('f4', 'd')]
+      expect(ids(insertCardItems(list, rows, { compare, hasMore: false }, placed, rest))).toEqual(['d1', 'f1', 'f2', 'f3'])
+      expect(rest.first?.id).toBe('f4')
+      expect([...placed].sort()).toEqual(['f2', 'f4', 'f5'])
+    })
+
+    it('moves the start of the next page back for a row that belongs before it', () => {
+      const rest = { limit: 3, first: row('f6', 'f') as Row | null }
+      const placed = new Set<string>()
+      expect(insertCardItems(list, [row('f8', 'h'), row('f5', 'e')], { compare, hasMore: false }, placed, rest)).toBe(list)
+      expect(rest.first?.id).toBe('f5')
+      expect([...placed].sort()).toEqual(['f5', 'f8'])
+    })
+
+    it('still loses no row when each one arrives alone, in any order', () => {
+      const names = ['h', 'b', 'k', 'd', 'j', 'c', 'i', 'f', 'e', 'g']
+      const rest = page()
+      let shown = list
+      for (const name of names) shown = insertCardItems(shown, [row(`n${name}`, name)], { compare, hasMore: false }, undefined, rest)
+      const all = [...list, ...names.map((name) => row(`n${name}`, name))].sort(compare)
+      expect(ids(shown)).toEqual(ids(all.slice(0, 4)))
+      expect(rest.first?.id).toBe(all[4].id)
+    })
+  })
+
   it('places several rows in one call', () => {
     const rows = [row('f4', 'd'), row('f0', '0'), row('f2', 'b')]
     expect(ids(insertCardItems(list, rows, { compare, hasMore: false }))).toEqual([
