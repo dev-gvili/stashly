@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: measure-upload
+  group: measure-upload-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   measure:
@@ -39,7 +39,12 @@ jobs:
           - name: open-folder
             scenarios: >-
               [{"set":"small-1000","how":"files","page":"folder","secs":240},
-               {"set":"small-1000","how":"drop","page":"stash","secs":240}]
+               {"set":"small-1000","how":"loose","page":"stash","secs":240},
+               {"set":"small-10000","how":"drop","page":"stash","secs":60}]
+          - name: loose-10000
+            scenarios: >-
+              [{"set":"small-10000","how":"files","page":"stash","secs":60},
+               {"set":"small-10000","how":"loose","page":"stash","secs":60}]
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -72,10 +77,10 @@ jobs:
           'free', 1000000000000000, 1, 1, ARRAY['15 GB storage'], 0)"
       - run: node bench/files.mjs
       - run: echo "nproc=$(nproc)"; grep -m1 "model name" /proc/cpuinfo; free -m | head -2
-      - name: Before (the app on this commit is still main's)
+      - name: After
         run: |
           pnpm build > /dev/null
-          SIDE=before node bench/measure.mjs '${{ matrix.scenarios }}'
+          SIDE=after node bench/measure.mjs '${{ matrix.scenarios }}'
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: 'shots-${{ matrix.name }}', path: 'bench/shot-*.png', if-no-files-found: ignore }

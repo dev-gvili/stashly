@@ -114,10 +114,10 @@ async function run(s, n) {
       return { t0: M.t0, w0: Date.now() }
     }, want)
     const picking = (async () => {
-      if (s.how === 'drop') {
+      if (s.how === 'drop' || s.how === 'loose') {
         const box = await area.boundingBox()
         const at = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + 12) }
-        const data = { items: [], files: s.set === 'code' ? readdirSync(dir).map((f) => path.join(dir, f)) : files, dragOperationsMask: 1 }
+        const data = { items: [], files: s.how === 'drop' ? [dir] : files, dragOperationsMask: 1 }
         for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, ...at, data })
       } else if (s.how === 'files') await area.locator('input[type=file]:not([webkitdirectory])').first().setInputFiles(files, { timeout: 300_000 })
       else await area.locator('input[webkitdirectory]').first().setInputFiles(dir, { timeout: 300_000 })
