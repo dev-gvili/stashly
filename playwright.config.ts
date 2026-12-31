@@ -3,7 +3,6 @@ import { E2E_WORKERS } from './tests/e2e/constants'
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: 'zz-upload-measure.spec.ts', // TEMPORARY, removed before the merge
   globalSetup: './tests/e2e/global-setup.ts',
   globalTeardown: './tests/e2e/global-teardown.ts',
   fullyParallel: false,
