@@ -45,7 +45,7 @@ at 399 s, and the markdown and image files all have their facets.
 | `ocr.machine.ts` | One scanned PDF, page by page; hands each page's chunks out |
 | `caption.machine.ts` | Legacy, only behind the `stashly:ai-registry` dev switch: captions one image. Uploads use the registry's `caption` feature (`app/ai/features/caption/`) |
 | `indexing-queue.machine.ts` | Two lanes, 2 at a time each; collects metadata saves for the page reload |
-| `client.ts` | The tab's queue instance, `enqueueIndexing`, `pauseDeferredIndexing`, `resumeDeferredIndexing`, `markIndexingRevalidated` |
+| `client.ts` | The tab's queue instance, `enqueueIndexing`, `pauseDeferredIndexing`, `resumeDeferredIndexing`, `markIndexingRevalidated`, `isIndexingIdle`, `onUploadsIndexed` |
 | `hooks.ts` | `useIndexingRevalidation`: one page reload per batch |
 | `index.ts` | Public exports |
 

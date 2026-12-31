@@ -174,15 +174,19 @@ export interface PendingSpaceText {
   chunks: { id: string; content: string }[]
 }
 
-/** The passages of the files in the user's own drive, in normal status, that have no vector from `model`. */
+/** The vector `model` made of passage `c`. */
+const readBy = (model: string) =>
+  Prisma.sql`v."chunkId" = c."id" AND v."kind" = 'text' AND v."model" = ${model}`
+
+/** The passages of the files in the user's own drive, in normal status. */
+const ownPassages = (ownerId: string) => Prisma.sql`
+  "SearchChunk" c
+  JOIN "Item" i ON i."id" = c."itemId" AND ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'`
+
+/** Those of them that have no vector from `model`. */
 const unreadPassages = (ownerId: string, model: string) => Prisma.sql`
-  FROM "SearchChunk" c
-  JOIN "Item" i ON i."id" = c."itemId"
-  WHERE ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'
-    AND NOT EXISTS (
-      SELECT 1 FROM "SpaceVector" v
-      WHERE v."chunkId" = c."id" AND v."kind" = 'text' AND v."model" = ${model}
-    )`
+  FROM ${ownPassages(ownerId)}
+  WHERE NOT EXISTS (SELECT 1 FROM "SpaceVector" v WHERE ${readBy(model)})`
 
 /**
  * What the browser reads next: up to {@link SPACE_PENDING_LIMIT} passages of
@@ -209,19 +213,32 @@ export async function findPendingSpaceText(
 }
 
 /**
- * Whether the model has read all the text of the user's drive, which is when a
- * search may use it instead of the old one: a search then loads one text
- * model, never two, and never misses half the drive. False for a drive
- * without text.
+ * Whether a search may use the model instead of the old one. A search loads one
+ * text model, never two, so the answer is for the whole drive:
+ *
+ * - **The first time, only when all its text has been read.** The text that was
+ *   there when the model made its first vector must be done.
+ * - **After that, new text doesn't send the drive back** to the old model. A new
+ *   file, or one whose text was written again, is found by its words until it is
+ *   read, unless more files wait than have been read.
+ *
+ * False for a drive without text. Text that isn't new but shows up later, like a
+ * file that was in the trash all along, still has to be read first.
  */
 export async function isSpaceTextReady(ownerId: string, model: string): Promise<boolean> {
   const [row] = await prisma.$queryRaw<{ ready: boolean }[]>`
-    SELECT NOT EXISTS (SELECT 1 ${unreadPassages(ownerId, model)})
-      AND EXISTS (
-        SELECT 1 FROM "SpaceVector" v JOIN "Item" i ON i."id" = v."itemId"
-        WHERE ${inOwnDriveSql(ownerId)} AND i."status" = 'normal'
-          AND v."kind" = 'text' AND v."model" = ${model}
-      ) AS "ready"
+    WITH "file" AS (
+      SELECT count(*) = count(v."id") AS "read",
+        min(v."createdAt") AS "firstRead",
+        min(c."createdAt") FILTER (WHERE v."id" IS NULL) AS "waitsSince"
+      FROM ${ownPassages(ownerId)}
+      LEFT JOIN "SpaceVector" v ON ${readBy(model)}
+      GROUP BY c."itemId"
+    )
+    SELECT count(*) FILTER (WHERE "read") > 0
+      AND count(*) FILTER (WHERE "read") >= count(*) FILTER (WHERE NOT "read")
+      AND COALESCE(min("waitsSince") >= min("firstRead"), true) AS "ready"
+    FROM "file"
   `
   return row!.ready
 }

@@ -205,7 +205,7 @@ A document whose owner never returns stays unembedded — covering that would ne
 
 Phase 2 of `docs/one-space-plan.md`, off unless `localStorage['stashly:one-space']` is `on`. Pinned in `app/ai/space-model.ts` (text half only, q4, 207 MB), run by `space-text.worker.ts` with its client `space-text.ai.ts`.
 
-- **`drainSpaceText`** (`app/ai/space-backfill.ts`) runs at the end of each `useAiBackfill` pass, so after OCR, when idle and in one tab. Unlike the other backfills it downloads its model by itself, because the switch is the consent.
+- **`drainSpaceText`** (`app/ai/space-backfill.ts`) runs at the end of each `useAiBackfill` pass, so after OCR, when idle and in one tab. Unlike the other backfills it downloads its model by itself, because the switch is the consent. A finished upload starts a pass (`onUploadsIndexed` → `wakeBackfill`), so new text waits for 30 s without input, not for the 15-minute timer.
 - **Batch size follows memory** (`spaceBatchFor`): 1, 4, 8 or 16 passages for 555, 1,490, 2,575 or 4,140 MB. Counted on a software driver with real Hebrew passages (about 700 tokens, twice an English one), not on a card. `vramMB` changes with the job, and a loaded model keeps the larger of its sizes.
 - A query and a passage take different prompts (`spaceQueryPrompt`, `spacePassagePrompt`). A new pin needs a new `SPACE_TEXT_MODEL_ID`, which makes every passage unread again.
 - It isn't in the model library (Settings) while the switch is a developer one.

@@ -128,6 +128,7 @@ Every file already in Stashly has to be read once by the new model.
 
 - It runs while the app is idle, through the backfill that OCR, captions and Earmark use.
 - A drive keeps the old search until **all** its text has new vectors, then switches. So a search loads one text model, never two, and is never half empty.
+- After that switch, a new file doesn't send the drive back. Until the new model has read it, it is found by its exact words and not by meaning. The old search returns only if more files wait than have been read.
 - Photos, video and translations join as they become ready.
 - A tab closed halfway continues later.
 
@@ -257,10 +258,11 @@ After phase 3, Hebrew search by meaning already works, so it is worth having eve
 
 - **Off for everyone.** A developer switch in one browser turns it on: `localStorage.setItem('stashly:one-space', 'on')`, then reload. No setting and no environment variable.
 - **Reading:** when nobody has used the app for 30 s and OCR, captions and uploads are done, the browser reads up to 32 passages of one file, saves them and asks for the next (`app/ai/space-backfill.ts`). One tab at a time, and not on battery power.
-- **Searching:** the new model answers only when it has read all the drive's text. Until then the old search does.
+- **Searching:** the new model answers once it has read all the text the drive had when it started. Until then the old search does.
+- **New files (30 Dec):** they don't send the drive back to the old search, and the browser reads them at the first idle moment after the upload is indexed, not at the next 15-minute pass.
 - **Lowest score:** Gemma gives nearly every pair 0.5 to 0.8, so MPNet's 0.15 would show the whole drive. A file is shown when it stands out from the others by 1.5 standard deviations.
 - **Known limits, for before it is switched on:**
-  - A new file puts the drive back on the old search until its text is read, which can take 15 minutes (the time between two idle passes).
+  - A file that was in the trash while the drive was first read, and is restored later, still puts the drive back on the old search until it is read.
   - The percentage on a result card is the raw score, so nearly every card would say 60 to 80%. Phase 4 decides what a card says.
 
 ## Later, on top of it
