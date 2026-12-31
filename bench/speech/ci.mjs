@@ -34,6 +34,6 @@ const server = http.createServer(async (req, res) => {
   b.on('exit', (c) => setTimeout(() => finish({ failed: `browser ended (${c})`, err }), 1000)); finished.then((m) => { if (m.failed) console.log(err.slice(-1500)); b.kill('SIGKILL') })
 })
 const m = await finished, ref = JSON.parse(readFileSync(path.join(HERE, 'clips/clips.json'), 'utf8'))[clip]?.text
-const out = { engine, clip, device, dtype, threads, gpu, max, ...(m.result ?? { failed: m.failed }) }
+const out = { engine, model: process.env.MODEL || 'openai', rev: WHISPER.rev, clip, device, dtype, threads, gpu, max, ...(m.result ?? { failed: m.failed }) }
 if (out.text !== undefined && !max) Object.assign(out, wer(ref, out.text))
 console.log('RESULT ' + JSON.stringify(out)); writeFileSync('result.json', JSON.stringify(out)); process.exit(m.failed ? 1 : 0)

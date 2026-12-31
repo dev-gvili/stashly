@@ -1,6 +1,8 @@
 // Every file both tests load, pinned. The Whisper files are the ones in docs/whisper-plan.md.
 const CDN = 'https://cdn.jsdelivr.net/npm/', HF = 'https://huggingface.co/'
-export const WHISPER = { repo: 'onnx-community/whisper-large-v3-turbo', rev: '360ebcde2559d60bb474678be3c1de9ef347d01a' }
+// openai: the original model. ivrit: the same model trained further on Hebrew by ivrit.ai (Apache-2.0), same size.
+const REPOS = { openai: { repo: 'onnx-community/whisper-large-v3-turbo', rev: '360ebcde2559d60bb474678be3c1de9ef347d01a' }, ivrit: { repo: 'ivrit-ai/whisper-large-v3-turbo-onnx', rev: process.env.IVRIT_REV ?? '' } }
+export const WHISPER = REPOS[process.env.MODEL || 'openai']
 const TINY = 'https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/'
 const SUFFIX = { q4f16: '_q4f16', q4: '_q4', fp16: '_fp16', int8: '_int8' }
 export const LIB = [
