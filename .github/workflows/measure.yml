@@ -16,14 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { cond: line100, count: 10000, secs: 75, policies: 'paused,open,first,auto', repeats: 2 }
-          - { cond: nocap, count: 2000, secs: 60, policies: 'paused,open,first,auto', repeats: 2 }
-          - { cond: wobble10, count: 400, secs: 75, policies: 'paused,open,first,auto', repeats: 2 }
-          - { cond: phone, count: 10000, secs: 75, policies: 'paused,open,first,auto', repeats: 2 }
-          - { cond: phone_nocap, count: 1000, secs: 60, policies: 'paused,first,auto', repeats: 2 }
-          - { cond: small, count: 10000, secs: 1100, policies: 'paused', repeats: 1 }
-          - { cond: small, count: 10000, secs: 1100, policies: 'auto', repeats: 1 }
-          - { cond: small, count: 10000, secs: 1100, policies: 'first', repeats: 1 }
+          - { cond: line100, count: 1000, secs: 150, policies: 'paused,first,auto', repeats: 2 }
+          - { cond: nocap, count: 3000, secs: 90, policies: 'paused,first,auto', repeats: 2 }
+          - { cond: phone_nocap, count: 1000, secs: 150, policies: 'paused,first,auto', repeats: 2 }
+          - { cond: line100, count: 10000, secs: 60, policies: 'paused', repeats: 1, profile: '1' }
+          - { cond: small, count: 2500, secs: 500, policies: 'paused,auto', repeats: 1, tail: '60' }
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -45,6 +42,8 @@ jobs:
       SECS: ${{ matrix.secs }}
       POLICIES: ${{ matrix.policies }}
       REPEATS: ${{ matrix.repeats }}
+      PROFILE: ${{ matrix.profile }}
+      TAIL: ${{ matrix.tail }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -85,4 +84,5 @@ jobs:
           R=https://huggingface.co/Xenova/all-mpnet-base-v2/resolve/e086c5e0b3a57b0ce46dd6d9c0662948860b35f3
           D=bench/model/Xenova/all-mpnet-base-v2; mkdir -p $D/onnx
           for f in config.json tokenizer.json tokenizer_config.json onnx/model_quantized.onnx onnx/model_q4.onnx onnx/model.onnx; do curl -sSfL "$R/$f" -o "$D/$f"; done; ls -la $D/onnx
-      - run: node bench/compat.mjs
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node bench/wasm.mjs

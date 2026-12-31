@@ -1,13 +1,13 @@
 // Runs before the page's own code. Learns which passages the app saved, reads them beside the upload, saves the vectors.
 (()=>{
- const B=window.__B={first:[],rest:[],row:[],found:[],full:[],passages:0,readMs:0,long:[],gaps:[],waits:[],share:0,policy:'paused',rowAt:{},errors:[],refused:0}
+ const B=window.__B={first:[],rest:[],meta:[],row:[],found:[],full:[],passages:0,readMs:0,long:[],gaps:[],waits:[],share:0,policy:'paused',rowAt:{},errors:[],refused:0}
  new PerformanceObserver(l=>{for(const e of l.getEntries())B.long.push([Math.round(e.startTime),Math.round(e.duration)])}).observe({type:'longtask',buffered:true})
  let last=performance.now();const frame=()=>{const n=performance.now();if(n-last>50)B.gaps.push([Math.round(n),Math.round(n-last)]);last=n;requestAnimationFrame(frame)};requestAnimationFrame(frame)
  const real=window.fetch.bind(window)
- window.fetch=async(u,i)=>{const r=await real(u,i);try{const s=String(u?.url??u),b=i?.body
-   if(s.includes('/api/items')&&b instanceof FormData){const k=b.get('intent');if(!r.ok)B.refused++
+ B.calls={};window.fetch=async(u,i)=>{const at=performance.now();const r=await real(u,i);try{const s=String(u?.url??u),b=i?.body
+   if(s.includes('/api/items')&&b instanceof FormData){const k=b.get('intent');(B.calls[k]??=[]).push([Math.round(at),Math.round(performance.now()-at)]);if(!r.ok)B.refused++
      if(k==='create_upload_item'){B.row.push(performance.now())}
-     if(k==='save_media_metadata'){const j=await r.clone().json();const c=j.chunks??j.data?.chunks??[];if(c.length)B.first.push({id:b.get('itemId'),c:c.slice(),t:performance.now()})}}
+     if(k==='save_media_metadata'){B.meta.push(performance.now());const j=await r.clone().json();const c=j.chunks??j.data?.chunks??[];if(c.length)B.first.push({id:b.get('itemId'),c:c.slice(),t:performance.now()})}}
  }catch(e){B.errors.push(String(e).slice(0,200))}return r}
  let w,n=1;const wait=new Map()
  B.load=()=>new Promise((ok,no)=>{const src=`self.addEventListener('unhandledrejection',e=>postMessage({bad:'reject '+e.reason}));postMessage({step:'worker up'})
@@ -21,21 +21,21 @@
  B.embed=text=>new Promise(r=>{const id=n++;wait.set(id,r);w.postMessage({id,text})})
  const save=async(c,v)=>{const b=new FormData();b.append('intent','save_search_chunk_embeddings');b.append('embeddings',JSON.stringify(c.map((x,i)=>({chunkId:x.id,vector:v[i]}))));const r=await real('/api/items',{method:'POST',body:b,priority:'low'});if(!r.ok)B.errors.push('vec '+r.status+(await r.text()).slice(0,150))}
  // The pace: read in blocks, rest in blocks, compare the upload's speed in neighbours (bench/pace3.mjs is the same, with its simulation).
- const blocks=(share,minS)=>share>=.5?{read:Math.max(minS,minS*share/(1-share)),rest:minS}:{read:minS,rest:minS*(1-share)/share}
+ const blocks=(share,minS,learned=true)=>!learned?{read:minS,rest:minS}:share>=.5?{read:Math.max(minS,minS*share/(1-share)),rest:minS}:{read:minS,rest:minS*(1-share)/share}
  function createPace({LIMIT=.03,MIN=.04,MAX=.9,start=.2}={}){
    let loss=LIMIT/start,seen=0,share=start,prevRest=null,read=null
    return{ // one call per finished block: kind 'read' | 'rest', its average upload rate, and the page's worst stall
      block(kind,rate,stall=0){
        if(kind==='read'){read=rate;if(stall>200)share=Math.max(MIN,share*.6);return share}
-       if(read!=null&&prevRest!=null){const quiet=(prevRest+rate)/2;if(quiet>0){const l=1-read/quiet;seen++;const a=Math.max(.06,1/(seen+1));loss=loss+a*(Math.max(-.5,Math.min(.9,l))-loss)}}
+       if(read!=null&&prevRest!=null){const quiet=(prevRest+rate)/2;if(quiet>0){const l=1-read/quiet;seen++;const a=Math.max(.06,1/(seen+(seen<=3?0:1)));loss=loss+a*(Math.max(-.5,Math.min(.9,l))-loss)}}
        prevRest=rate;read=null
        const want=loss<=.01?MAX:Math.min(MAX,Math.max(MIN,LIMIT/loss));share+=(want-share)*.5
        return share},
-     get loss(){return loss}}}
+     get loss(){return loss},get learned(){return seen>=3}}}
  B.step=()=>{}
  const sent=async()=>(await(await real('http://127.0.0.1:9202')).json()).storage
  B.paced=async bite=>{const p=createPace();B.share=.2;B.blocks=[];for(;;){if(B.stop)return
-   for(const k of['read','rest']){const len=blocks(B.share,B.minS)[k]*1000,t=performance.now(),b0=await sent(),g=B.gaps.length;let did=0
+   for(const k of['read','rest']){const len=blocks(B.share,B.minS,p.learned)[k]*1000,t=performance.now(),b0=await sent(),g=B.gaps.length;let did=0
      if(k==='read'){while(performance.now()-t<len&&!B.stop){if(!await bite()){await new Promise(r=>setTimeout(r,100));continue}did=1}}else await new Promise(r=>setTimeout(r,len))
      const s=(performance.now()-t)/1000,rate=(await sent()-b0)/s/1e6,stall=B.gaps.slice(g).reduce((a,x)=>Math.max(a,x[1]),0)
      if(k==='rest'||did)B.share=p.block(k,rate,stall);B.loss=p.loss;B.blocks.push([k[2],+s.toFixed(1),+rate.toFixed(1),+B.share.toFixed(2)])}}}

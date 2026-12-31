@@ -1,7 +1,7 @@
 import {createPace,blocks} from './pace3.mjs'
 const g=()=>{let u=0;for(let i=0;i<12;i++)u+=Math.random();return u-6}
 const sim=(trueLoss,noise,secs,bite,change)=>{const p=createPace();let share=.2,t=0,sent=0,could=0,busy=0,line=100,first=null
-  while(t<secs){const B=blocks(share,4);for(const k of['read','rest']){let len=Math.max(k==='read'?bite:0,B[k]);let s=0
+  while(t<secs){const B=blocks(share,4,p.learned);for(const k of['read','rest']){let len=Math.max(k==='read'?bite:0,B[k]);let s=0
     for(let i=0;i<len;i++){line=Math.max(5,line*(1+g()*.01));if(change&&t>secs/2&&!change.done){line*=.4;change.done=1}const r=line*(k==='read'?1-trueLoss:1)*(1+g()*noise);s+=r;sent+=r;could+=line;t++;if(k==='read')busy++}
     share=p.block(k,s/len)}}
   return{share:+share.toFixed(2),readTime:+(busy/t).toFixed(2),lost:+(100*(1-sent/could)).toFixed(1)}}
