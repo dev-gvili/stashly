@@ -40,8 +40,8 @@ too, so a trashed folder has `size` 0. While the database is busy, uploads go
 through the `ItemSizeDelta` / `QuotaDelta` logs and reach their folders within
 about 250 ms (`app/.server/size-rollup.ts`). The functions are re-issued with
 `CREATE OR REPLACE` across migrations, so an old migration shows an old
-definition; the schema profile lists the current one for each. CLAUDE.md →
-Development has the rules for tests that read these values.
+definition; the schema profile lists the current one for each. The
+`stashly-prisma-data` skill has the rules for tests that read these values.
 
 ## Typing patterns
 
@@ -57,4 +57,17 @@ Development has the rules for tests that read these values.
   no constraint, silently; see [search.md](search.md#filters).
 - **BigInt.** Sizes and quota values are `BigInt`. JSON has no BigInt, so a
   resource route sends them through an output schema with `z.coerce.number()`
-  (CLAUDE.md → Schemas and Types).
+  (the `stashly-routes` skill, Schemas and types).
+
+## Tests
+
+- Vitest runs `environment: 'node'` and only collects **`.test.ts`** (not `.tsx`); there is no jsdom and no `@testing-library/react`. A React component or hook therefore **cannot be rendered in a test** without new dependencies — which Scope Discipline forbids adding unasked. Keep hooks as thin glue over a pure function and test the function (`useItemUrl` → `itemUrlFor`, `breadcrumbs` → `trimBreadcrumbs`).
+- `pnpm test` is **1479 tests in 120 files**, green in CI on 2026-11-22 (`6c79562`); the E2E job ran 97 tests in 11 specs on the same commit. A local full run on 2026-11-12 failed 38 while another session was reproducing deadlocks on the shared dev database; the one failure shown passed alone. The rollup start test imports the whole server module and has a 20 s timeout for it (tech-debt item 81: up to 2,490 ms under CPU load, 5,047 ms once). Some tests need a live database: `activity-feed`, `collection-actions`, `pin-actions`, `favorite-actions`, `health-actions`, `item-delete-objects`, `item-trash-access`, `search-index-access`, `upload-activity`, `upload-folder-tree`, `item-size-trigger`, `empty-user-bucket`, `user-bucket-repair` and `onboard.machine`. CI runs **every** file against a `pgvector/pgvector:pg17` service with migrations applied, and excludes nothing. A failing test must be fixed, not excluded, skipped or marked `it.fails`.
+- A JSDoc block ending `**a**/**b**` contains `*/` and closes the comment early; `tsc` then bails on a parse error and the total error count **drops**. A falling `error TS` count is not automatically good news — check that your touched files are clean, not just that the number went down.
+
+## Build and production
+
+- **The production server build bundles every dependency** (`environments.ssr.resolve.noExternal` in `vite.config.ts`, build only). Left external, its first import loaded 1,697 `node_modules` files and the first page after a start took 4–15 s on this machine (1.6 s on Linux); bundled it loads 38 (tech-debt item 24). Dev doesn't bundle, so a new server-side dependency that can't be bundled (a native addon, or code that reads its own files by path) only fails in `pnpm build` / `pnpm start`. Exclude it with `environments.ssr.resolve.external` rather than turning bundling off. Check after a dependency change: the only bare imports left in `build/server/assets/server-build-*.js` should be Node built-ins.
+- **`.env` is loaded by `app/.server/env.ts`** (`process.loadEnvFile`), imported first by `db.ts` and `stripe.ts`; that side effect is also how Vitest gets `DATABASE_URL`. Not dotenvx at runtime: its import ran hardware probes plus a shell command, ~0.6 s per process. Existing variables win over the file, and a missing file is a no-op (production has none). Scripts and the E2E setup still use dotenvx.
+- Prod logs `MaxListenersExceededWarning … drain listeners added to [BrotliCompress]` on large document responses. **Measured not a leak** (heap flat across 500 responses, all streams GC'd): `compression` forwards `res.on('drain')` to its stream but not `off`, so `@react-router/node`'s `waitForDrain` strands one listener per backpressure wait. Don't chase it.
+- `pnpm build` runs a dependency install step first; on 2026-09-25 that step failed with `Access is denied (os error 5)` renaming a `node_modules/.pnpm` staging dir while the prod server was running — an install failure, not a build failure.

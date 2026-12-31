@@ -34,7 +34,6 @@
 - [ ] **The first real deploy to Fly** — the app and its secrets · [Tech Debt 2](docs/tech-debt.md#2-deploy-path-is-broken-and-runs-an-end-of-life-node)
 - [ ] **Drop the throwaway database `stashly_p51`** — the owner's word · [Tech Debt 109](docs/tech-debt.md#109-the-throwaway-database-stashly_p51-is-still-on-the-dev-server)
 - [ ] **Clean up old test users and uploads** — only when the owner asks · [Tech Debt 117](docs/tech-debt.md#117-old-test-users-and-uploads-are-still-in-the-dev-data)
-- [ ] **A server that just started can lose its first database connection** — about ten preview deploys with the fix, then a look in Vinktar · [Tech Debt 121](docs/tech-debt.md#121-a-server-that-just-started-can-lose-its-first-database-connection)
 - [ ] **A database login that can't drop tables** — the owner's word; the locks of 27 Dec don't stop SQL that hides itself · [Tech Debt 120](docs/tech-debt.md#120-sql-that-hides-itself-can-still-empty-a-database)
 - [ ] **Delete the old home overview code** — the owner's word · [Tech Debt 118](docs/tech-debt.md#118-the-old-home-overview-is-unused-code)
 - [ ] **A design for select-all past phase 1** — a proposal to the owner before any code · [Tech Debt 108](docs/tech-debt.md#108-select-all-has-no-design-past-phase-1)

@@ -47,7 +47,7 @@ If the script can't read its input or keep notes, the edit goes through and the 
 
 ## Findings about the skills
 
-- **No skill covers these layers:** routes, loaders and actions; sign-in and sessions; sharing, permissions and workspaces; billing and plans; analytics and logging. In about a quarter of past commits the guard recognised no skill at all. Their rules sit in `CLAUDE.md` instead.
+- **No skill covers sharing, permissions and workspaces, or billing and plans.** Their rules sit in `docs/`.
 - `web-preview` has no `SKILL.md`, so it never loads.
 - `devstart`, `devstop` and `devrestart` have no description, only a title.
 - `rootcause`, `repro-first`, `verify` and `stashly-bug-fixer` all answer to "a bug". The last one covers the other three.
@@ -56,18 +56,24 @@ If the script can't read its input or keep notes, the edit goes through and the 
 - Of the seven skills opened to sessions, `sql-verify` carries the most risk: it runs SQL on the dev database, in a transaction it rolls back. Since #82 (`docs/database-safety.md`) a script that writes waits for the owner's approval; one that only reads runs. `db-call-count` edits `app/.server/db.ts` for a while, and a session cut off midway leaves that behind.
 - With only the project's skills, every description reaches the session in full (15,000 characters, Claude Code 2.1.358). With many account plugins the list is cut to names, which cost 5 of 31 choices above.
 
-## Proposal: a shorter CLAUDE.md
+## A shorter CLAUDE.md
 
-Not done here; for the owner to decide. It is 49.7 KB, about 12,400 tokens in every session. Claude Code advises under 200 lines and says a longer file is followed less. Moving what only some tasks need brings it to about 23 KB.
+29 KB instead of 53 (29 Dec 2026), about 7,300 tokens a session instead of 13,200. The text that only some tasks need moved word for word; a one-line rule stays behind wherever the rule always holds. The owner's rules, scope, Git, migrations and the seven working rules of 28 Dec are untouched.
 
-| Part | Now | After | Where the rest goes |
-|---|---|---|---|
-| Architecture: conventions, schemas, integrations | 16.5 KB | 2.5 KB | a new skill `stashly-routes` (routes, loaders, actions, sessions, API errors), one for analytics and logging, and the AI, search and upload skills |
-| Verification & Commits | 6.5 KB | 1.5 KB | `ui-verify`, `sql-verify`, `stashly-e2e-testing` |
-| Development: sizes, quota, debounce | 3.8 KB | 0.6 KB | `stashly-prisma-data`, `stashly-item-lifecycle` |
-| Environment | 2.9 KB | 1.2 KB | `docs/dev-notes.md` |
-| Subsystem Skills table | 2.3 KB | 0.4 KB | nowhere: the descriptions say it, and the guard enforces it |
-| Development Workflow, checklist | 2.1 KB | 0.8 KB | `add-api-intent` |
-| The rest | 15.6 KB | 15.6 KB | stays |
+| Part | Where it went |
+|---|---|
+| Routes, loaders, actions, sessions, API errors, streaming, the new-feature checklist | a new skill, `stashly-routes` |
+| Analytics, error capture, server logs | a new skill, `stashly-analytics` |
+| Sizes, counts, quota, raw SQL traps | `stashly-prisma-data` |
+| Inserting an uploaded row without a reload | `stashly-upload-xstate` |
+| Which model runs where | `stashly-ai-inference` |
+| Debouncing | `stashly-ui-conventions` |
+| Checking and measuring in the browser | `ui-verify` |
+| Production build, `.env` loading, what Vitest can't do, tests that need a database | `docs/dev-notes.md` |
+| The skills table | a short list in four groups; it stays because a long skill list can be cut to names |
+
+The first estimate was 23 KB. It counted on rewriting what stays, which would have changed the owner's own wording.
+
+Clues for the two new skills, on the last 150 commits: each would be asked for in 13 of the 117 that changed code, always for code of that kind.
 
 Rules that could be checks instead of text, in `convention-check.mjs` beside the ones already there: no `rounded-full`; no write inside a `loader`; every free-text field through `toUserText`; no Stripe module in a test unless it is mocked; a new dependency in `package.json` asks the owner; no `git add -A`.

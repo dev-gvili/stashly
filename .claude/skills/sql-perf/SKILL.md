@@ -60,7 +60,7 @@ Before the change and after, on real data, ≥2 warm runs each, same capture met
 | before | | | | |
 | after | | | | |
 
-If the after isn't better, revert the change and say so. A regression test goes beside the module in `__tests__/` and must fail on the old behaviour (tests needing a DB are listed in CLAUDE.md; CI runs them all).
+If the after isn't better, revert the change and say so. A regression test goes beside the module in `__tests__/` and must fail on the old behaviour (tests needing a DB are listed in `docs/dev-notes.md` → Tests; CI runs them all).
 
 ## 6. Hand-off
 

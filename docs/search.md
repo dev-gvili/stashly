@@ -121,7 +121,7 @@ semantic result.
 `search-evidence`, `search-api-output`, `search-refine`, `search-text`,
 `markdown-sections`. E2E: `search.spec.ts`, `search-permalink.spec.ts` and
 `earmark.spec.ts` in `tests/e2e/`. The ranking SQL is `$queryRaw`, which `tsc`
-doesn't check; run it against the dev database (CLAUDE.md → Verification).
+doesn't check; run it against the dev database (the `sql-verify` skill).
 
 ## List queries
 
