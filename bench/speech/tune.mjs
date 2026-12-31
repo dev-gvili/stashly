@@ -77,7 +77,7 @@ if (engine === 'tiny') {
       if (hint) { pre = [id('<|startofprev|>'), ...tok.encode(' ' + hint, { add_special_tokens: false })]; g.decoder_input_ids = [...pre, id('<|startoftranscript|>'), id(`<|${lang}|>`), id('<|transcribe|>'), id('<|notimestamps|>')]; delete g.language; delete g.task }
       const say = async (extra) => {
         const f = await p.processor(c), r = await p.model.generate({ inputs: f.input_features, ...g, ...extra })
-        const all = (r[0] ?? r.sequences[0]).tolist().map(Number); return tok.decode(g.decoder_input_ids ? all.slice(g.decoder_input_ids.length) : all, { skip_special_tokens: true }).trim()
+        const from = id('<|notimestamps|>'), all = (r.sequences ?? r)[0].tolist().map(Number).filter((k) => k <= from); return tok.decode(g.decoder_input_ids ? all.slice(g.decoder_input_ids.length) : all, { skip_special_tokens: true }).trim()
       }
       let s = await say({}); const b = Buffer.from(s); if (o.retry && b.length / gzipSync(b).length > 2.4) { console.log('retry', s.slice(0, 80)); s = await say({ no_repeat_ngram_size: 4 }) }
       out.push(s)
@@ -88,7 +88,7 @@ if (engine === 'tiny') {
 const PROMPT = { he: 'שלום, זאת הקלטה בעברית, עם פיסוק מלא ועם מילים כמו WhatsApp ו-YouTube.', en: 'Hello, this is a recording in English, with full punctuation.' }
 const S = {
   tiny: { base: {}, beam1: { beam: 1 }, beam8: { beam: 8 }, beam16: { beam: 16 }, beam32: { beam: 32 }, level: { level: 1 }, ride: { ride: 1 }, 'beam16-ride': { beam: 16, ride: 1 }, both: { both: 1 }, 'both-ride': { both: 1, ride: 1 }, both2: { both: 2 }, 'both2-ride': { both: 2, ride: 1 }, 'beam1-ride': { beam: 1, ride: 1 }, 'beam8-ride': { beam: 8, ride: 1 }, 'beam8-level': { beam: 8, level: 1 }, slow5: { slow: 1.05 }, slow10: { slow: 1.1 }, fast5: { slow: .95 }, title: { title: true }, 'title-strong': { title: 3 }, 'beam16-title': { beam: 16, title: true } },
-  whisper: { base: {}, cut: { cut: [15, 29] }, 'cut-short': { cut: [8, 16] }, 'cut-ride': { cut: [15, 29], ride: 1 }, 'cut-ride-prompt': { cut: [15, 29], ride: 1, prompt: PROMPT }, 'cut-ride-last': { cut: [15, 29], ride: 1, prompt: 'last' }, 'cut-ride-retry': { cut: [15, 29], ride: 1, retry: 1 }, 'cut-short-ride-retry': { cut: [8, 16], ride: 1, retry: 1 }, 'cut-short-ride': { cut: [8, 16], ride: 1 }, 'cut-level': { cut: [15, 29], level: 1 }, 'cut-prompt': { cut: [15, 29], prompt: PROMPT }, 'cut-last': { cut: [15, 29], prompt: 'last' }, 'cut-title': { cut: [15, 29], prompt: 'title' }, 'cut-retry': { cut: [15, 29], retry: 1 }, 'cut-rep': { cut: [15, 29], rep: 1.1 }, ts: { ts: 1 } },
+  whisper: { base: {}, cut: { cut: [15, 29] }, 'cut-short': { cut: [8, 16] }, 'cut-ride': { cut: [15, 29], ride: 1 }, 'cut-ride-prompt': { cut: [15, 29], ride: 1, prompt: PROMPT }, 'cut-ride-last': { cut: [15, 29], ride: 1, prompt: 'last' }, 'cut-ride-retry': { cut: [15, 29], ride: 1, retry: 1 }, 'cut-short-ride-retry': { cut: [8, 16], ride: 1, retry: 1 }, 'cut-short-ride': { cut: [8, 16], ride: 1 }, 'cut-level': { cut: [15, 29], level: 1 }, 'cut-prompt': { cut: [15, 29], prompt: PROMPT }, 'cut-last': { cut: [15, 29], prompt: 'last' }, 'cut-title': { cut: [15, 29], prompt: 'title' }, 'cut-retry': { cut: [15, 29], retry: 1 }, 'cut-rep': { cut: [15, 29], rep: 1.1 }, ts: { ts: 1 }, 'cut-ride-ts': { cut: [15, 29], ride: 1, ts: 1, retry: 1 }, 'cut-ts': { cut: [15, 29], ts: 1, retry: 1 } },
 }[engine]
 const all = []
 for (const name of settings.split(',')) {
