@@ -29,6 +29,7 @@ type TraceEvent = { name: string; pid: number; tid: number; ts: number; tts?: nu
 /**
  * What the page did from `mark` on, one entry per task: ms by the clock, and ms of
  * processor time. The task that holds the mark counts from the mark to its end.
+ * Chrome leaves the processor time out of some tasks; those count by the clock.
  */
 function tasksFrom(mark: string, trace: Buffer) {
   const { traceEvents } = JSON.parse(trace.toString()) as { traceEvents: TraceEvent[] }
@@ -40,11 +41,10 @@ function tasksFrom(mark: string, trace: Buffer) {
     .filter((e) => e.name === 'ThreadControllerImpl::RunTask' && e.pid === pid && e.tid === tid && e.dur)
     .filter((task) => task.ts + task.dur! > ts)
     .map((task) => {
-      if (task.tts === undefined || task.tdur === undefined) throw new Error('A task without a processor time')
-      return {
-        clock: Math.round((task.ts + task.dur! - Math.max(task.ts, ts)) / 1000),
-        worked: Math.round((task.tts + task.tdur - Math.max(task.tts, tts)) / 1000)
-      }
+      const clock = task.ts + task.dur! - Math.max(task.ts, ts)
+      const timed = task.tts !== undefined && task.tdur !== undefined
+      const worked = timed ? task.tts! + task.tdur! - Math.max(task.tts!, tts) : clock
+      return { clock: Math.round(clock / 1000), worked: Math.round(worked / 1000), timed }
     })
 }
 
@@ -88,7 +88,7 @@ test.describe('upload — many files', () => {
       const tasks = tasksFrom('picked', await browser.stopTracing())
       expect(tasks.length).toBeGreaterThan(0)
       const slowest = tasks.sort((a, b) => b.clock - a.clock).slice(0, 5)
-      testInfo.annotations.push({ type: 'slowest tasks', description: JSON.stringify(slowest) })
+      console.log(`${count} files, slowest tasks in ms: ${JSON.stringify(slowest)}`)
       expect(
         tasks.filter(({ worked }) => worked > LONGEST_TASK_MS),
         'tasks that held the page while the files were listed'
