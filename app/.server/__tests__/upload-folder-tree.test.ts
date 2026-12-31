@@ -1,11 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import pg from 'pg'
 import { prisma } from '@/services/db'
+import { log } from '@/services/log'
 import {
   addFavorites,
   copyItem,
   createFolder,
   createUploadedItem,
+  deleteItems,
   getCardItems,
   moveItems,
   recordItemActivities,
@@ -741,6 +743,44 @@ describe('an upload racing a trash of its folder', () => {
 
     expect(await trash).toBe('trashed')
     await expect.poll(recorded, { timeout: 3000 }).toBe(2)
+  })
+
+  /**
+   * A permanent delete right after a trash meets the trash's own activity insert.
+   * The delete took rows as it met them, parent first, and the insert in id
+   * order, so each could hold the row the other waited for (CI, 27 Dec 2026).
+   * Postgres then cancels one of the two.
+   */
+  it('a permanent delete and an activity take their items in one order', async () => {
+    const withLead = (lead: string) => uid('Item').replace('_', `_${lead}`) as ReturnType<typeof uid>
+    const parent = await makeFolder('delete-order', rootId, 'trashed', withLead('z'))
+    const child = await makeFolder('y', parent, 'trashed', withLead('0'))
+    const errors = vi.spyOn(log, 'error') // still logs; only read below
+    await blocker.query('BEGIN')
+    await blocker.query(`SELECT 1 FROM "Item" WHERE "id" = $1 FOR UPDATE`, [parent])
+    let deleting: Promise<unknown> | undefined
+    try {
+      deleting = deleteItems([parent], ownerId).then(
+        () => 'deleted',
+        (error) => String(error)
+      )
+      await untilBlocked('%"Subtree"%"Blocked"%')
+      recordItemActivities('delete', [
+        { id: parent, name: 'delete-order', type: 'folder' },
+        { id: child, name: 'y', type: 'folder' },
+      ])
+      await sleep(300)
+    } finally {
+      await blocker.query('COMMIT')
+    }
+
+    expect(await deleting).toBe('deleted')
+    // The items are gone, so the insert is refused, but by the foreign key.
+    await expect.poll(() => errors.mock.calls.length, { timeout: 3000 }).toBe(1)
+    const refusal = String((errors.mock.calls[0][1] as { error: unknown }).error)
+    errors.mockRestore()
+    expect(refusal).not.toMatch(/deadlock/i)
+    expect(await prisma.item.count({ where: { id: { in: [parent, child] } } })).toBe(0)
   })
 
   /** The same rule for favorites: they were inserted in the order they were picked. */

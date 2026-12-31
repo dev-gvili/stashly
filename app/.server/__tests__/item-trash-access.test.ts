@@ -3,6 +3,7 @@ import { prisma } from '@/services/db'
 import {
   deleteItem,
   deleteItems,
+  recordItemActivities,
   renameItem,
   restoreItem,
   restoreItems,
@@ -322,4 +323,51 @@ describe('a selection larger than the parameter limit', () => {
       { timeout: 60_000, interval: 500 }
     )
   }, 180_000)
+
+  // A connection keeps the plan of its foreign-key lookups. One chosen while the
+  // activity tables were nearly empty reads the whole table for every row, so the
+  // activities of a large batch took over 60 s instead of 1 (CI, 27 Dec 2026).
+  it('records a large batch quickly on a connection that planned for tiny tables', async () => {
+    const ids = Array.from({ length: 22_000 }, () => uid('Item'))
+    await prisma.item.createMany({
+      data: ids.map((id, i) => ({
+        id, name: `plan-${i}`, type: 'file' as const, category: 'unknown', status: 'normal' as const,
+        ownerId, driveId, parentId: null, size: 0,
+      })),
+    })
+    const few = await Promise.all(Array.from({ length: 8 }, (_, i) => makeItem(`plan-few-${i}`)))
+
+    // Every pooled connection, each held until all have written, so none is missed.
+    const size = Number(process.env.DATABASE_POOL_MAX || 10)
+    let waiting = size
+    let release = () => {}
+    const all = new Promise<void>((resolve) => (release = resolve))
+    await Promise.all(
+      Array.from({ length: size }, () =>
+        prisma.$transaction(
+          async (tx) => {
+            // What the planner picks by itself for a table of one page.
+            await tx.$executeRaw`SET LOCAL enable_indexscan = off`
+            await tx.$executeRaw`SET LOCAL enable_indexonlyscan = off`
+            await tx.$executeRaw`SET LOCAL enable_bitmapscan = off`
+            for (const itemId of few) {
+              const timeId = uid('ActivityTime')
+              const activityId = uid('Activity')
+              await tx.$executeRaw`INSERT INTO "ActivityTime" ("id", "observedAt") VALUES (${timeId}, now() AT TIME ZONE 'UTC')`
+              await tx.$executeRaw`INSERT INTO "Activity" ("id", "timeId", "itemId") VALUES (${activityId}, ${timeId}, ${itemId})`
+            }
+            if (--waiting === 0) release()
+            await all
+          },
+          { timeout: 60_000, maxWait: 60_000 }
+        )
+      )
+    )
+
+    recordItemActivities('restore', ids.map((id) => ({ id })))
+    await vi.waitFor(
+      async () => expect(await prisma.activity.count({ where: { itemId: { in: ids } } })).toBe(ids.length),
+      { timeout: 10_000, interval: 250 }
+    )
+  }, 120_000)
 })
