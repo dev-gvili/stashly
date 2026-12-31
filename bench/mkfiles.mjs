@@ -12,6 +12,10 @@ for(let i=0;i<16;i++){const t=texts[i%texts.length].slice(0,12000).replace(/[<&]
   const imgs=Array.from({length:1+i%4},(_,k)=>`<img style="width:100%" src="data:image/jpeg;base64,${readFileSync(`${S}/photo${(i+k)%8}.jpg`).toString('base64')}">`).join('')
   await p.setContent(`<h1>Report ${i}</h1><pre style="white-space:pre-wrap">${t}</pre>${imgs}`,{waitUntil:'load',timeout:120000}); await p.pdf({path:`${S}/doc${i}.pdf`,format:'A4',timeout:120000})}
 await b.close()
+if(process.argv[3]==='small'){ // 10,000 different small files: text notes and little photos, 4 to 1
+  const all=readdirSync('docs').filter(f=>f.endsWith('.md')).map(f=>readFileSync('docs/'+f,'utf8')).join('\n').replace(/[<&]/g,' '),jpg=[];for(let i=0;i<20;i++){photo(`${S}/s${i}.jpg`,480,360,60,i+1);jpg.push(readFileSync(`${S}/s${i}.jpg`))}
+  const names=[];for(let i=0;i<+process.argv[2];i++){const pic=i%5===4,n=`${String(i).padStart(5,'0')}.${pic?'jpg':'md'}`;const at=(i*977)%(all.length-3000);writeFileSync(`${N}/${n}`,pic?Buffer.concat([jpg[i%20],Buffer.from('#'+i)]):`# Note ${i}\n\n${all.slice(at,at+2400)}`);names.push(n)}
+  writeFileSync(`${D}/list.json`,JSON.stringify({list:names,mb:[]}));console.log('small set written');process.exit(0)}
 const src=readdirSync(S); const ext=f=>f.split('.').pop(); const order=[...src].sort((a,c)=>(+a.match(/\d+/)[0]-+c.match(/\d+/)[0])||a.localeCompare(c))
 const total=+process.argv[2]; const list=[]
 for(let i=0;i<total;i++){const s=order[(i*7)%order.length],n=`${String(i).padStart(5,'0')}-${s}`;try{linkSync(`${S}/${s}`,`${N}/${n}`)}catch{}list.push(n)}
