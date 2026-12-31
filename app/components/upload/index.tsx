@@ -652,8 +652,8 @@ const PauseResume = React.forwardRef<
   const { pause, resume } = useUpload()
   const isPaused = status === 'paused'
   const isUploading = status === 'uploading'
-  // A queued file can be paused too — the file machine now holds it in
-  // `pendingPaused` so a freed slot passes it over instead of starting it.
+  // A queued file can be paused too: the upload manager keeps its place in the
+  // line, and a freed slot passes it over instead of starting it.
   // Without this the control never rendered for a waiting file, which made
   // that state unreachable from the panel.
   const isQueued = status === 'pending'
