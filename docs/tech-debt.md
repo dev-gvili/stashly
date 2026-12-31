@@ -274,6 +274,7 @@
 | 122 | ~~Dropping thousands of files froze the page~~ | 40 | Resolved 2026-12-31 (`db03517`): 10,000 picked files held Chrome for 41 s, 171 s at a quarter speed → only Chrome's own listing of them, 0.6–1.2 s and 2.4–3.3 s; first byte 44 → 1.7–2.9 s | — |
 | 123 | An upload draws a card for every file in the open folder | 24 | Rows past the first 200 stay behind Load More; built and measured, not on `main` | The owner's yes: it changes what a person sees |
 | 124 | **new** A change made while the share window saves may be undone | 16 | Reproduce it with the save's answer held back; then don't let the reload write over switches changed since | — |
+| 125 | **new** Word search reads every file's whole text | 18 | Score around the first hit instead of the whole text; measured, not built | The owner's yes: it can change the order of results |
 
 This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item here and links to it. Older entries that cite TASKS.md mean the task list as it was until 27 Dec 2026; its finished tasks are in [tasks-done.md](tasks-done.md).
 
@@ -405,6 +406,7 @@ This register decides. [`TASKS.md`](../TASKS.md) has one line for each open item
 | 122 | ~~Dropping thousands of files froze the page~~ | Performance | 5 | 3 | 1 | **40** (High) | 1 day | Resolved 31 Dec |
 | 123 | An upload draws a card for every file in the open folder | Performance | 3 | 3 | 2 | **24** (Medium) | half a day | New 31 Dec |
 | 124 | A change made while the share window saves may be undone | Code | 2 | 2 | 2 | **16** (Medium) | 2 h | New 31 Dec |
+| 125 | Word search reads every file's whole text | Performance | 3 | 3 | 3 | **18** (Medium) | 1 day | New 31 Dec |
 
 ## Details
 
@@ -2040,6 +2042,15 @@ Items 31–44 come from the Upload Call Audit (10 Oct, `docs/upload-call-audit.m
 - **Not proven, the reading of the code:** after a save the window loads the link again, and when what is saved changed (`savedKey` in `share-dialog.tsx`), it sets every switch to it. The test turns "Password protect" off right after the save before it. If that reload lands after the click, the switch goes back on and Apply saves the password again. A person who changes a second setting quickly would lose it the same way, without a word.
 - **Fix:** first reproduce it with the reload held back. Then a reload must not write over switches changed since the save.
 - **Status 2026-12-31: open.** The test is right as it stands: don't loosen it.
+
+### 125. Word search reads every file's whole text
+
+*Performance debt · Impact 3 · Risk 3 · Effort 3 → **18** · est. 1 day · source: measuring speech in search, 31 Dec*
+
+- **Evidence:** `rankByKeyword` on PostgreSQL 17, one drive with an hour-long recording per file (52,000 characters each), a word that is in every file: 0.14 s with 10 files, 1.3 s with 100, about 7 s with 500. A word in none of them: 0.03, 0.2 and 0.9 s. The query doesn't know speech from documents, so long documents cost the same today.
+- **Why:** `word_similarity` compares the query with the whole text of every file that matches: 5.2 of the 7 s. Each `ILIKE` on all 500 texts is another 0.6 s, and the statement has several.
+- **Fix, tried but not built:** compare the query with the 500 characters around the first hit. With 100 files: 1,267 → 482, 1,327 → 473, 1,503 → 711, 1,344 → 678 and 1,332 → 677 ms. Four of the five searches gave the same order and scores; one came out in another order.
+- **Status 2026-12-31: open, waiting for the owner.** It changes ranking for everyone.
 
 ## Changes since the audit
 

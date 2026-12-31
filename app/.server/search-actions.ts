@@ -1587,7 +1587,8 @@ async function rankByVector(
       -- see \`fetchMatchDetails\` for why older rows don't. Joined out here
       -- rather than inside \`nearest\`, which has to stay the bare
       -- \`ORDER BY … LIMIT\` shape HNSW can answer.
-      CASE WHEN position(E'\n' IN COALESCE(s."content", '')) > 0 THEN
+      -- Speech has no lines, and looking for one would read its whole text.
+      CASE WHEN n."tStart" IS NULL AND position(E'\n' IN COALESCE(s."content", '')) > 0 THEN
         (length(left(COALESCE(s."content", ''), n."charStart"))
           - length(replace(left(COALESCE(s."content", ''), n."charStart"), E'\n', ''))
           + 1)::int
@@ -1654,7 +1655,7 @@ async function rankBySpaceText(
     SELECT c."itemId", c."id" AS "chunkId", c."content", c."pageNum", c."section",
       c."charStart", c."charEnd", c."tStart" AS "openAt",
       -- As in rankByVector: only a body with line breaks has a line to name.
-      CASE WHEN position(E'\n' IN COALESCE(s."content", '')) > 0 THEN
+      CASE WHEN c."tStart" IS NULL AND position(E'\n' IN COALESCE(s."content", '')) > 0 THEN
         (length(left(s."content", c."charStart"))
           - length(replace(left(s."content", c."charStart"), E'\n', ''))
           + 1)::int

@@ -137,11 +137,19 @@ Not measured: an ordinary home computer with only Intel graphics, and a phone.
 
 An hour of speech is about 1.1 MB, nearly all of it vectors, like a document of the same length.
 
-**Search by meaning, on the drive with the most in it.** The number of passages decides, not what they are: 500 hours of speech and as many passages of documents gave the same times.
+**Search by meaning, before and after `hnsw.ef_search`.** The vector index hands back 40 passages at most unless told otherwise, and the search asks for 400. `rankByVector` now says so, as sound search does. 80,000 passages of 20 people, 40 searches a cell, the median time:
 
-- Comparing every passage of the drive finds everything: 6 ms at 1,000 passages, 57 ms with 100 hours of speech, about 320 ms with 500. PostgreSQL 17 with pgvector 0.8 or 1.0, what CI runs, chose this at every size tried.
-- PostgreSQL 16 with pgvector 0.6 switched to the vector index between 100 and 300 hours, and then found **1 file in 10** of those it should. The index hands back 40 passages at most unless told otherwise, and the search asks for 400. `rankByVector` now says so (`hnsw.ef_search`), as sound search does: **everything found, in 10–22 ms**.
-- Someone with a small drive beside it: 5–12 ms, everything found.
+| The drive searched | PostgreSQL 16, pgvector 0.6 | | PostgreSQL 17, pgvector 1.0 (CI) | |
+|---|---|---|---|---|
+| | before | after | before | after |
+| Small, 1,000 passages | 59% found, 1.5 ms | 100%, 4.4 ms | 100%, 6.9 ms | 100%, 7.6 ms |
+| Normal, 13,000 | 20%, 1.6 ms | 100%, 4.6 ms | 100%, 70 ms | 100%, 71 ms |
+| Large, 37,000 | 13%, 1.6 ms | 100%, 5.2 ms | 100%, 191 ms | 100%, 192 ms |
+| Very large, 61,000 (500 hours of speech) | 11%, 1.7 ms | 100%, 6.5 ms | 100%, 314 ms | 100%, 314 ms |
+
+The newer version compares every passage of the drive instead of using the index, so it always found everything and pays for it in time. The number of passages decides, not what they are: as many passages of documents gave the same.
+
+**Search by words gets slow with much text**, speech or documents alike: 0.1 s with 10 hours of speech in one drive, 1.3 s with 100 and about 7 s with 500, when the word is in every recording ([tech debt 125](tech-debt.md#125-word-search-reads-every-files-whole-text)).
 
 **Two indexes that only repeat another.** `SearchChunk_itemId_idx` and `OcrLine_itemId_idx` hold the first column of the unique index beside them, which answers the same queries. Reading one file's rows, inserting, and deleting a file took the same without them, within 0.01 ms. Dropping them frees little, 0.8 MB per 80,000 passages and 1.8 MB per 150,000 lines. Not done: the owner's word.
 
