@@ -1,0 +1,357 @@
+Handoff-Branch: claude/kind-goldberg-ufgua9
+Handoff-Base: 4656462d4f37d651c9f9dfc1d0a0823aa560ae07
+Handoff-Files: 2
+Handoff-Main: f1c571e0aa38e876a822e399731242f92c89cbc7 [".claude/skills/stashly-ui-conventions/SKILL.md",".github/workflows/ci.yml","TASKS.md","app/.server/__tests__/shared-folder-access.test.ts","app/.server/__tests__/size-rollup.test.ts","app/.server/item-actions.ts","app/.server/size-rollup.ts","app/components/app-content.tsx","app/components/app-header.tsx","app/components/color-mode.tsx","app/components/core-components/add-to-collection-dialog.tsx","app/components/core-components/breadcrumb-navigation.tsx","app/components/core-components/collection-actions-menu.tsx","app/components/core-components/collection-dialogs.tsx","app/components/core-components/file-card-variants/file-card-detail.tsx","app/components/core-components/move-to-folder-dialog.tsx","app/components/core-components/new-folder-dialog.tsx","app/components/core-components/notifications/notifications-panel.tsx","app/components/core-components/page-toolbar/page-toolbar-path-rail.tsx","app/components/core-components/refusal-note.tsx","app/components/core-components/rename-dialog.tsx","app/components/core-components/search-refine/index.tsx","app/components/error-boundary.tsx","app/components/gallery/gallery-tile.tsx","app/components/settings/settings-nav.tsx","app/components/stash/item-card-actions.tsx","app/components/stash/item-card.tsx","app/components/ui/breadcrumb.tsx","app/components/ui/button.tsx","app/components/ui/checkbox.tsx","app/components/ui/segmented-control.tsx","app/components/ui/sidebar.tsx","app/components/ui/switch.tsx","app/components/ui/tabs.tsx","app/components/ui/toggle.tsx","app/components/upload/index.tsx","app/components/views/ai-roadmap/ai-roadmap-view.tsx","app/components/views/ai-roadmap/cost-licences-panel.tsx","app/components/views/ai-roadmap/feature-detail-sheet.tsx","app/components/views/ai-roadmap/roadmap-parts.tsx","app/components/views/collections-view.tsx","app/components/views/folder-card-components/folder-card-tab.tsx","app/components/views/home-components/home-feed.tsx","app/components/views/invitations-view.tsx","app/components/views/invitations/received-invitation-detail.tsx","app/components/views/invitations/sent-invitation-detail.tsx","app/components/views/item-page/file-header-tools.tsx","app/components/views/item-page/item-panel.tsx","app/components/views/overview-components/detail-card.tsx","app/components/views/search-components/results-summary.tsx","app/components/views/search-view.tsx","app/components/views/sign-in/sign-in-page.tsx","app/components/views/stash-page-toolbar.tsx","app/hooks/useCollectionMutations.ts","app/hooks/useDownloadItems.ts","app/hooks/useFavorite.ts","app/hooks/useItemDragDrop.ts","app/hooks/useLockItem.ts","app/hooks/useMoveToFolder.ts","app/hooks/usePinItem.ts","app/hooks/useRefusal.ts","app/hooks/useRefusalNotice.ts","app/hooks/useUpload.ts","app/machines/db/db.utils.ts","app/routes/api/collections.ts","app/routes/stash/all.tsx","app/routes/stash/demo.tsx","app/routes/stash/favorites.tsx","app/routes/stash/file.tsx","app/routes/stash/pinned.tsx","app/routes/stash/shares.tsx","app/routes/stash/trash.tsx","app/styles/globals.css","app/utils/__tests__/refusal.test.ts","app/utils/__tests__/upload-rows.test.ts","app/utils/refusal.ts","app/utils/upload-rows.ts","docs/database-safety.md","docs/tech-debt.md","docs/ui-debt.md","prisma/app-login-check.sql","prisma/app-login.sql","tests/e2e/accessibility.spec.ts","tests/e2e/refusals.spec.ts","tests/e2e/ui-debt.spec.ts","tests/e2e/visual.spec.ts","tests/e2e/visual.spec.ts-snapshots/search-1440-dark-chromium-linux.png","tests/e2e/visual.spec.ts-snapshots/search-1440-light-chromium-linux.png","tests/e2e/visual.spec.ts-snapshots/search-375-dark-chromium-linux.png","tests/e2e/visual.spec.ts-snapshots/search-375-light-chromium-linux.png","tests/e2e/visual.spec.ts-snapshots/search-390-dark-chromium-linux.png","tests/e2e/visual.spec.ts-snapshots/search-390-light-chromium-linux.png"]
+Handoff-Saved: 2026-12-27T22:36Z
+
+diff --git a/scripts/weak-device-test/page.ts b/scripts/weak-device-test/page.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b87aa381271772c7e8539eed6dc2108186faa526
+--- /dev/null
++++ b/scripts/weak-device-test/page.ts
+@@ -0,0 +1,111 @@
++/**
++ * The browser half of the weak-device test (`run.ts`). It calls the app's own
++ * client of One Space's text model, so the batch sizes, the queue, the pinned
++ * download and the worker are the ones people would get.
++ *
++ * Every finished step is sent at once: a crash keeps what was measured before it.
++ */
++import { aiBudgetMB, detectAiDevice, learnedGpuBudgetMB, storedGpuMemoryGB } from '@/ai/capabilities'
++import { spaceBatchFor } from '@/utils/space'
++import { embedSpacePassages, embedSpaceQuery } from '@/workers/space-text.ai'
++import fixture from '../../app/.server/__tests__/fixtures/space-text.json'
++
++/** The app's passage size. */
++const PASSAGE_CHARS = 1_500
++/** A batch slower than this means a larger one could stall the whole screen. */
++const TOO_SLOW_MS = 20_000
++
++const send = (step: string, data: object) =>
++  fetch('/report', { method: 'POST', body: JSON.stringify({ step, at: Date.now(), ...data }) })
++
++/** The fixture keeps the CPU's vectors as base64 float32. */
++const decode = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer)
++
++function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
++  let dot = 0
++  let aa = 0
++  let bb = 0
++  for (let i = 0; i < a.length; i++) {
++    dot += a[i]! * b[i]!
++    aa += a[i]! ** 2
++    bb += b[i]! ** 2
++  }
++  return dot / Math.sqrt(aa * bb)
++}
++
++const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]!
++
++async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
++  const start = performance.now()
++  const result = await work()
++  return [result, Math.round(performance.now() - start)]
++}
++
++/** `count` passages of the app's size, cut from the fixture's real Hebrew text. */
++function longPassages(count: number): string[] {
++  const text = fixture.he.map((passage) => passage.text).join(' ')
++  const step = Math.floor((text.length - PASSAGE_CHARS) / Math.max(count - 1, 1))
++  return Array.from({ length: count }, (_, i) => text.slice(i * step, i * step + PASSAGE_CHARS))
++}
++
++/** The first visit downloads and checks the model; the reload starts it from the stored files. */
++async function download() {
++  const [, ms] = await timed(() => embedSpaceQuery(fixture.queries[0]!.text))
++  await send('download, start and first search', { ms })
++  location.search = '?measure'
++}
++
++async function measure() {
++  const device = await detectAiDevice()
++  const budgetMB = aiBudgetMB(device, storedGpuMemoryGB(), learnedGpuBudgetMB(device))
++  const batch = spaceBatchFor(budgetMB)
++
++  const [, startMs] = await timed(() => embedSpaceQuery(fixture.queries[0]!.text))
++  await send('start from stored files and first search', { ms: startMs })
++
++  const searchMs: number[] = []
++  const searchMatch: number[] = []
++  for (const query of fixture.queries) {
++    const [vector, ms] = await timed(() => embedSpaceQuery(query.text))
++    searchMs.push(ms)
++    searchMatch.push(cosine(vector, decode(query.vector)))
++  }
++  await send('searches', {
++    count: searchMs.length,
++    medianMs: median(searchMs),
++    slowestMs: Math.max(...searchMs),
++    lowestMatchWithCpu: Math.min(...searchMatch),
++  })
++
++  const known = fixture.he.slice(0, 4)
++  const passageMatch: number[] = []
++  for (const { text, vector } of known) passageMatch.push(cosine((await embedSpacePassages([text]))[0]!, decode(vector)))
++  await send('passages checked', { count: known.length, lowestMatchWithCpu: Math.min(...passageMatch) })
++
++  // Small first, and never more than the app would choose here.
++  for (const size of [1, 4, 8, 16].filter((size) => size <= batch.size)) {
++    const passages = longPassages(size)
++    const [, firstMs] = await timed(() => embedSpacePassages(passages))
++    await send(`read ${size} at once, first time`, { ms: firstMs })
++    if (firstMs > TOO_SLOW_MS) {
++      await send('stopped', { reason: `${size} at once took over ${TOO_SLOW_MS / 1000} s, so no larger batch was tried` })
++      break
++    }
++    const again: number[] = []
++    for (let i = 0; i < 3; i++) again.push((await timed(() => embedSpacePassages(passages)))[1])
++    await send(`read ${size} at once`, { medianMs: median(again), msPerPassage: Math.round(median(again) / size) })
++  }
++  await send('done', {})
++}
++
++async function main() {
++  const device = await detectAiDevice()
++  if (location.search === '') {
++    const batch = spaceBatchFor(aiBudgetMB(device, storedGpuMemoryGB(), learnedGpuBudgetMB(device)))
++    await send('device', { device, browser: navigator.userAgent, appBatch: batch })
++  }
++  if (!device.webgpu) return send('failed', { error: 'This browser has no WebGPU here' })
++  await (location.search === '' ? download() : measure())
++}
++
++main().catch((err) => send('failed', { error: err instanceof Error ? err.message : String(err) }))
+diff --git a/scripts/weak-device-test/run.ts b/scripts/weak-device-test/run.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8aac15ac76a6b64598af560d720ab835fdb2b8bd
+--- /dev/null
++++ b/scripts/weak-device-test/run.ts
+@@ -0,0 +1,228 @@
++/**
++ * Measures One Space's text model on this computer's own graphics, in the
++ * background (docs/one-space-plan.md, phase 3):
++ *
++ *   npx tsx scripts/weak-device-test/run.ts
++ *
++ * No window opens. It builds a small page around the app's own model client,
++ * opens it in a hidden Chrome or Edge with a temporary profile, downloads the
++ * model (207 MB) and reads real Hebrew text. It needs no database, server or
++ * .env. The temporary folder, model included, is deleted at the end. The result
++ * goes to .claude/evidence/weak-device/, which git ignores.
++ *
++ * Options: --browser=<path>, and --flag=<browser flag>, as often as needed.
++ */
++import { spawn, type ChildProcess } from 'node:child_process'
++import { existsSync } from 'node:fs'
++import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
++import { createServer } from 'node:http'
++import type { AddressInfo } from 'node:net'
++import os from 'node:os'
++import path from 'node:path'
++import { createInterface } from 'node:readline'
++import { fileURLToPath } from 'node:url'
++import ts from 'typescript'
++import { build } from 'vite'
++
++const HERE = path.dirname(fileURLToPath(import.meta.url))
++const REPO = path.resolve(HERE, '../..')
++/** Nothing heard from the page for this long: the graphics or the download is stuck. */
++const SILENCE_LIMIT_MS = 10 * 60_000
++
++interface Report {
++  step: string
++  at: number
++  [key: string]: unknown
++}
++interface MemorySample {
++  at: number
++  gpuMB: number
++}
++
++const option = (name: string) =>
++  process.argv.filter((arg) => arg.startsWith(`--${name}=`)).map((arg) => arg.slice(name.length + 3))
++
++function findBrowser(): string {
++  const roots = [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env['LOCALAPPDATA']]
++  const windows = roots.flatMap((root) =>
++    root
++      ? [path.join(root, 'Google/Chrome/Application/chrome.exe'), path.join(root, 'Microsoft/Edge/Application/msedge.exe')]
++      : []
++  )
++  const others = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome']
++  const found = [...option('browser'), ...windows, ...others].find((file) => existsSync(file))
++  if (!found) throw new Error('No Chrome or Edge found. Name one with --browser=<path>')
++  return found
++}
++
++/**
++ * Graphics memory of our own browser only, about once a second. The class names
++ * are the same in every Windows language, unlike the performance counters' names.
++ */
++function watchMemory(profile: string, samples: MemorySample[]): ChildProcess | null {
++  if (process.platform !== 'win32') return null
++  const script = `
++    while ($true) {
++      $ids = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*--type=gpu-process*' -and $_.CommandLine -like '*${path.basename(profile)}*' } | ForEach-Object { $_.ProcessId })
++      foreach ($id in $ids) {
++        $sum = (Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory | Where-Object { $_.Name -like "pid_$($id)_*" } | Measure-Object -Property TotalCommitted -Sum).Sum
++        if ($sum) { Write-Output $sum }
++      }
++      Start-Sleep -Milliseconds 1000
++    }`
++  const watcher = spawn(
++    'powershell.exe',
++    ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
++    { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
++  )
++  watcher.on('error', () => console.warn('Graphics memory could not be read, so it will be missing.'))
++  createInterface({ input: watcher.stdout }).on('line', (line) => {
++    const bytes = Number(line)
++    if (bytes > 0) samples.push({ at: Date.now(), gpuMB: Math.round(bytes / 1024 ** 2) })
++  })
++  return watcher
++}
++
++/** The app's own path aliases. Vite applies tsconfig's only to files it includes, and scripts/ isn't. */
++function appAliases() {
++  const { config } = ts.readConfigFile(path.join(REPO, 'tsconfig.json'), ts.sys.readFile)
++  const paths = config.compilerOptions.paths as Record<string, string[]>
++  return Object.entries(paths)
++    .filter(([from]) => from.endsWith('/*'))
++    // The longest first: `@/ai/*` before `@/*`.
++    .sort(([a], [b]) => b.length - a.length)
++    .map(([from, [to]]) => ({ find: from.slice(0, -2), replacement: path.join(REPO, to!.slice(0, -2)) }))
++}
++
++const buildPage = (outDir: string) =>
++  build({
++    configFile: false,
++    envDir: false,
++    root: HERE,
++    logLevel: 'error',
++    publicDir: false,
++    resolve: { alias: appAliases() },
++    worker: { format: 'es' },
++    build: { outDir, emptyOutDir: true, target: 'esnext', chunkSizeWarningLimit: 100_000 },
++  })
++
++const TYPES: Record<string, string> = {
++  '.html': 'text/html; charset=utf-8',
++  '.js': 'text/javascript',
++  '.mjs': 'text/javascript',
++  '.wasm': 'application/wasm',
++}
++
++async function main() {
++  // The browser inherits it, so whoever uses the computer goes first.
++  os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL)
++
++  const browser = findBrowser()
++  const temp = await mkdtemp(path.join(os.tmpdir(), 'stashly-weak-device-'))
++  const site = path.join(temp, 'site')
++  // Its name is unique, which is how the memory watch finds our browser alone.
++  const profile = path.join(temp, `profile-${path.basename(temp)}`)
++  const reports: Report[] = []
++  const memory: MemorySample[] = []
++  const children: ChildProcess[] = []
++  let finish: (failure: string | null) => void = () => {}
++  const finished = new Promise<string | null>((resolve) => (finish = resolve))
++  let silence: NodeJS.Timeout | undefined
++  const heard = () => {
++    clearTimeout(silence)
++    silence = setTimeout(() => finish(`Nothing heard for ${SILENCE_LIMIT_MS / 60_000} minutes`), SILENCE_LIMIT_MS)
++  }
++
++  const server = createServer(async (req, res) => {
++    const { pathname } = new URL(req.url ?? '/', 'http://localhost')
++    if (req.method === 'POST' && pathname === '/report') {
++      let body = ''
++      for await (const chunk of req) body += chunk
++      res.writeHead(204).end()
++      const report = JSON.parse(body) as Report
++      reports.push(report)
++      const { step, at: _at, ...rest } = report
++      console.log(`${step}: ${JSON.stringify(rest)}`)
++      heard()
++      if (step === 'done') finish(null)
++      if (step === 'failed') finish(String(report.error))
++      return
++    }
++    const file = path.join(site, pathname === '/' ? 'index.html' : pathname)
++    try {
++      if (!file.startsWith(site + path.sep)) throw new Error('Outside the test page')
++      const content = await readFile(file)
++      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(content)
++    } catch {
++      res.writeHead(404).end()
++    }
++  })
++
++  let failure: string | null = null
++  try {
++    console.log('Building the test page…')
++    await buildPage(site)
++    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
++    const { port } = server.address() as AddressInfo
++
++    const hidden = spawn(
++      browser,
++      [
++        '--headless=new',
++        `--user-data-dir=${profile}`,
++        '--no-first-run',
++        '--no-default-browser-check',
++        '--disable-extensions',
++        '--disable-sync',
++        '--mute-audio',
++        ...option('flag'),
++        `http://127.0.0.1:${port}/`,
++      ],
++      { windowsHide: true, stdio: 'ignore' }
++    )
++    children.push(hidden)
++    hidden.on('error', (err) => finish(err.message))
++    hidden.on('exit', (code) => finish(`The browser ended by itself (${code})`))
++    const watcher = watchMemory(profile, memory)
++    if (watcher) children.push(watcher)
++    console.log('Testing in a hidden browser. The model download comes first.')
++    heard()
++    failure = await finished
++  } catch (err) {
++    failure = err instanceof Error ? err.message : String(err)
++  } finally {
++    clearTimeout(silence)
++    for (const child of children) child.kill()
++    server.closeAllConnections()
++    server.close()
++  }
++
++  // A step's memory is the highest sample between the step before it and its own report.
++  const steps = reports.map((report, i) => {
++    const from = reports[i - 1]?.at ?? 0
++    const during = memory.filter(({ at }) => at > from && at <= report.at).map(({ gpuMB }) => gpuMB)
++    return { ...report, peakGpuMB: during.length > 0 ? Math.max(...during) : null }
++  })
++  const result = {
++    finished: failure === null,
++    failure,
++    system: `${os.platform()} ${os.release()}`,
++    processor: os.cpus()[0]?.model ?? null,
++    ramGB: Math.round(os.totalmem() / 1024 ** 3),
++    steps,
++  }
++  const outDir = path.join(REPO, '.claude/evidence/weak-device')
++  await mkdir(outDir, { recursive: true })
++  const outFile = path.join(outDir, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
++  await writeFile(outFile, JSON.stringify(result, null, 2))
++  // Windows lets go of the profile a moment after the browser ends.
++  await rm(temp, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 }).catch(() =>
++    console.warn(`Could not delete ${temp}. It can be deleted by hand.`)
++  )
++
++  console.log(JSON.stringify(result, null, 2))
++  console.log(`\n${failure === null ? 'Finished' : `Stopped: ${failure}`}. Saved to ${outFile}`)
++  process.exitCode = failure === null ? 0 : 1
++}
++
++void main()

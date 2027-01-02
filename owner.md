@@ -1,0 +1,15 @@
+# Decisions and ways of working that hold for all work
+Updated: 2026-12-27T22:44Z · [session](https://claude.ai/code/session_014kBKiwb5LiVtte88EJvUwA)
+- Only free services. Everything runs locally first; no domain and no production yet. GitHub is the project's home. (25 Dec)
+- On Fly there are only the preview (`stashly-preview`), Postgres and PgBouncer. No production app was ever created. The public Fly site named plain `stashly` is an unrelated product with the same name: leave it alone. (27 Dec)
+- Changes are looked at on the preview app. Every push to a PR and every merge to `main` rebuilds it, docs-only changes excepted (#71). (27 Dec)
+- No assumptions: check against the real thing first, then report the result. What can't be checked is said plainly. (27 Dec)
+- Answer in English and briefly: direct links, short tables, no plan in place of work.
+- A feature is ready only when it works on weak devices: a computer with only Intel graphics, and a phone. The GTX 1650 computer is no longer available. (27 Dec)
+- Plans rest on measured numbers, not estimates. Look in `docs/measurements/` before measuring again. (27 Dec)
+- Real services in every test; Stripe is the only fake. Capture a "before" ahead of any change. (25 Dec)
+- Tests on a Windows PC run headless in the background, with nothing on screen. (25 Dec)
+- At most two parallel workers, and a cheaper model for bulk reading: eight used a whole five-hour allowance in six minutes. (25 Dec)
+- **The env never changes without the owner's approval:** nothing added, changed or removed in `.env`, `.env.example` or the variables on GitHub, Fly or a cloud environment, and no code that needs a new variable. Ask each time. (27 Dec)
+- Earmark stays as it is. Ask before changing it. (26 Dec)
+- No repeated requests to connect to the Windows PC from a cloud session: every request is a pop-up, and the owner has said to stop them. Prepare such work so that a session already on that PC can run it in one background command. (27 Dec)
