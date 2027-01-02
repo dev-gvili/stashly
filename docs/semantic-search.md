@@ -48,10 +48,12 @@ once its row exists, whether or not its card is on screen. The steps:
    `/api/items`. The server (`saveMediaMetadata` in
    `app/.server/search-actions.ts`) writes the facets and `Search.content`,
    splits the text with `chunkText` and replaces the item's chunks with
-   `upsertSearchChunks`, then answers with the chunks to embed.
-2. **Vectors** (`embed.machine.ts`). Embeds the chunks in the browser and posts
-   them back with `save_search_chunk_embeddings`; `setSearchChunkVectors`
-   writes them with raw SQL (Prisma can't write a `vector` column).
+   `upsertSearchChunks`. The browser keeps only that there are some.
+2. **Vectors** (`embed.machine.ts`). Asks for the file's chunks that have no
+   vector (`GET /api/items?intent=pending_search_embeddings&itemId=…`,
+   `findItemChunksToEmbed`), embeds them in the browser and posts the result
+   back with `save_search_chunk_embeddings`; `setSearchChunkVectors` writes it
+   with raw SQL (Prisma can't write a `vector` column).
 3. **OCR**, when a PDF's text comes back empty. It runs as a feature of the
    registry (`app/ai/registry.ts`, through `feature.machine.ts`); the older
    `ocr.machine.ts` runs only behind the `stashly:ai-registry` dev switch.
@@ -105,7 +107,7 @@ measurements are in tech-debt item 54.
 
 A tab closed before the vectors were posted leaves chunks with a null
 `vector`. `useEmbeddingBackfill` (mounted in the app layout) asks for the
-user's own unembedded chunks (`GET /api/items?intent=pending_search_embeddings`)
+user's own unembedded chunks (`GET /api/items?intent=pending_search_embeddings`, without an `itemId`)
 and embeds them on a later visit, one tab at a time. Scanned PDFs and images that
 never got their text are picked up by the idle AI backfill
 ([ai-pipeline.md](ai-pipeline.md)). Files of a type that only

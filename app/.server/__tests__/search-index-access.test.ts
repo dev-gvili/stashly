@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { prisma } from '@/services/db'
 import {
   appendSearchPage,
+  findItemChunksToEmbed,
   getHitPassages,
   IMAGE_CAPTION_SECTION,
   saveImageCaption,
@@ -348,5 +349,30 @@ describe('searchItemsHybrid hit count', () => {
     expect(row(both)?.passage?.lineNum).toBeNull() // one line: no locator to invent
     // Admitted by the body's substring match; still a content match, not a similar name.
     expect(row(midOnly)).toMatchObject({ matchKind: 'content', hitCount: 0 })
+  })
+})
+
+describe('findItemChunksToEmbed', () => {
+  it('returns the passages with no vector yet, in order, to someone who may write', async () => {
+    const item = await makeItem('to-embed')
+    const [first, second] = await saveMediaMetadata(ownerId, {
+      itemId: item,
+      documentText: Array.from({ length: 900 }, (_, i) => `word${i}`).join(' '),
+    })
+    expect((await findItemChunksToEmbed(ownerId, item)).slice(0, 2).map((c) => c.id)).toEqual([first!.id, second!.id])
+
+    await setSearchChunkVectors(ownerId, [{ chunkId: first!.id, vector: vector() }])
+    const left = await findItemChunksToEmbed(ownerId, item)
+    expect(left[0]).toEqual({ id: second!.id, content: second!.content })
+  })
+
+  it('refuses a stranger, and someone who may only read', async () => {
+    const item = await makeItem('not-yours-to-embed')
+    await makeChunk(item)
+    await expect(findItemChunksToEmbed(strangerId, item)).rejects.toMatchObject(FORBIDDEN)
+    await grant(strangerId, item, 'read')
+    await expect(findItemChunksToEmbed(strangerId, item)).rejects.toMatchObject(FORBIDDEN)
+    await grant(strangerId, item, 'write')
+    expect(await findItemChunksToEmbed(strangerId, item)).toHaveLength(1)
   })
 })

@@ -18,11 +18,6 @@ afterEach(() => {
 const textFile = () =>
   new File(['hello world'], 'notes.md', { type: 'text/markdown' })
 
-const chunks = [
-  { id: 'c1', content: 'hello' },
-  { id: 'c2', content: 'world' },
-]
-
 /** Actor stubs where every step succeeds; a test overrides only what it checks. */
 function stubs(over: Record<string, unknown> = {}) {
   return {
@@ -31,7 +26,7 @@ function stubs(over: Record<string, unknown> = {}) {
       documentText: 'hello world',
       needsOcr: false,
     })),
-    saveMetadataToServer: fromPromise(async () => chunks),
+    saveMetadataToServer: fromPromise(async () => true),
     ...over,
     // eslint-disable-next-line no-restricted-syntax -- test stub standing in for a child machine or actor, only the events this test sends exist
   } as any
@@ -56,13 +51,13 @@ async function run(over: Record<string, unknown> = {}) {
 }
 
 describe('indexingItemMachine — normal file', () => {
-  it('saves the metadata, announces it, and hands the chunks back for embedding', async () => {
+  it('saves the metadata, announces it, and says its text needs vectors', async () => {
     const { output, emitted } = await run()
 
     expect(output).toMatchObject({
       itemId: 'i1',
       outcome: 'indexed',
-      chunks,
+      needsVectors: true,
       needsOcr: false,
     })
     expect(output.file).toBeInstanceOf(File)
@@ -76,12 +71,12 @@ describe('indexingItemMachine — normal file', () => {
     expect(actor.getSnapshot().value).toBe('indexed')
   })
 
-  it('hands back no chunks when the server cut none', async () => {
+  it('needs no vectors when the server cut no passages', async () => {
     const { output } = await run({
-      saveMetadataToServer: fromPromise(async () => []),
+      saveMetadataToServer: fromPromise(async () => false),
     })
 
-    expect(output.chunks).toEqual([])
+    expect(output.needsVectors).toBe(false)
     expect(output.outcome).toBe('indexed')
   })
 })
@@ -129,7 +124,7 @@ describe('indexingItemMachine — metadata save', () => {
       saveMetadataToServer: fromPromise(async () => {
         calls++
         if (calls < 2) throw new Error('503')
-        return chunks
+        return true
       }),
     })
     await vi.advanceTimersByTimeAsync(3_000)
@@ -159,7 +154,7 @@ describe('indexingItemMachine — metadata save', () => {
     ['a zip', {}],
     ['only client-only keys', { needsOcr: false }],
   ])('makes no request and announces no save for %s', async (_, metadata) => {
-    const save = vi.fn(async () => chunks)
+    const save = vi.fn(async () => true)
     const { output, emitted } = await run({
       readMetadataFromFile: fromPromise(async () => metadata),
       saveMetadataToServer: fromPromise(save),
@@ -167,11 +162,11 @@ describe('indexingItemMachine — metadata save', () => {
 
     expect(save).not.toHaveBeenCalled()
     expect(emitted).toEqual([])
-    expect(output).toMatchObject({ outcome: 'indexed', chunks: [], needsOcr: false })
+    expect(output).toMatchObject({ outcome: 'indexed', needsVectors: false, needsOcr: false })
   })
 
   it('ends failed without a request when the file cannot be read', async () => {
-    const save = vi.fn(async () => chunks)
+    const save = vi.fn(async () => true)
     const { output } = await run({
       readMetadataFromFile: fromPromise(async () => {
         throw new Error('worker timeout')

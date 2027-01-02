@@ -163,6 +163,15 @@ describe('thumbnailManager — memory lane', () => {
 
     expect(hasHeldFile('a')).toBe(false)
   })
+
+  it('lets go of a finished job, and of the thumbnail it made', () => {
+    const m = startManager()
+    enqueue(m, 'a', 'fromMemory')
+    expect(Object.keys(m.getSnapshot().children)).toEqual(['thumb-a'])
+
+    finish(m, 'a')
+    expect(Object.keys(m.getSnapshot().children)).toEqual([])
+  })
 })
 
 describe('thumbnailManager — download lane', () => {

@@ -20,6 +20,8 @@
  * **Side effect:** uploads real files and creates folders in the E2E user's
  * stash and bucket, all named `e2e-upload-*`.
  */
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { test, expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { UploadPage } from './pages/upload.page'
@@ -117,6 +119,75 @@ test.describe('upload — filing', () => {
         page.locator('[data-slot="item-card"]').filter({ hasText: f.name })
       ).toBeVisible({ timeout: 15_000 })
     }
+  })
+})
+
+test.describe('upload — a folder', () => {
+  test('files every file in the folder it came from', async ({ page }, testInfo) => {
+    const { uploadPage, folderId } = await openEmptyFolder(page)
+    const top = `e2e-upload-dir-${runId()}`
+    const disk = testInfo.outputPath(top)
+    await mkdir(path.join(disk, 'deep'), { recursive: true })
+    await writeFile(path.join(disk, 'top.txt'), 'top')
+    await writeFile(path.join(disk, 'deep', 'below.txt'), 'below')
+
+    await uploadPage.openPanel()
+    const resolved = page.waitForResponse(
+      (res) => res.url().includes('/api/items') && Boolean(res.request().postData()?.includes('resolve_upload_folders'))
+    )
+    await page.locator('[data-testid="upload-drop-area"] input[webkitdirectory]').first().setInputFiles(disk)
+    const { folders } = (await (await resolved).json()) as { folders: Record<string, string> }
+    for (const name of ['top.txt', 'below.txt']) await uploadPage.waitForItemCreated(name)
+
+    await uploadPage.gotoFolder(TEST_USER_ID, folderId)
+    await uploadPage.expectCardInGrid(top)
+    await uploadPage.gotoFolder(TEST_USER_ID, folders[top]!)
+    await uploadPage.expectCardInGrid('top.txt')
+    await uploadPage.gotoFolder(TEST_USER_ID, folders[`${top}/deep`]!)
+    await uploadPage.expectCardInGrid('below.txt')
+  })
+})
+
+test.describe('upload — pause, resume and cancel', () => {
+  test('a paused file goes on when resumed, a cancelled one is never filed', async ({ page }) => {
+    const { uploadPage, folderId } = await openEmptyFolder(page)
+    const id = runId()
+    const [paused, cancelled, untouched] = ['paused', 'cancelled', 'untouched'].map((name) => `e2e-upload-${id}-${name}.txt`) as [string, string, string]
+    const row = (name: string) => page.locator('li[id^="media-file-"]').filter({ hasText: name })
+    /** The controls show beside the row's progress while the pointer is on it. */
+    const press = async (name: string, button: 'Pause' | 'Resume' | 'Cancel') => {
+      await row(name).locator('svg[viewBox="0 0 100 100"]').hover()
+      await page.getByRole('button', { name: button, exact: true }).click()
+      await page.mouse.move(0, 0)
+      await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
+    }
+
+    // The bytes wait here, so the files are still uploading when they are told to stop.
+    let letGo = () => {}
+    const held = new Promise<void>((resolve) => (letGo = resolve))
+    await page.route((url) => url.searchParams.has('partNumber'), async (route) => {
+      await held
+      // A paused or cancelled file has dropped its request by now.
+      await route.continue().catch(() => {})
+    })
+
+    await uploadPage.dropFiles([paused, cancelled, untouched].map((name) => ({ name, sizeBytes: 5_000, type: 'text/plain' })))
+    for (const name of [paused, cancelled, untouched]) await expect(row(name)).toHaveAttribute('data-state', 'uploading')
+
+    await press(paused, 'Pause')
+    await expect(row(paused)).toHaveAttribute('data-state', 'paused')
+    await press(cancelled, 'Cancel')
+    await expect(row(cancelled)).toHaveAttribute('data-state', 'aborted')
+
+    letGo()
+    await uploadPage.waitForItemCreated(untouched)
+    await expect(row(paused)).toHaveAttribute('data-state', 'paused')
+    await press(paused, 'Resume')
+    await uploadPage.waitForItemCreated(paused)
+
+    await uploadPage.gotoFolder(TEST_USER_ID, folderId)
+    for (const name of [paused, untouched]) await uploadPage.expectCardInGrid(name)
+    await expect(page.locator('[data-slot="item-card"]').filter({ hasText: cancelled })).toHaveCount(0)
   })
 })
 

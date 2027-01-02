@@ -24,7 +24,7 @@
  * This machine schedules; it does not compute. The per-item work lives in
  * `thumbnail-item.machine.ts`.
  */
-import { setup, assign, raise, type AnyActorRef } from 'xstate'
+import { setup, assign, enqueueActions, raise, type AnyActorRef } from 'xstate'
 import { thumbnailItemMachine } from './thumbnail-item.machine'
 import { markAttempted, rememberFailure, whenIdle } from './attempt-store'
 import { releaseFile } from './held-files'
@@ -159,17 +159,19 @@ export const thumbnailManagerMachine = setup({
     /**
      * Frees the finished job's slot. A download job that produced nothing goes
      * on the permanent skip list, so the original is never downloaded again
-     * for nothing.
+     * for nothing. Lets go of the job's machine: XState keeps a finished child,
+     * and with it the file and its thumbnail, until it is stopped.
      */
-    freeSlot: assign(({ context, event }) => {
-      if (event.type !== 'child.settled') return {}
+    freeSlot: enqueueActions(({ context, event, enqueue }) => {
+      if (event.type !== 'child.settled') return
       const entry = context.running.get(event.itemId)
       if (entry?.mode === 'fromDownload' && !event.thumbnailed) {
         rememberFailure(event.itemId)
       }
       const running = new Map(context.running)
       running.delete(event.itemId)
-      return { running }
+      enqueue.stopChild(`thumb-${event.itemId}`)
+      enqueue.assign({ running })
     }),
 
     startQueuedMemoryJobs: assign(({ context, spawn, self }) =>

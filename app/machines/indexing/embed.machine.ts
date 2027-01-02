@@ -1,10 +1,15 @@
 /**
- * Gives one set of chunks their vectors: a file's text, or one OCR page.
+ * Gives a file's passages their vectors: those the server holds without one.
  *
  * ```
- * embeddingChunks → savingVectors ⇄ waitingToRetryVectorSave → embedded
- *        └─ GPU error, wrong vector count, save gave up ──────→ withoutVectors
+ * loadingChunks ── none without a vector ──→ embedded
+ * loadingChunks → embeddingChunks → savingVectors ⇄ waitingToRetryVectorSave → embedded
+ *        └─ load or GPU error, wrong vector count, save gave up ──────────→ withoutVectors
  * ```
+ *
+ * The text is loaded here, when the job's turn comes, not handed over with the
+ * job: jobs wait for the whole upload to end, and 10,000 files' text waiting
+ * with them is tens of megabytes.
  *
  * Vector embedding only. It runs in the indexing queue's deferred lane, which
  * starts once uploads have been idle for a moment, so the GPU work never holds
@@ -16,7 +21,7 @@
  * vectors later, so it ends in `withoutVectors`.
  */
 import { setup, assign } from 'xstate'
-import { embedChunksOnGpu, saveVectorsToServer } from './indexing.actors'
+import { embedChunksOnGpu, loadChunksToEmbed, saveVectorsToServer } from './indexing.actors'
 import {
   MAX_ATTEMPTS,
   RETRY_DELAY_MS,
@@ -28,6 +33,7 @@ import type {
   EmbedInput,
   EmbedOutcome,
   EmbedOutput,
+  SearchChunkDraft,
 } from './indexing.types'
 
 export const embedMachine = setup({
@@ -38,6 +44,7 @@ export const embedMachine = setup({
   },
 
   actors: {
+    loadChunksToEmbed,
     embedChunksOnGpu,
     saveVectorsToServer,
   },
@@ -48,6 +55,8 @@ export const embedMachine = setup({
   },
 
   guards: {
+    /** Every passage has its vector already: an earlier job took them all. */
+    nothingToEmbed: ({ event }) => outputOf<SearchChunkDraft[]>(event).length === 0,
     /** The vector save still has retries left. */
     canRetry: ({ context }) => context.attempts < MAX_ATTEMPTS,
     /**
@@ -59,6 +68,9 @@ export const embedMachine = setup({
   },
 
   actions: {
+    storeChunks: assign({
+      chunks: ({ event }) => outputOf<SearchChunkDraft[]>(event),
+    }),
     storeVectors: assign({
       vectors: ({ event }) => outputOf<number[][]>(event),
     }),
@@ -78,10 +90,10 @@ export const embedMachine = setup({
 }).createMachine({
   id: 'embed',
   description:
-    "Turns one set of chunks into vectors on the GPU and saves them: a file's text, or one OCR page.",
+    "Loads a file's passages that have no vector, turns them into vectors on the GPU and saves them.",
   context: ({ input }) => ({
     itemId: input.itemId,
-    chunks: input.chunks,
+    chunks: [],
     vectors: null,
     attempts: 0,
     outcome: null,
@@ -90,9 +102,23 @@ export const embedMachine = setup({
     itemId: context.itemId,
     outcome: context.outcome ?? 'withoutVectors',
   }),
-  initial: 'embeddingChunks',
+  initial: 'loadingChunks',
 
   states: {
+    loadingChunks: {
+      description:
+        "GET /api/items pending_search_embeddings. The file's saved passages that have no vector: its text, its OCR pages, its caption.",
+      invoke: {
+        src: 'loadChunksToEmbed',
+        input: ({ context }) => ({ itemId: context.itemId }),
+        onDone: [
+          { guard: 'nothingToEmbed', target: 'embedded' },
+          { target: 'embeddingChunks', actions: 'storeChunks' },
+        ],
+        onError: { target: 'withoutVectors', actions: 'warnVectorsMissing' },
+      },
+    },
+
     embeddingChunks: {
       description:
         "Turns every chunk's text into a 768-dimension vector on the GPU, through the shared WebGPU queue (ai-queue.ts), 16 chunks per GPU call.",

@@ -26,6 +26,7 @@ const twoVectors = [
 /** Actor stubs where every step succeeds; a test overrides only what it checks. */
 function stubs(over: Record<string, unknown> = {}) {
   return {
+    loadChunksToEmbed: fromPromise(async () => chunks),
     embedChunksOnGpu: fromPromise(async () => twoVectors),
     saveVectorsToServer: fromPromise(async () => undefined),
     ...over,
@@ -35,13 +36,46 @@ function stubs(over: Record<string, unknown> = {}) {
 
 function start(over: Record<string, unknown> = {}) {
   const actor = createActor(embedMachine.provide({ actors: stubs(over) }), {
-    input: { itemId: 'i1', chunks },
+    input: { itemId: 'i1' },
   })
   actor.start()
   return actor
 }
 
 describe('embedMachine', () => {
+  it('asks for the passages of its own file, and embeds those', async () => {
+    const load = vi.fn(async ({ input }: { input: { itemId: string } }) => (input.itemId === 'i1' ? chunks : []))
+    const embed = vi.fn(async (_: { input: { chunks: typeof chunks } }) => twoVectors)
+    await toPromise(
+      start({ loadChunksToEmbed: fromPromise(load), embedChunksOnGpu: fromPromise(embed) })
+    )
+
+    expect(embed.mock.calls[0]![0].input.chunks).toEqual(chunks)
+  })
+
+  it('embeds and saves nothing when every passage has its vector', async () => {
+    const embed = vi.fn(async () => twoVectors)
+    const output = await toPromise(
+      start({ loadChunksToEmbed: fromPromise(async () => []), embedChunksOnGpu: fromPromise(embed) })
+    )
+
+    expect(embed).not.toHaveBeenCalled()
+    expect(output.outcome).toBe('embedded')
+  })
+
+  it('ends withoutVectors when the passages cannot be loaded', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const output = await toPromise(
+      start({
+        loadChunksToEmbed: fromPromise(async () => {
+          throw new Error('503')
+        }),
+      })
+    )
+
+    expect(output.outcome).toBe('withoutVectors')
+  })
+
   it('embeds every chunk, saves the vectors, and ends embedded', async () => {
     const saveVectors = vi.fn(async () => undefined)
     const output = await toPromise(

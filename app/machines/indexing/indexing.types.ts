@@ -34,8 +34,8 @@ export interface IndexItemContext {
   file: File
   /** What `extractMediaMetadata` read from the file; null until it returns. */
   metadata: MediaMetadata | null
-  /** Rows `save_media_metadata` created, each needing a vector from `embed.machine`. */
-  chunks: SearchChunkDraft[]
+  /** The save cut the file's text into passages, which `embed.machine` gives vectors. */
+  needsVectors: boolean
   /** Retry budget for the metadata save. */
   attempts: number
   /** Why the machine ended in `failed`, for the console. */
@@ -54,14 +54,14 @@ export type IndexOutcome = 'indexed' | 'failed'
 
 /**
  * What the metadata machine hands back to the queue when it finishes. The
- * queue turns `chunks` into an `embed.machine` job and `needsOcr` into an
+ * queue turns `needsVectors` into an `embed.machine` job and `needsOcr` into an
  * `ocr.machine` job.
  */
 export interface IndexItemOutput {
   itemId: string
   outcome: IndexOutcome
-  /** Chunks the server cut the file's text into, waiting for vectors. */
-  chunks: SearchChunkDraft[]
+  /** The server holds passages of the file's text that wait for vectors. */
+  needsVectors: boolean
   /** A PDF with no text layer: its text has to come from OCR. */
   needsOcr: boolean
   /** The uploaded file, which OCR reads. */
@@ -87,16 +87,21 @@ export type IndexItemEmitted =
 
 // ── Embed machine (embed.machine.ts) ───────────────────────────────────────
 
-/** One set of chunks to embed: a file's text, or one OCR page. */
+/**
+ * A file with saved passages that have no vector yet. It names the file only,
+ * and `embed.machine` asks the server for the passages when its turn comes: jobs
+ * wait for a whole upload to end, and the text of 10,000 files must not wait
+ * with them in memory.
+ */
 export interface EmbedJob {
   itemId: string
-  chunks: SearchChunkDraft[]
 }
 
 export type EmbedInput = EmbedJob
 
 export interface EmbedContext {
   itemId: string
+  /** The passages to embed; empty until the server returns them. */
   chunks: SearchChunkDraft[]
   /** One vector per chunk, in chunk order; null until embedding returns. */
   vectors: number[][] | null
@@ -222,8 +227,6 @@ export interface IndexQueueContext {
   deferred: DeferredJob[]
   /** Job key → running embed, OCR or caption machine. */
   deferredRunning: Map<string, AnyActorRef>
-  /** Numbers embed jobs: a scanned PDF hands one per page for the same item. */
-  deferredSeq: number
 }
 
 export type IndexQueueEvent =
@@ -233,8 +236,8 @@ export type IndexQueueEvent =
   | { type: 'item.metadataSaved'; itemId: string }
   /** A metadata machine finished, whatever the outcome. Frees its slot. */
   | { type: 'item.finished'; output: IndexItemOutput }
-  /** An OCR machine saved a page, or a caption machine its caption; the chunks need an embed job. */
-  | { type: 'deferred.chunks'; itemId: string; chunks: SearchChunkDraft[] }
+  /** An OCR machine saved a page, or a caption machine its caption; the item needs an embed job. */
+  | { type: 'deferred.chunks'; itemId: string }
   /** An embed, OCR or caption machine finished. Frees its slot. */
   | { type: 'deferred.finished'; key: string }
   /** Run a feature now, ahead of the waiting jobs (a button press, not an upload). */

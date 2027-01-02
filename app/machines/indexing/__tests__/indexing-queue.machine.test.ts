@@ -50,7 +50,7 @@ const stubItemMachine = setup({
   output: ({ context }) => ({
     itemId: context.itemId,
     outcome: 'indexed',
-    chunks: [],
+    needsVectors: false,
     needsOcr: false,
     file: context.file,
     ...outputs[context.itemId],
@@ -259,9 +259,9 @@ describe('indexingQueue — image captions', () => {
     enqueueImage(q, 'img')
     send(q, 'img', 'FINISH')
     const caption = q.getSnapshot().context.deferredRunning.get('caption-img')!
-    caption.send({ type: 'CHUNKS', chunks: chunk('c1') })
+    caption.send({ type: 'CHUNKS', needsVectors: true })
 
-    expect(deferredRunning(q)).toEqual(['caption-img', 'embed-img-0'])
+    expect(deferredRunning(q)).toEqual(['caption-img', 'embed-img'])
   })
 
   it('captions nothing when the Caption switch is off', () => {
@@ -297,17 +297,17 @@ describe('indexingQueue — deferred lane', () => {
   it("embeds a finished file's chunks, then OCRs it when it is a scanned PDF", () => {
     const q = startQueue()
     q.send({ type: 'pauseDeferred' })
-    outputs = { a: { chunks: chunk('a1'), needsOcr: true } }
+    outputs = { a: { needsVectors: true, needsOcr: true } }
     enqueue(q, 'a')
     send(q, 'a', 'FINISH')
 
-    expect(deferredQueued(q)).toEqual(['embed-a-0', 'ocr-a'])
+    expect(deferredQueued(q)).toEqual(['embed-a', 'ocr-a'])
     expect(deferredRunning(q)).toEqual([])
   })
 
   it('queues nothing for a file with no chunks and no OCR, or one that failed', () => {
     const q = startQueue()
-    outputs = { b: { outcome: 'failed', chunks: chunk('b1'), needsOcr: true } }
+    outputs = { b: { outcome: 'failed', needsVectors: true, needsOcr: true } }
     enqueue(q, 'a')
     enqueue(q, 'b')
     send(q, 'a', 'FINISH')
@@ -321,9 +321,9 @@ describe('indexingQueue — deferred lane', () => {
     const q = startQueue()
     q.send({ type: 'pauseDeferred' })
     outputs = {
-      a: { chunks: chunk('a1') },
-      b: { chunks: chunk('b1') },
-      c: { chunks: chunk('c1') },
+      a: { needsVectors: true },
+      b: { needsVectors: true },
+      c: { needsVectors: true },
     }
     for (const id of ['a', 'b', 'c']) enqueue(q, id)
     for (const id of ['a', 'b']) send(q, id, 'FINISH')
@@ -332,41 +332,41 @@ describe('indexingQueue — deferred lane', () => {
     expect(deferredRunning(q)).toEqual([])
 
     q.send({ type: 'resumeDeferred' })
-    expect(deferredRunning(q)).toEqual(['embed-a-0', 'embed-b-1'])
-    expect(deferredQueued(q)).toEqual(['embed-c-2'])
+    expect(deferredRunning(q)).toEqual(['embed-a', 'embed-b'])
+    expect(deferredQueued(q)).toEqual(['embed-c'])
   })
 
   it(`runs ${DEFERRED_CONCURRENCY} deferred jobs at a time while running`, () => {
     const q = startQueue()
     outputs = {
-      a: { chunks: chunk('a1') },
-      b: { chunks: chunk('b1') },
-      c: { chunks: chunk('c1') },
+      a: { needsVectors: true },
+      b: { needsVectors: true },
+      c: { needsVectors: true },
     }
     for (const id of ['a', 'b', 'c']) enqueue(q, id)
     for (const id of ['a', 'b']) send(q, id, 'FINISH')
     send(q, 'c', 'FINISH')
 
-    expect(deferredRunning(q)).toEqual(['embed-a-0', 'embed-b-1'])
+    expect(deferredRunning(q)).toEqual(['embed-a', 'embed-b'])
 
-    finishDeferred(q, 'embed-a-0')
-    expect(deferredRunning(q)).toEqual(['embed-b-1', 'embed-c-2'])
+    finishDeferred(q, 'embed-a')
+    expect(deferredRunning(q)).toEqual(['embed-b', 'embed-c'])
   })
 
   it('lets a running job finish when paused, but starts no new one', () => {
     const q = startQueue()
-    outputs = { a: { chunks: chunk('a1') }, b: { chunks: chunk('b1') }, c: { chunks: chunk('c1') } }
+    outputs = { a: { needsVectors: true }, b: { needsVectors: true }, c: { needsVectors: true } }
     for (const id of ['a', 'b', 'c']) enqueue(q, id)
     for (const id of ['a', 'b']) send(q, id, 'FINISH')
     send(q, 'c', 'FINISH')
     q.send({ type: 'pauseDeferred' })
-    finishDeferred(q, 'embed-a-0')
+    finishDeferred(q, 'embed-a')
 
-    expect(deferredRunning(q)).toEqual(['embed-b-1'])
-    expect(deferredQueued(q)).toEqual(['embed-c-2'])
+    expect(deferredRunning(q)).toEqual(['embed-b'])
+    expect(deferredQueued(q)).toEqual(['embed-c'])
   })
 
-  it('turns each OCR page into an embed job', () => {
+  it("embeds an OCR's saved pages, one job at a time and one waiting", () => {
     const q = startQueue()
     outputs = { s: { needsOcr: true } }
     enqueue(q, 's')
@@ -374,10 +374,30 @@ describe('indexingQueue — deferred lane', () => {
     expect(deferredRunning(q)).toEqual(['ocr-s'])
 
     const ocr = q.getSnapshot().context.deferredRunning.get('ocr-s')!
-    ocr.send({ type: 'PAGE', chunks: chunk('p1') })
-    ocr.send({ type: 'PAGE', chunks: chunk('p2') })
+    for (const page of ['p1', 'p2', 'p3']) ocr.send({ type: 'PAGE', chunks: chunk(page) })
+    expect(deferredRunning(q)).toEqual(['ocr-s', 'embed-s'])
+    expect(deferredQueued(q)).toEqual(['embed-s'])
 
-    expect(deferredRunning(q)).toEqual(['ocr-s', 'embed-s-0'])
-    expect(deferredQueued(q)).toEqual(['embed-s-1'])
+    // A slot is free, but the item's embed job still runs: the next one waits.
+    ocr.send({ type: 'FINISH' })
+    expect(deferredRunning(q)).toEqual(['embed-s'])
+
+    finishDeferred(q, 'embed-s')
+    expect(deferredRunning(q)).toEqual(['embed-s'])
+    expect(deferredQueued(q)).toEqual([])
+  })
+})
+
+describe('indexingQueue — memory', () => {
+  it('lets go of every finished machine, and of the text it read', () => {
+    const q = startQueue()
+    outputs = { a: { needsVectors: true, needsOcr: true } }
+    enqueue(q, 'a')
+    send(q, 'a', 'FINISH')
+    expect(Object.keys(q.getSnapshot().children)).toEqual(['embed-a', 'ocr-a'])
+
+    finishDeferred(q, 'embed-a')
+    finishDeferred(q, 'ocr-a')
+    expect(Object.keys(q.getSnapshot().children)).toEqual([])
   })
 })

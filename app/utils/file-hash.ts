@@ -53,7 +53,7 @@ function getHashWorker(): Worker | null {
  * stays serialisable and unchanged — the hash is a side channel, not upload
  * state.
  */
-const jobs = new Map<string, Promise<string | null>>()
+const jobs = new Map<string, { hash: Promise<string | null>; forget?: ReturnType<typeof setTimeout> }>()
 
 /** An abandoned upload should not pin its entry forever. */
 const ABANDONED_TTL_MS = 5 * 60_000
@@ -67,20 +67,21 @@ export function startFileHash(key: string, file: File): void {
 
   const worker = getHashWorker()
   if (!worker) {
-    jobs.set(key, Promise.resolve(null))
+    jobs.set(key, { hash: Promise.resolve(null) })
     return
   }
 
   const id = nextRequestId++
-  const job = new Promise<string | null>((resolve) => {
+  const hash = new Promise<string | null>((resolve) => {
     pending.set(id, resolve)
     worker.postMessage({ id, file } satisfies HashRequest)
   })
+  const job: { hash: typeof hash; forget?: ReturnType<typeof setTimeout> } = { hash }
   jobs.set(key, job)
 
   // Reclaim the slot if nobody ever collects it (cancelled or failed upload).
-  job.then(() => {
-    setTimeout(() => jobs.delete(key), ABANDONED_TTL_MS)
+  hash.then(() => {
+    job.forget = setTimeout(() => jobs.delete(key), ABANDONED_TTL_MS)
   })
 }
 
@@ -105,9 +106,11 @@ export async function toFileHash(key: string): Promise<string | undefined> {
   if (!job) return undefined
 
   const timeout = new Promise<null>((resolve) => setTimeout(resolve, GRACE_MS))
-  const hash = await Promise.race([job, timeout])
+  const hash = await Promise.race([job.hash, timeout])
   if (hash === null || hash === undefined) return undefined
 
+  // Its timer too: a big upload would leave thousands waiting.
+  clearTimeout(job.forget)
   jobs.delete(key)
   return hash
 }
