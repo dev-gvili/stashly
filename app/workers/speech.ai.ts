@@ -14,6 +14,7 @@
  */
 import { UnsupportedAudioError } from '@/ai/features/earmark/audio-stream'
 import { sourceIsStale } from '@/ai/features/earmark/api'
+import type { SpeechResume } from '@/ai/features/transcribe/transcription'
 import { createDebouncer } from '@/utils/debounce'
 import type { SpeechWord } from '@/utils/speech'
 import type {
@@ -22,7 +23,7 @@ import type {
   SpeechSource,
 } from './speech.worker'
 
-export type { SpeechSource }
+export type { SpeechResume, SpeechSource }
 
 /** How long the model stays loaded after its last bite. Same as the other models. */
 export const SPEECH_IDLE_RELEASE_MS = 60_000
@@ -38,8 +39,10 @@ export interface TranscribeOptions {
   /** Called with each bite's words, in order. The next bite waits for it. */
   onWords: (
     words: SpeechWord[],
-    info: { heardTo: number }
+    info: { heardTo: number; language: string }
   ) => Promise<void> | void
+  /** Goes on where the saved text ends. */
+  resume?: SpeechResume
   signal?: AbortSignal
   /** Model download progress, on first use. */
   onProgress?: (progress: unknown) => void
@@ -132,7 +135,7 @@ export function releaseSpeechModel(): void {
  */
 export async function transcribeSpeech(
   source: SpeechSource,
-  { onWords, signal, onProgress, refreshSource }: TranscribeOptions
+  { onWords, resume, signal, onProgress, refreshSource }: TranscribeOptions
 ): Promise<TranscribeResult> {
   const streamId = crypto.randomUUID()
   let current = source
@@ -152,6 +155,7 @@ export async function transcribeSpeech(
           id: nextRequestId++,
           streamId,
           source: current,
+          resume,
           wantsProgress: onProgress !== undefined,
         },
         onProgress
@@ -160,7 +164,7 @@ export async function transcribeSpeech(
         throw new Error('Speech worker answered out of turn')
       const { words, language, supported, heardTo, done } = reply.bite
       if (!supported) return { status: 'other-language', language: language! }
-      if (words.length) await onWords(words, { heardTo })
+      if (words.length) await onWords(words, { heardTo, language: language! })
       written += words.length
       if (!done) continue
       return written === 0

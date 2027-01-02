@@ -27,7 +27,9 @@ import {
   PIECE_SECONDS,
   Transcription,
   type SpeechBite,
+  type SpeechResume,
 } from '@/ai/features/transcribe/transcription'
+import { startAt } from '@/ai/features/transcribe/start-at'
 import { loadModelFile, trackDownload } from '@/ai/model-cache'
 import type { AiModelSpec } from '@/ai/models'
 import { TinyAsr, type LoadedPack } from './tinyasr/runtime'
@@ -44,6 +46,8 @@ export type SpeechRequest =
       id: number
       streamId: string
       source: SpeechSource
+      /** Read by a run's first bite only. */
+      resume?: SpeechResume
       wantsProgress: boolean
     }
   | { type: 'close'; id: number; streamId: string }
@@ -148,15 +152,17 @@ async function usePack(
 /** The file's sound at 16 kHz with even volume, in pieces of `PIECE_SECONDS`. */
 async function* soundPieces(
   source: SpeechSource,
-  url: { current: string } | null
+  url: { current: string } | null,
+  from: number
 ): AsyncGenerator<Float32Array> {
   const bytes =
     source.kind === 'blob'
       ? blobSource(source.blob)
       : await openRangedSource(() => url!.current)
-  const track = await openAudio(bytes)
-  if (!track)
+  const opened = await openAudio(bytes)
+  if (!opened)
     throw new UnsupportedAudioError('Not a sound format Stashly reads')
+  const { track, begins } = startAt(opened, from)
 
   const volume = new VolumeLeveler()
   const piece = new Float32Array(PIECE_SECONDS * SPEECH_SAMPLE_RATE)
@@ -177,7 +183,13 @@ async function* soundPieces(
   // Made at the first block's rate, and again if the decoder changes it.
   let rate = 0
   let resampler: Resampler | null = null
+  /** Samples still to drop before `from`; known at the first block. */
+  let early: number | null = null
   for await (const block of decodeToMono(track)) {
+    early ??= Math.round(Math.max(0, from - begins()) * block.sampleRate)
+    const dropped = Math.min(early, block.samples.length)
+    early -= dropped
+    const samples = block.samples.subarray(dropped)
     if (block.sampleRate !== rate) {
       if (resampler) yield* take(resampler.flush())
       rate = block.sampleRate
@@ -186,7 +198,7 @@ async function* soundPieces(
           ? null
           : new Resampler(rate, SPEECH_SAMPLE_RATE)
     }
-    yield* take(resampler ? resampler.push(block.samples) : block.samples)
+    yield* take(resampler ? resampler.push(samples) : samples)
   }
   if (resampler) yield* take(resampler.flush())
   yield* inPieces(volume.push(piece.subarray(0, filled)))
@@ -222,6 +234,7 @@ async function bite({
   id,
   streamId,
   source,
+  resume,
   wantsProgress,
 }: Extract<SpeechRequest, { type: 'bite' }>) {
   const report: Report | undefined = wantsProgress
@@ -239,9 +252,10 @@ async function bite({
     run = {
       url,
       transcription: new Transcription(
-        soundPieces(source, url),
+        soundPieces(source, url, resume?.from ?? 0),
         asr,
-        (language) => usePack(asr, streamId, language, report)
+        (language) => usePack(asr, streamId, language, report),
+        resume
       ),
     }
     runs.set(streamId, run)

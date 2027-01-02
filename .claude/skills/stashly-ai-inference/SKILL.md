@@ -228,7 +228,8 @@ Search audio and video by how they sound, in English or Hebrew (`docs/local-ai-f
 `app/ai/features/transcribe/`, in `app/workers/speech.worker.ts`. The model is
 TinyASR (WebAssembly, no graphics chip), and Whisper large-v3-turbo is the
 backup, not in the app. Off by default: `stashly:speech` set to `on` shows the
-button. **It saves nothing**: the table needs the owner's yes.
+button. The text is saved as `SearchChunk` rows with `tStart` / `tEnd`, a bite at
+a time (`app/.server/speech-actions.ts`); a run cut off goes on from the last one.
 
 - **Not on `aiQueue`**, like Tesseract: a search typed meanwhile would wait for it.
 - `transcribeSpeech` is the plug. It hands over words with times, a bite (30 s of sound) at a time; another model has to answer the same call.

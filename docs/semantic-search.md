@@ -14,7 +14,7 @@ Both in `prisma/models/search.prisma`.
 | Table | One row per | Holds |
 |---|---|---|
 | `Search` | item | `content`: the whole extracted text, with a GIN trigram index (`search_content_trgm_idx`) for the keyword ranker. `vector`: a document-level vector, not used by the ranking |
-| `SearchChunk` | passage | `ord`, `content`, `pageNum` (null for formats without pages), `section` (the nearest heading before the passage), `charStart` / `charEnd`, and its `vector(768)`. `SearchChunk_vector_idx` is an HNSW cosine index created in migration `20260815000000_search_query_indexes` (Prisma can't express it, so the schema only keeps the name) |
+| `SearchChunk` | passage | `ord`, `content`, `pageNum` (null for formats without pages), `section` (the nearest heading before the passage), `charStart` / `charEnd`, `tStart` / `tEnd` (the seconds a passage of speech is said in, null for any other text), and its `vector(768)`. `SearchChunk_vector_idx` is an HNSW cosine index created in migration `20260815000000_search_query_indexes` (Prisma can't express it, so the schema only keeps the name) |
 
 The locators are written at index time so a result can be highlighted without
 chunking again.
@@ -119,7 +119,7 @@ became indexable after they were uploaded are found by
 |---|---|---|
 | `CHUNK_CHARS` | `app/.server/search-actions.ts` | 1500 |
 | `OVERLAP_CHARS` | `app/.server/search-actions.ts` | 250 |
-| `CHUNK_SCAN_DEPTH` | `app/.server/search-actions.ts` | 400 |
+| `CHUNK_SCAN_DEPTH` | `app/.server/search-actions.ts` | 400, and `hnsw.ef_search` for the same query: the index hands back 40 rows at most without it |
 | `NAME_SIMILARITY_FLOOR` | `app/.server/search-actions.ts` | 0.2 |
 | `SEMANTIC_SIMILARITY_FLOOR` | `app/.server/search-actions.ts` | 0.15 |
 | `RANK_DEPTH` | `app/utils/search-query.ts` | 100 |

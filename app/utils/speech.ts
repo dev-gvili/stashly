@@ -35,6 +35,87 @@ export interface SpeechWord {
   join?: boolean
 }
 
+// ── Passages ──────────────────────────────────────────────────────────────
+
+/** Speech is saved in passages this long, about 75 words. */
+export const PASSAGE_SECONDS = 30
+/** Most passages one `save_speech` request may carry, and characters in one. */
+export const SPEECH_PASSAGES_PER_SAVE = 64
+export const SPEECH_PASSAGE_MAX_CHARS = 8_000
+
+export interface SpeechPassage {
+  content: string
+  /** Seconds into the recording: the first word's start and the last word's end. */
+  tStart: number
+  tEnd: number
+}
+
+/** The words as written text. */
+export const speechText = (words: readonly SpeechWord[]) =>
+  words
+    .map(({ text, join }) => (join ? text : ` ${text}`))
+    .join('')
+    .trim()
+
+/**
+ * Words in the order they are said, as passages of up to `PASSAGE_SECONDS`.
+ * Words can overlap by a moment and passages never do.
+ *
+ * @param after - Where the passage before them ends.
+ */
+export function toPassages(
+  words: readonly SpeechWord[],
+  after = 0
+): SpeechPassage[] {
+  const cut: SpeechWord[][] = []
+  for (const word of words) {
+    const open = cut.at(-1)
+    if (open && (word.join || word.end - open[0]!.start <= PASSAGE_SECONDS))
+      open.push(word)
+    else cut.push([word])
+  }
+  return cut.map((part) => {
+    const tStart = Math.max(after, part[0]!.start)
+    after = Math.max(tStart, ...part.map(({ end }) => end))
+    return { content: speechText(part), tStart, tEnd: after }
+  })
+}
+
+/** A hit opens this much before the estimate, so its word is still to come. */
+const OPEN_AHEAD_SECONDS = 3
+
+/**
+ * Where to open a recording to hear the character at `offset` of its text.
+ * Only passages have stored times, so the place inside one is estimated from
+ * how far into its text the character is: on real recordings nine words in ten
+ * were still to come where it opens (`docs/speech-plan.md`). Null for text that isn't
+ * speech.
+ *
+ * @example
+ * spokenAt({ charStart: 0, charEnd: 100, tStart: 60, tEnd: 90 }, 50) // → 72
+ */
+export function spokenAt(
+  passage: {
+    charStart: number | null
+    charEnd: number | null
+    tStart: number | null
+    tEnd: number | null
+  },
+  offset: number
+): number | null {
+  const { charStart, charEnd, tStart, tEnd } = passage
+  if (
+    tStart === null ||
+    tEnd === null ||
+    charStart === null ||
+    charEnd === null
+  )
+    return null
+  const share = (offset - charStart) / Math.max(1, charEnd - charStart)
+  const at = tStart + Math.min(1, Math.max(0, share)) * (tEnd - tStart)
+  return Math.max(tStart, Math.round((at - OPEN_AHEAD_SECONDS) * 10) / 10)
+}
+
 // ── Two passes, one text ──────────────────────────────────────────────────
 
 /** Two words this close in time are the same moment of speech. */

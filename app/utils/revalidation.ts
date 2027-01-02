@@ -30,7 +30,8 @@
  * reads, through its own request. `record_ai_result` notes which model made a
  * result, which no page shows. `save_audio_moments` stores Earmark's sound
  * vectors, which only a sound search reads. `save_space_text` stores One
- * Space's text vectors, which only a search reads.
+ * Space's text vectors, which only a search reads. `save_speech` stores what is
+ * said in a recording, which only a search and the share scan read.
  */
 const SEARCH_INDEX_INTENTS: ReadonlySet<string> = new Set([
   'save_ocr_page',
@@ -40,6 +41,7 @@ const SEARCH_INDEX_INTENTS: ReadonlySet<string> = new Set([
   'record_ai_result',
   'save_audio_moments',
   'save_space_text',
+  'save_speech',
 ])
 
 /**

@@ -29,6 +29,7 @@ export const ACTION_INTENTS: ReadonlySet<string> = new Set([
   'record_ai_result',
   'save_sensitive_scan',
   'save_audio_moments',
+  'save_speech',
   'save_search_chunk_embeddings',
   'save_space_text',
   'reindex_text',
