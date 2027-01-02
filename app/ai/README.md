@@ -19,7 +19,7 @@ naming it.
 | `parallax` | none            | nothing                                               | the "Depth map" button only (`manualOnly`)                             |
 | `echo`     | none            | nothing                                               | the "Listen" button only (`manualOnly`)                                |
 | `earmark`  | `soundSearch`   | this feature (registry)                               | the "Index sounds" button, backfill                                    |
-| `transcribe` | none          | nothing                                               | the "Transcribe" button only, with `stashly:speech` on (`preview`)     |
+| `transcribe` | none          | `SearchChunk` rows with seconds, a bite at a time     | the "Transcribe" button only, with `stashly:speech` on (`preview`)     |
 
 The upload column is `DEFAULT_REGISTRY_FEATURES` (`registry-switch.ts`); the
 `stashly:ai-registry` switch can change it in one browser.

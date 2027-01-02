@@ -32,6 +32,14 @@ export const BITE_SECONDS = 30
 /** With little speech in much music, decide from what there is after this much sound. */
 const LANGUAGE_MAX_HELD_SECONDS = 120
 
+/** Where a recording goes on, whose first part is saved. */
+export interface SpeechResume {
+  /** Seconds into the recording: the first sound handed over. */
+  from: number
+  /** The languages the saved part can be in, the likeliest first. */
+  languages: readonly string[]
+}
+
 export interface SpeechBite {
   /** Words that won't change any more, after those of the bites before. */
   words: SpeechWord[]
@@ -46,6 +54,8 @@ export interface SpeechBite {
 
 export class Transcription {
   private language: string | null = null
+  /** What the text saved before is in; the rest is taken for the same. */
+  private readonly known: readonly string[]
   private passes: { careful: SpeechPass; quick: SpeechPass } | null = null
   private readonly merger = new TwoPassMerger()
   /** Pieces read and not written yet: sound the language is still being found in. */
@@ -65,8 +75,13 @@ export class Transcription {
   constructor(
     private readonly sound: AsyncIterator<Float32Array>,
     private readonly asr: TinyAsr,
-    private readonly openPack: (language: string) => Promise<LoadedPack>
-  ) {}
+    private readonly openPack: (language: string) => Promise<LoadedPack>,
+    resume?: SpeechResume
+  ) {
+    this.startedAt = this.readTo = resume?.from ?? 0
+    this.known = resume?.languages ?? []
+    if (this.known.length === 1) this.language = this.known[0]!
+  }
 
   async bite(): Promise<SpeechBite> {
     const words: SpeechWord[] = []
@@ -75,7 +90,7 @@ export class Transcription {
       if (!piece) return this.finish(words)
       if (!this.passes) {
         this.waiting.push(piece)
-        if (!this.findLanguage()) continue
+        if (!this.language && !this.findLanguage()) continue
         if (!(await this.openPasses())) return this.result(words, true)
         continue
       }
@@ -139,7 +154,11 @@ export class Transcription {
   /** @param now - Decide with the speech there is. */
   private settleLanguage(now: boolean): boolean {
     if (now && this.speech.length) this.hearStretch()
-    this.language = this.vote.decide(now)
+    const heard = this.vote.decide(now)
+    this.language =
+      heard && this.known.length && !this.known.includes(heard)
+        ? this.known[0]!
+        : heard
     return this.language !== null
   }
 
@@ -165,7 +184,7 @@ export class Transcription {
 
   /** The recording has ended: decides from the speech there was, and writes what is left. */
   private async finish(words: SpeechWord[]): Promise<SpeechBite> {
-    if (!this.passes && this.settleLanguage(true)) {
+    if (!this.passes && (this.language || this.settleLanguage(true))) {
       if (!(await this.openPasses())) return this.result(words, true)
       // A short recording: at most two minutes waited.
       while (this.waiting.length)

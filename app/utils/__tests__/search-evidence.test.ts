@@ -264,6 +264,12 @@ describe('search permalinks', () => {
     expect(passageLinkSearch(passage({ lineNum: 866, column: 12 }))).toBe('line=866&col=12&lines=index')
   })
 
+  it('opens a recording at the second the words are said', () => {
+    expect(passageLinkSearch(passage({ openAt: 754.3 }))).toBe('t=754.3')
+    expect(passageLinkSearch(passage({ openAt: 0 }))).toBe('t=0')
+    expect(passageLinkSearch(passage({ openAt: null, pageNum: 3 }))).toBe('page=3')
+  })
+
   it('adds the page when the document has pages, and nothing it does not know', () => {
     expect(passageLinkSearch(passage({ lineNum: 1, pageNum: 13 }))).toBe('line=1&lines=index&page=13')
     expect(passageLinkSearch(passage({}))).toBe('')

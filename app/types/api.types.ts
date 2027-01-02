@@ -41,3 +41,14 @@ export interface MetadataBackfillCandidate {
   /** Short-lived signed GET; it accepts `Range`. */
   url: string
 }
+
+/** How far a recording's speech has been written (`speech_progress`). */
+export interface SpeechProgress {
+  /** Seconds into the recording where the saved text ends; null with none. */
+  savedTo: number | null
+  words: number
+  /** The recording was heard to its end. */
+  complete: boolean
+  /** The model files that wrote it. */
+  files: string[]
+}

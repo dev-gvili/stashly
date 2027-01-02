@@ -372,6 +372,8 @@ erDiagram
   Int pageNum "nullable"
   Int charStart
   Int charEnd
+  Float tStart "nullable"
+  Float tEnd "nullable"
   vector(768) vector "nullable"
   DateTime createdAt
   DateTime updatedAt

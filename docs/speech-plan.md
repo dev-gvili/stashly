@@ -102,63 +102,56 @@ Not measured: an ordinary home computer with only Intel graphics, and a phone.
 - **Beside a huge upload:** speech is one more kind of reading in the cycle planned for that (documents, scans, photos, sounds, then speech). A bite here is 30 s of sound. That cycle and the indexing queue belong to that work and weren't touched.
 - **On a phone:** the same code runs. Speed and battery there are not measured.
 
-## Where the text is saved (needs the owner's yes)
+## Where the text is saved
 
-**A database change. Nothing is written, no migration exists.**
-
-A new table, one row per bite, and two optional columns on the search passages.
-
-```prisma
-/// What is said in about half a minute of an audio or video item.
-model TranscriptPart {
-  id        String   @id
-  itemId    String
-  item      Item     @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  /// Position in the recording, from 0.
-  ord       Int
-  /// Seconds from the start of the recording.
-  tStart    Float
-  tEnd      Float
-  /// `he`, `en`, …
-  language  String
-  text      String   @db.Text
-  /// Start and end of each word, in milliseconds from `tStart`, in pairs.
-  wordTimes Int[]
-  createdAt DateTime @default(now())
-
-  /// A bite sent twice is stored once.
-  @@unique([itemId, ord])
-}
-
-// SearchChunk gains, both empty for every passage that isn't speech:
-//   tStart Float?
-//   tEnd   Float?
-
-// UserPreference: aiTranscribe and aiTranscribeVideo start as false, not true.
-```
-
-**Why a row per bite and not per sentence**, as the Whisper plan had it: it is smaller, and it can say when each word was spoken. A thousand hours of real Hebrew text, indexes included, took **180 MB** in 120,000 rows with every word's times, against 210 MB in 570,000 rows for sentences without them (PostgreSQL 16, a throwaway database). An hour is about 0.2 MB, and reading a whole hour back took 2 ms. A bite is also exactly what is saved at once, so a closed tab goes on from the last row. Subtitles and sentences are cut from the words when they are shown. Speaker names later are one more optional column.
+**In the search passages, `SearchChunk`, with no table of its own** (owner, 31 Dec: text a file gives has always gone there, and an extra table is one more thing to keep in step). A passage of speech is up to 30 s and has two more fields, empty for every other passage: `tStart` and `tEnd`, in seconds. Migration `20261231230000_search_chunk_time` adds them empty, which rewrites no row.
 
 | Need | What answers it |
 |---|---|
-| A search result opens at the second | `SearchChunk.tStart` |
-| Subtitles, a transcript beside the player | `TranscriptPart` in order |
+| A word or a meaning is found, at its second | `SearchChunk`, through the search that is there |
+| Subtitles, a transcript beside the player | its rows in order |
 | Go on after a closed tab | the last `tEnd` |
-| Which file is done, and by which model | the `DerivedArtifact` row every AI result has already |
-| Bleeping a word, or who said it | `wordTimes` |
+| Which file is done, and by which model | the `DerivedArtifact` row every AI result has |
 
-**What the change does to the data that is there:**
+**How it is saved** (`app/.server/speech-actions.ts`, intent `save_speech`):
 
-- The table is new and empty. The two columns are added empty, which rewrites no row.
-- The two Transcribe switches are on for everyone today and do nothing. Left on, the day the feature goes live it would start by itself for people who never chose it. So the change sets them to off for everyone. **That one line rewrites existing settings.** No working setting is lost.
-- Nothing is dropped.
+- After every bite, about half a minute of sound. Each save names where the text before it ends. A save sent twice is stored once, and a second tab on the same file is told the file is being written elsewhere.
+- A run that was cut off goes on from the last word saved (`startAt`), in the language the text is in. Sound before it is read but not decoded.
+- `write` access is checked in the action. A share scan made before the new text is dropped, so the next share reads what is said too.
+- `Search.content`, the whole text the word search reads, is written again when it has grown by half and at the end. Writing it after every bite would index hours of text again each time.
 
-**Rules for the code that saves:**
+**No times for single words.** Where a word is said is estimated from its place in the passage. In real recordings the link opens before the word for 93 in 100, clear or noisy, when it opens 3 s ahead of the estimate. Every word's own time would add about 59 KB to an hour of speech (measured on 7,140 words), 5% of what the hour takes, for subtitles that follow the voice word by word; it can be added when those have a design.
 
-- `write` access is checked in the action, as for every index write.
-- The item's sensitive-data scan and its `DerivedArtifact` row go in the same transaction, so the next share also checks what is said.
-- The new intent goes in `SEARCH_INDEX_INTENTS`, so saving a bite reloads nothing.
-- The item's whole search text (`Search.content`) is written once, at the end. Adding to it every bite would index an hours-long text again each time.
+### Measured
+
+**Cut off and gone on.** 13 recordings cut after a bite and resumed from the last word: no word lost or doubled. Words wrong in 100, whole → resumed: 6.2 → 6.0–6.3 (English, 5 minutes, 10 cuts), 7.1 → 7.7 (English, 1 minute, 2 cuts), 19.6 → 18.8 (Hebrew, 1 minute). `bench.mjs --resume` repeats it.
+
+**What it costs the database.** A throwaway PostgreSQL 16 with 20 people's 2,000 documents, then up to 500 hours of speech on one person's drive:
+
+| | Passages | Table and indexes | of it, the vector index | A passage in | Its vector in |
+|---|---|---|---|---|---|
+| Documents only | 20,000 | 190 MB | 78 MB | | |
+| + 100 h of speech | 32,000 | 304 MB | 125 MB | 0.2 ms | 2.3 ms |
+| + 300 h | 56,000 | 525 MB | 218 MB | 0.2 ms | 3.0 ms |
+| + 500 h | 80,000 | 748 MB | 312 MB | 0.2 ms | 3.5 ms |
+
+An hour of speech is about 1.1 MB, nearly all of it vectors, like a document of the same length.
+
+**Search by meaning, before and after `hnsw.ef_search`.** The vector index hands back 40 passages at most unless told otherwise, and the search asks for 400. `rankByVector` now says so, as sound search does. 80,000 passages of 20 people, 40 searches a cell, the median time:
+
+| The drive searched | PostgreSQL 16, pgvector 0.6 | | PostgreSQL 17, pgvector 1.0 (CI) | |
+|---|---|---|---|---|
+| | before | after | before | after |
+| Small, 1,000 passages | 59% found, 1.5 ms | 100%, 4.4 ms | 100%, 6.9 ms | 100%, 7.6 ms |
+| Normal, 13,000 | 20%, 1.6 ms | 100%, 4.6 ms | 100%, 70 ms | 100%, 71 ms |
+| Large, 37,000 | 13%, 1.6 ms | 100%, 5.2 ms | 100%, 191 ms | 100%, 192 ms |
+| Very large, 61,000 (500 hours of speech) | 11%, 1.7 ms | 100%, 6.5 ms | 100%, 314 ms | 100%, 314 ms |
+
+The newer version compares every passage of the drive instead of using the index, so it always found everything and pays for it in time. The number of passages decides, not what they are: as many passages of documents gave the same.
+
+**Search by words gets slow with much text**, speech or documents alike: 0.1 s with 10 hours of speech in one drive, 1.3 s with 100 and about 7 s with 500, when the word is in every recording ([tech debt 125](tech-debt.md#125-word-search-reads-every-files-whole-text)).
+
+**Two indexes that only repeat another.** `SearchChunk_itemId_idx` and `OcrLine_itemId_idx` hold the first column of the unique index beside them, which answers the same queries. Reading one file's rows, inserting, and deleting a file took the same without them, within 0.01 ms. Dropping them frees little, 0.8 MB per 80,000 passages and 1.8 MB per 150,000 lines. Not done: the owner's word.
 
 ## The button (needs the owner's yes)
 
@@ -170,7 +163,7 @@ Nothing visible was designed. For the first version, what exists is reused, and 
 | A search result that opens at the second | `EvidenceCard`, `?t=` and `useLinkedTime`, as sound search does |
 | The models in Settings, with size and delete | `ai-models-card.tsx`, by removing `preview` from the feature |
 | Choosing the language by hand when it was heard wrong | a menu beside the button; it isn't built |
-| The two Transcribe switches | become one, "Transcribe speech", since both run the same model |
+| The two Transcribe switches | become one, "Transcribe speech", since both run the same model. They are on for everyone today and do nothing, so the day speech runs by itself it would start for people who never chose it. Starting them as off rewrites existing settings: it needs its own yes |
 
 A transcript beside the player, and subtitles, have no design yet.
 
@@ -180,8 +173,8 @@ A transcript beside the player, and subtitles, have no design yet.
 |---|---|---|
 | 1 | The feature behind a developer switch, in a worker, tested in a real browser | **Done** |
 | 2 | Measure on a computer with only Intel graphics, and on a phone | Test ready, not run |
-| 3 | The database change, and saving bite by bite | Waits for the owner |
-| 4 | The button for everyone, search, and opening at the second | Waits for 3 and a yes to the button |
+| 3 | The database change, saving bite by bite, search, and opening at the second | **Done**, behind the switch |
+| 4 | The button for everyone | Waits for a yes to the button |
 | 5 | After an upload and when idle, as a kind of reading in the upload cycle; the switch starts off | Waits for that cycle |
 | 6 | A transcript beside the player, subtitles | Needs a design |
 
@@ -194,6 +187,7 @@ localStorage.removeItem('stashly:speech')    // off again
 
 ## Limits
 
+- **A recording is read from its start to find where to go on**, because the sound formats have no index. Reading is cheap, but hours of a stored file are downloaded again.
 - **One language per recording.** English words inside Hebrew are written in English letters; a recording that changes language halfway isn't handled.
 - **Hebrew and English only are scored.** Russian and Ukrainian come in the English pack. The project has packs for about 70 more languages, each one entry in `models.ts`.
 - **Noisy Russian or Ukrainian** can be taken for Hebrew or English, the price of the rule that keeps noisy Hebrew from being taken for them.

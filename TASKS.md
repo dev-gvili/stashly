@@ -26,6 +26,7 @@
 - [ ] **Workspace addresses that don't exist** · [UI Debt 40](docs/ui-debt.md#40-workspace-addresses-that-dont-exist)
 - [ ] **Overlapping UI primitives** — 5 files still import `@radix-ui/*` · [Tech Debt 16](docs/tech-debt.md#16-overlapping-ui-primitives)
 - [ ] **Fully rounded corners are still in 32 files** · [UI Debt 31](docs/ui-debt.md#31-fully-rounded-corners-are-still-in-32-files)
+- [ ] **A quick second change in the share window may be undone** — not proven yet; reproduce it first · [Tech Debt 124](docs/tech-debt.md#124-a-change-made-while-the-share-window-saves-may-be-undone)
 - [ ] **Echo highlights each word as it is read** — must be done sometime · [Roadmap F1](docs/roadmap.md#f1-echo-highlights-each-word-as-it-is-read)
 - [ ] **Transcribe audio and video from Home** · [Roadmap F2](docs/roadmap.md#f2-transcribe-audio-and-video-from-home)
 
@@ -36,6 +37,7 @@
 - [ ] **Clean up old test users and uploads** — only when the owner asks · [Tech Debt 117](docs/tech-debt.md#117-old-test-users-and-uploads-are-still-in-the-dev-data)
 - [ ] **A database login that can't drop tables** — the owner's word; the locks of 27 Dec don't stop SQL that hides itself · [Tech Debt 120](docs/tech-debt.md#120-sql-that-hides-itself-can-still-empty-a-database)
 - [ ] **Keep an open folder smooth while thousands of files land in it** — the owner's yes to showing the first 200 and the rest behind Load More · [Tech Debt 123](docs/tech-debt.md#123-an-upload-draws-a-card-for-every-file-in-the-open-folder)
+- [ ] **Word search is slow in a drive with a lot of text** — the owner's yes: the fix can change the order of results · [Tech Debt 125](docs/tech-debt.md#125-word-search-reads-every-files-whole-text)
 - [ ] **Delete the old home overview code** — the owner's word · [Tech Debt 118](docs/tech-debt.md#118-the-old-home-overview-is-unused-code)
 - [ ] **A design for select-all past phase 1** — a proposal to the owner before any code · [Tech Debt 108](docs/tech-debt.md#108-select-all-has-no-design-past-phase-1)
 - [ ] **Comments and shares in Home's "Needs you"** — a schema change the owner approves · [Roadmap F3](docs/roadmap.md#f3-comments-and-shares-in-homes-needs-you)

@@ -260,7 +260,8 @@ export const INDEX_LINE_BASIS = 'index'
 /**
  * The permalink query for a passage: the line and column of its hit, and its
  * page when the document has pages. Each viewer reads the part it can place:
- * the code and text viewers the line, the PDF viewer the page. Empty when the
+ * the code and text viewers the line, the PDF viewer the page, the players the
+ * second a word is said at. Empty when the
  * passage has no locator, so the link opens the file as before.
  *
  * @example
@@ -275,6 +276,7 @@ export function passageLinkSearch(passage: SearchPassage | null | undefined): st
     params.set(LINE_BASIS_PARAM, INDEX_LINE_BASIS)
   }
   if (passage.pageNum != null) params.set(PAGE_PARAM, String(passage.pageNum))
+  if (passage.openAt != null) params.set(TIME_PARAM, String(passage.openAt))
   return params.toString()
 }
 

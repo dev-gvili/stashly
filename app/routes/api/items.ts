@@ -5,6 +5,7 @@ import { track } from '@/services/vinktar'
 import { findAiBackfillCandidate, recordAiResult } from '@/services/derived-artifact-actions'
 import { saveAudioMoments } from '@/services/earmark-actions'
 import { log } from '@/services/log'
+import { getSpeechProgress, saveSpeech } from '@/services/speech-actions'
 import { findPendingSpaceText, saveSpaceVectors } from '@/services/space-actions'
 import { headUploadedObject } from '@/services/s3'
 import { withRoles } from '@/services/permission-actions'
@@ -139,6 +140,21 @@ export async function loader({ request, context }: Route.LoaderArgs) {
     }
     try {
       return data(await getSensitiveScanText(user.id, itemId))
+    } catch (e) {
+      const err = toErrorInfo(e)
+      return data({ error: err.message }, { status: err.status ?? 500 })
+    }
+  }
+
+  // How far a recording's speech has been written, for a run that goes on
+  // after a closed tab. Needs `write`, like saving the text.
+  if (intent === 'speech_progress') {
+    const itemId = url.searchParams.get('itemId')
+    if (!itemId) {
+      return data({ error: 'itemId is required' }, { status: 400 })
+    }
+    try {
+      return data(await getSpeechProgress(user.id, itemId))
     } catch (e) {
       const err = toErrorInfo(e)
       return data({ error: err.message }, { status: err.status ?? 500 })
@@ -608,6 +624,16 @@ export async function action({ request, params, context }: Route.ActionArgs) {
           { success: false, error: err.message },
           { status: err.status ?? 500 }
         )
+      }
+    }
+    case 'save_speech': {
+      try {
+        const { itemId, after = null, passages, done, madeBy } = parsedData
+        const chunks = await saveSpeech(user.id, { itemId, after, passages, done, madeBy })
+        return data({ success: true, chunks })
+      } catch (e) {
+        const err = toErrorInfo(e)
+        return data({ success: false, error: err.message }, { status: err.status ?? 500 })
       }
     }
     case 'save_search_chunk_embeddings': {
